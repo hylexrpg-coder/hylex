@@ -1408,3 +1408,34 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .role-history-list{margin-top:12px;padding-top:10px;border-top:1px solid var(--border,rgba(255,255,255,.12))}
 .role-history-list .role-assignment-row{align-items:flex-start}
 .role-history-list small{overflow-wrap:anywhere;white-space:normal}
+
+
+/* v0.3.5 — Galeria visual de personagens do Modo Cena */
+.scene-character-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));gap:14px;align-items:start}
+.scene-character-card{min-width:0;overflow:hidden;border:1px solid rgba(132,105,190,.24);border-radius:15px;background:linear-gradient(160deg,#171923,#10131c);box-shadow:0 8px 24px rgba(0,0,0,.2);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.scene-character-card:hover{transform:translateY(-3px);border-color:rgba(180,130,255,.62);box-shadow:0 14px 32px rgba(0,0,0,.34),0 0 0 1px rgba(180,130,255,.08)}
+.scene-character-visual{position:relative;display:block;width:100%;height:clamp(260px,25vw,350px);min-height:250px;padding:0;overflow:hidden;border:0;border-radius:0;background-color:#171923;background-image:linear-gradient(145deg,#252033,#111722);background-position:center 25%;background-size:cover;color:#fff;text-align:left;cursor:pointer;isolation:isolate}
+.scene-character-visual:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(7,8,14,.08) 35%,rgba(7,8,14,.28) 57%,rgba(7,8,14,.96) 100%);transition:background .2s ease}
+.scene-character-card:hover .scene-character-visual:before{background:linear-gradient(180deg,rgba(7,8,14,.02) 28%,rgba(7,8,14,.24) 53%,rgba(7,8,14,.97) 100%)}
+.scene-character-status{position:absolute;top:12px;right:12px;z-index:2;max-width:calc(100% - 24px);padding:5px 10px;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:rgba(13,16,25,.78);backdrop-filter:blur(10px);color:#eee;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;box-shadow:0 4px 15px rgba(0,0,0,.28)}
+.scene-character-status.is-active{border-color:rgba(110,220,170,.38);background:rgba(19,69,52,.82);color:#a9f0cb}
+.scene-character-caption{position:absolute;right:15px;bottom:16px;left:15px;display:flex;flex-direction:column;gap:5px;text-shadow:0 2px 12px rgba(0,0,0,.95)}
+.scene-character-caption .eyebrow{color:#d3a8ff;font-size:9px;letter-spacing:2px;font-weight:900}
+.scene-character-caption strong{display:block;color:#fff;font-size:clamp(20px,2vw,25px);line-height:1.05;font-weight:850;letter-spacing:-.5px}
+.scene-character-meta{display:-webkit-box;overflow:hidden;color:rgba(245,244,250,.9);font-size:10px;line-height:1.45;font-weight:550;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.scene-character-no-image{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#c7b2ed;background:radial-gradient(ellipse at 50% 30%,rgba(139,92,246,.22),transparent 60%)}
+.scene-character-no-image small{font-size:10px;color:#d8d1e5}
+.scene-character-card-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px 10px;border-top:1px solid rgba(255,255,255,.06)}
+.scene-character-card-tools .character-summary-badges{display:flex;gap:8px;flex-wrap:wrap;margin:0}
+.scene-character-card-tools .character-summary-badges span{display:inline-flex;align-items:center;gap:4px;color:#aeb5c7;font-size:10px}
+.scene-character-quick-actions{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.scene-character-quick-actions .btn{min-height:29px;padding:5px 8px;font-size:10px}
+.scene-character-details{padding:0 11px 10px;color:var(--text)}
+.scene-character-details>summary{padding:7px 1px 1px;color:#a99abb;font-size:10px;cursor:pointer;list-style-position:inside}
+.scene-character-details[open]>summary{margin-bottom:10px}
+.scene-character-details .character-stat-grid{margin-bottom:12px}
+.scene-character-details .profile-settings-details{margin-top:10px}
+.scene-character-details .master-character-tools{margin-top:10px}
+.scene-character-empty{grid-column:1/-1}
+@media(max-width:650px){.scene-character-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px}.scene-character-visual{height:270px;min-height:230px}.scene-character-card-tools{align-items:flex-start;flex-direction:column}.scene-character-quick-actions{width:100%;justify-content:flex-end}}
+@media(min-width:1200px){.scene-character-grid{grid-template-columns:repeat(auto-fill,minmax(255px,1fr))}}

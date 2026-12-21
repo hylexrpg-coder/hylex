@@ -1,4 +1,4 @@
-# Hylex Verse RPG Manager — v0.3.4
+# Hylex Verse RPG Manager — v0.3.5
 
 Plataforma Hylex Verse com modos Cena e Card independentes, contas de usuário, cargos centrais, permissões, HAREX BANK e infraestrutura Cloudflare Workers + D1 + R2.
 

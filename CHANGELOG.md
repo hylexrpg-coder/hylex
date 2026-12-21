@@ -1,3 +1,11 @@
+# Changelog
+
+## v0.3.5
+- Refeito o diretório de personagens do Modo Cena em uma galeria responsiva de cards visuais.
+- Imagem como fundo do card, com gradiente inferior, título, nome e classificação sobrepostos.
+- Status no canto superior direito e ações compactas para perfil, cópia e inventário.
+- Atributos, privacidade e ferramentas administrativas permanecem disponíveis em uma seção expansível.
+
 # Changelog — v0.3.4
 
 ## Gedo, Ficheiro, organizações e auditoria
