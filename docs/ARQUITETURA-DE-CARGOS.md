@@ -1,6 +1,6 @@
-# Arquitetura de cargos — v0.6.0
+# Arquitetura de cargos — v0.6.1
 
-## Administração da plataforma — v0.6.0
+## Administração da plataforma — v0.6.1
 
 - O acesso de Mestre é mantido separadamente em `hv_platform_admins`; cargos hierárquicos/funcionais do RPG nunca concedem esse acesso.
 - Até três Mestres podem ficar ativos ao mesmo tempo. O Mestre ativo mais antigo é migrado como responsável principal (`owner`); os demais são `master`. Contas já suspensas permanecem suspensas; se houver mais de três Mestres ativos legados, somente os três mais antigos continuam ativos.

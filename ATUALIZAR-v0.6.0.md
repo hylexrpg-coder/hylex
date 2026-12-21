@@ -1,3 +1,5 @@
+> **Nota v0.6.1:** se o diagnóstico ainda apontar `world_ecology_history`, `world_exploration_attempts`, `hv_admin_edit_locks` ou `hv_admin_change_sets`, não repita 0021/0023. Siga `ATUALIZAR-v0.6.1.md` e execute somente a migration corretiva 0024.
+
 # Atualização Hylex Verse v0.6.0
 
 ## Conteúdo

@@ -84,24 +84,35 @@ function worldClipConvex(subject, clip) {
   return out;
 }
 function worldVoronoiRegions(rng, boundary, count, colors, nameMaker) {
-  const points=[];
-  let tries=0;
-  while(points.length<count&&tries<3000) {
+  // Particiona um polígono comum em células Voronoi. Cada célula é recortada
+  // pela mesma fronteira, portanto regiões irmãs não se sobrepõem.
+  if(!Array.isArray(boundary)||boundary.length<3)return [];
+  const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const points=[];let tries=0;
+  const minDistance=Math.max(.012,Math.min(.055,.18/Math.sqrt(Math.max(1,count))));
+  while(points.length<count&&tries<12000){
     tries++;
-    const point={x:.06+rng()*.88,y:.06+rng()*.88};
-    if(worldPointInPolygon(point,boundary)&&points.every(p=>Math.hypot(p.x-point.x,p.y-point.y)>.13))points.push(point);
+    const point={x:minX+.025*(maxX-minX)+rng()*.95*(maxX-minX),y:minY+.025*(maxY-minY)+rng()*.95*(maxY-minY)};
+    if(worldPointInPolygon(point,boundary)&&points.every(p=>Math.hypot(p.x-point.x,p.y-point.y)>minDistance))points.push(point);
   }
-  while(points.length<count) points.push({x:.12+rng()*.76,y:.12+rng()*.76});
-  return points.map((point,i)=>{
+  // Fallback determinístico: amostra uma grade dentro da fronteira, nunca fora dela.
+  if(points.length<count){
+    for(let row=0;row<40&&points.length<count;row++)for(let col=0;col<40&&points.length<count;col++){
+      const point={x:minX+(col+.5)/40*(maxX-minX),y:minY+(row+.5)/40*(maxY-minY)};
+      if(worldPointInPolygon(point,boundary)&&points.every(p=>Math.hypot(p.x-point.x,p.y-point.y)>minDistance*.55))points.push(point);
+    }
+  }
+  const actualCount=Math.min(count,points.length);
+  return points.slice(0,actualCount).map((point,i)=>{
     let poly=boundary.map(p=>({x:p.x,y:p.y}));
-    for(let j=0;j<points.length&&poly.length;j++)if(i!==j) {
+    for(let j=0;j<actualCount&&poly.length;j++)if(i!==j){
       const other=points[j],nx=other.x-point.x,ny=other.y-point.y;
       const c=(other.x*other.x+other.y*other.y-point.x*point.x-point.y*point.y)/2;
       poly=worldClipHalfPlane(poly,nx,ny,c);
     }
-    if(poly.length<3) poly=worldMakeLandmass(rng,point.x,point.y,.12,.12,7,.08);
     return {name:nameMaker(i),polygon:poly,color:colors[i%colors.length]};
-  });
+  }).filter(region=>region.polygon.length>=3&&Math.abs(worldPolygonArea(region.polygon))>1e-7);
 }
 // Hylex World v2 — biblioteca de biomas e geração determinística de mosaicos ecológicos.
 const WORLD_BIOME_PRESETS = [
@@ -173,13 +184,14 @@ function worldGenerateBiomePatches(seed,boundary,regionName,density='standard',m
 function worldBiomePresetForInput(subtype){return WORLD_BIOME_PRESET_MAP.get(safeText(subtype,80))||WORLD_BIOME_PRESET_MAP.get('temperate-forest');}
 
 function generateHylexWorld(input={}) {
-  const scale=['archipelago','continent','planet','star-system','galaxy'].includes(input.scale)?input.scale:'planet';
+  const scale=['small-planet','planet','large-planet','small-star','star','giant-star','solar-system'].includes(input.scale)?input.scale:'planet';
   const geography=['islands','balanced','supercontinent','random'].includes(input.geography)?input.geography:'balanced';
   const density=['compact','standard','vast'].includes(input.density)?input.density:'standard';
   const biomeMix=['natural','varied','fantastic'].includes(input.biome_mix)?input.biome_mix:'varied';
   const extentValue=Number(input.extent_value);
   const extentUnit=['km','million-km','au','light-year'].includes(input.extent_unit)?input.extent_unit:'km';
-  const extent={value:Number.isFinite(extentValue)&&extentValue>0?Math.min(extentValue,1e15):({planet:12742,'star-system':1,galaxy:100000,continent:5000,archipelago:1000}[scale]||12742),unit:extentUnit};
+  const scaleDefaults={'small-planet':{value:6000,unit:'km'},planet:{value:12742,unit:'km'},'large-planet':{value:25000,unit:'km'},'small-star':{value:500000,unit:'km'},star:{value:1392700,unit:'km'},'giant-star':{value:100000000,unit:'km'},'solar-system':{value:50000,unit:'million-km'}};
+  const extent={value:Number.isFinite(extentValue)&&extentValue>0?Math.min(extentValue,1e15):scaleDefaults[scale].value,unit:input.extent_unit?extentUnit:scaleDefaults[scale].unit};
   const seed=safeText(input.seed,80)||`HYLEX-${uid().replace(/-/g,'').slice(0,12).toUpperCase()}`;
   const rng=worldSeedRandom(seed);
   const syllablesA=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha','Eld','Xan','My','Oth'];
@@ -191,30 +203,23 @@ function generateHylexWorld(input={}) {
   let count=densityConfig.land;
   if(geography==='islands')count=Math.min(10,density==='compact'?7:density==='standard'?9:10);
   if(geography==='supercontinent')count=density==='vast'?3:1;
-  if(geography==='balanced'&&scale==='continent')count=1;
-  if(scale==='archipelago')count=Math.max(count,geography==='supercontinent'?2:8);
+  if(['small-planet','planet','large-planet','small-star','star','giant-star','solar-system'].includes(scale)&&geography==='supercontinent')count=1;
+  if(scale==='solar-system')count=Math.max(3,Math.min(count,7));
   const regionsPerLand=densityConfig.territories;
   const landmasses=[];
-  const nameType=({archipelago:'Ilha',continent:'Região continental',planet:'Continente','star-system':'Sistema estelar',galaxy:'Setor galáctico'})[scale];
-  for(let i=0;i<count;i++) {
-    let cx=.15+rng()*.7,cy=.16+rng()*.68,rx,ry;
-    if(geography==='islands'||scale==='archipelago'){rx=.035+rng()*.065;ry=.035+rng()*.085;}
-    else if(geography==='supercontinent'&&i===0){cx=.5;cy=.5;rx=.34;ry=.39;}
-    else if(geography==='supercontinent'){rx=.045+rng()*.065;ry=.045+rng()*.075;}
-    else if(geography==='balanced'){
-      const cols=Math.ceil(Math.sqrt(count)),rows=Math.ceil(count/cols),col=i%cols,row=Math.floor(i/cols);
-      cx=(col+.5)/cols+(rng()-.5)*.08;cy=(row+.5)/rows+(rng()-.5)*.08;rx=.085+rng()*.035;ry=.09+rng()*.035;
-    } else {rx=.075+rng()*.12;ry=.09+rng()*.13;}
-    const polygon=worldMakeLandmass(rng,cx,cy,rx,ry,18,.16);
-    const name=makeName();
-    const localBoundary=worldMakeLandmass(rng,.5,.5,.435,.425,22,.13);
-    const territories=worldVoronoiRegions(rng,localBoundary,regionsPerLand,colorSet,(j)=>`${makeName()} ${['do Norte','do Sul','Central','Oriental','Ocidental','das Terras Altas'][j%6]}`);
+  const nameType=scale==='solar-system'?'Corpo / Região do sistema':'Região territorial';
+  const worldBoundary=worldMakeLandmass(rng,.5,.5,.465,.435,28,.10);
+  const landCells=worldVoronoiRegions(rng,worldBoundary,count,colorSet,(i)=>makeName());
+  for(let i=0;i<landCells.length;i++) {
+    const polygon=landCells[i].polygon;
+    const name=landCells[i].name;
+    const territories=worldVoronoiRegions(rng,polygon,regionsPerLand,colorSet,(j)=>`${makeName()} ${['do Norte','do Sul','Central','Oriental','Ocidental','das Terras Altas'][j%6]}`);
     const biomeSeed=`${seed}:${name}`;
     const macroBiomes=worldGenerateBiomePatches(biomeSeed,polygon,name,density,biomeMix,'macro');
     for(const territory of territories)territory.biomes=worldGenerateBiomePatches(biomeSeed,territory.polygon,territory.name,density,biomeMix,'regional');
-    landmasses.push({name,type:nameType,polygon,color:colorSet[i%colorSet.length],boundary:localBoundary,territories,biomes:macroBiomes});
+    landmasses.push({name,type:nameType,polygon,color:colorSet[i%colorSet.length],boundary:polygon,territories,biomes:macroBiomes});
   }
-  const label=({archipelago:'Arquipélago',continent:'Continente',planet:'Planeta','star-system':'Sistema estelar',galaxy:'Galáxia'})[scale];
+  const label=({'small-planet':'Planeta Pequeno',planet:'Planeta','large-planet':'Planeta Grande','small-star':'Estrela Pequena',star:'Estrela','giant-star':'Estrela Gigante','solar-system':'Sistema Solar'})[scale];
   const biomeList=landmasses.flatMap(l=>[...(l.biomes||[]),...l.territories.flatMap(t=>t.biomes||[])]);
   return {name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:nameType,landmasses,summary:{landmasses:landmasses.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),biomes:biomeList.length,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length}};
 }
@@ -1786,7 +1791,7 @@ async function api(request, env) {
     const d=await bodyJson(request)||{};
     const generated=generateHylexWorld(d);
     const worldId=uid();
-    const meta={generator:{version:2,seed:generated.seed,scale:generated.scale,scale_label:generated.scaleLabel,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,generated_at:nowIso(),automatic:true}};
+    const meta={generator:{version:3,seed:generated.seed,scale:generated.scale,scale_label:generated.scaleLabel,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,generated_at:nowIso(),automatic:true}};
     const loreTotals={civilizations:0,settlements:0,runeNetworks:0,runeNodes:0,entities:0,discoveries:0};
     const statements=[env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by) VALUES(?,NULL,?,'world','vector',?,'',?,?)`)
       .bind(worldId,generated.name,`Mundo gerado automaticamente. Escala: ${generated.scaleLabel}. Distribuição: ${generated.geography}. Semente: ${generated.seed}.`,JSON.stringify(meta),user.id)];
@@ -1796,7 +1801,7 @@ async function api(request, env) {
       statements.push(env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,notes) VALUES(?,?,?,?,?,?)`)
         .bind(landRegionId,worldId,land.name,JSON.stringify(land.polygon),land.color,`${land.type} gerada proceduralmente.`));
       for(const biome of (land.biomes||[]))statements.push(buildWorldBiomeInsert(env,uid(),worldId,landRegionId,biome,user.id));
-      const childMeta={generator:{version:2,seed:generated.seed,scale:generated.scale,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,kind:'landmass',parent_world_id:worldId,boundary:land.boundary,automatic:true}};
+      const childMeta={generator:{version:3,seed:generated.seed,scale:generated.scale,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,kind:'landmass',parent_world_id:worldId,boundary:land.boundary,automatic:true}};
       statements.push(env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by,sort_order) VALUES(?,? ,?,'continent','vector',?,'',?,?,?)`)
         .bind(continentId,worldId,land.name,`${land.type} pertencente a ${generated.name}. Divisões territoriais iniciais geradas automaticamente.`,JSON.stringify(childMeta),user.id,i));
       for(const territory of land.territories){
@@ -1813,7 +1818,7 @@ async function api(request, env) {
     }
     // D1 batches are deliberately chunked so large/vast worlds do not exceed statement limits.
     for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
-    await audit(env,user,'world_map',worldId,'world_generated',{name:generated.name,seed:generated.seed,scale:generated.scale,geography:generated.geography,density:generated.density,landmasses:generated.summary.landmasses,territories:generated.summary.territories,generatorVersion:3,biomeMix:generated.biomeMix,biomes:generated.summary.biomes,proceduralLore:true,loreTotals});
+    await audit(env,user,'world_map',worldId,'world_generated',{name:generated.name,seed:generated.seed,scale:generated.scale,geography:generated.geography,density:generated.density,landmasses:generated.summary.landmasses,territories:generated.summary.territories,generatorVersion:4,biomeMix:generated.biomeMix,biomes:generated.summary.biomes,proceduralLore:true,loreTotals});
     return json({ok:true,id:worldId,name:generated.name,seed:generated.seed,summary:generated.summary,lore:loreTotals,loreGenerated:true},201);
   }
 

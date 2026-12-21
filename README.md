@@ -1,4 +1,18 @@
-# Hylex Verse RPG Manager — v0.6.0
+# Hylex Verse RPG Manager — v0.6.2
+
+## v0.6.2 — Geração geográfica sem sobreposição e escalas astronômicas
+- A geração usa partições Voronoi recortadas por uma fronteira comum para dividir o mapa em regiões irmãs sem sobreposição; territórios internos também são particionados dentro da área de cada região.
+- Corrigido o fallback geométrico que podia criar polígonos fora da fronteira e sobrepor divisões vizinhas.
+- Escalas reorganizadas: Planeta Pequeno, Planeta, Planeta Grande, Estrela Pequena, Estrela, Estrela Gigante e Sistema Solar.
+- A extensão e unidade sugeridas acompanham a escala selecionada, permanecendo editáveis.
+- Semente gerada automaticamente com botão para aleatorizar outra; prévia e geração completa usam a mesma semente exibida.
+- Não exige migration de banco. Mundos já gerados não são alterados.
+
+## v0.6.1 — Correção de tabelas pendentes no D1
+- Adicionada migration idempotente `0024_repair_missing_world_admin_tables.sql` para recuperar `world_ecology_history`, `world_exploration_attempts`, `hv_admin_edit_locks` e `hv_admin_change_sets` quando ausentes no banco consultado pelo Worker.
+- Inclui os índices relacionados e recria triggers de imutabilidade/auditoria ausentes. Não apaga nem substitui dados existentes.
+- Executar a migration 0024 uma única vez após confirmar o banco D1 correto. Não repetir 0021 ou 0023.
+
 
 ## v0.6.0 — Administração compartilhada, controle de edição e reversão segura
 - Administração da plataforma compartilhada por até três Mestres ativos, mantendo a função Mestre separada dos cargos do RPG. O Mestre ativo mais antigo é migrado como responsável principal; contas suspensas permanecem suspensas e, se existirem mais de três Mestres ativos antigos, somente os três mais antigos continuam ativos.

@@ -1,3 +1,15 @@
+## v0.6.2 — Geração geográfica sem sobreposição e escalas astronômicas
+- Substituída a colocação independente de massas territoriais por células Voronoi recortadas por uma fronteira comum, impedindo que regiões irmãs se sobreponham.
+- Divisões territoriais internas agora são calculadas dentro do polígono real da região-pai; removido o fallback que criava polígonos aleatórios fora dos limites.
+- Escalas: Planeta Pequeno, Planeta, Planeta Grande, Estrela Pequena, Estrela, Estrela Gigante e Sistema Solar.
+- Valores iniciais de extensão/unidade acompanham a escala, mas continuam editáveis.
+- Semente automática com ação “Aleatorizar”. A prévia e a geração final compartilham a semente selecionada.
+- Nenhuma migration necessária; mapas já existentes permanecem intactos.
+
+## v0.6.1 — Correção de tabelas pendentes no D1
+- Adicionada migration corretiva idempotente 0024 para recriar as quatro tabelas que o diagnóstico apontou como ausentes, além de índices e triggers essenciais.
+- Nenhuma tabela existente é descartada; não repetir migrations 0021 ou 0023.
+
 ## v0.6.0 — Administração compartilhada
 - Cadastro seguro de até três Mestres ativos, com responsável principal e gestão de acesso.
 - Reservas de edição concorrente para cargos, mapas e contas.
