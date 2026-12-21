@@ -1,4 +1,4 @@
-# Hylex Verse — RPG Manager (v0.1.1)
+# Hylex Verse — RPG Manager (v0.1.2)
 
 Plataforma web do Hylex Verse, dividida em **Cena** e **Card**, com conta central de jogador. Esta edição foi preparada para configuração e publicação pelo navegador, usando os sites do GitHub e da Cloudflare. **Não é necessário usar CMD, PowerShell ou terminal no computador.**
 
@@ -216,3 +216,10 @@ Este é um MVP funcional e extensível, não a implementação final de todas as
 | GET/POST | `/api/events` | Autenticado / Mestre |
 | GET | `/api/arena` | Autenticado |
 | GET | `/api/admin/audit` | Mestre |
+
+
+## Diagnóstico do primeiro cadastro (v0.1.2)
+
+A rota `GET /api/status` informa `bootstrapConfigured: true/false`, sem revelar o segredo. Se aparecer `false`, cadastre `BOOTSTRAP_SECRET` em **Workers & Pages → seu Worker → Settings → Variables and Secrets → Add → Secret**, salve e publique a configuração. Na tela inicial, o formulário também mostra esse estado.
+
+As tentativas de configuração inicial agora geram eventos no log com o componente `hylex-initial-setup`, sem registrar o valor do segredo ou a senha. Erros esperados também são mostrados na própria tela. A criação inicial do usuário Mestre, as duas carteiras e o registro de auditoria é feita em uma operação D1 em lote para evitar cadastro parcial.

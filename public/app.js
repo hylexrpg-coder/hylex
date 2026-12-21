@@ -1,6 +1,6 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
-const state = { user: null, profile: null, page: 'dashboard', academyUrl: '', cardDetails: null, ruleFocus: null, players: [], characters: [], sceneList: [], rules: [] };
+const state = { user: null, profile: null, page: 'dashboard', academyUrl: '', bootstrapConfigured: false, cardDetails: null, ruleFocus: null, players: [], characters: [], sceneList: [], rules: [] };
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate = value => value ? new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', {dateStyle:'short',timeStyle:'short'}) : '—';
@@ -39,6 +39,7 @@ async function boot() {
   try {
     const status = await api('/api/status');
     state.academyUrl = status.academyUrl || '';
+    state.bootstrapConfigured = Boolean(status.bootstrapConfigured);
     if (!status.initialized) return renderSetup();
     try {
       const me = await api('/api/me');
@@ -49,8 +50,11 @@ async function boot() {
   }
 }
 function renderSetup() {
-  app.innerHTML = `<div class="auth-wrap"><form class="auth-card" id="setup-form"><div class="brand">HYLEX VERSE</div><div class="subbrand">CONFIGURAÇÃO INICIAL DO UNIVERSO</div><h1>Criar conta do Mestre</h1><p class="muted">Esta etapa só aparece enquanto o banco ainda não possui usuários. Configure o segredo BOOTSTRAP_SECRET no Cloudflare antes de continuar.</p>
-    ${field('Segredo inicial','secret','password','','required autocomplete="off"')}${field('Nome de usuário','username','text','','required minlength="3" autocomplete="username"')}${field('Nome de exibição','display_name','text','','required')}${field('Senha (mínimo 12 caracteres)','password','password','','required minlength="12" autocomplete="new-password"')}
+  const readiness = state.bootstrapConfigured
+    ? '<div class="notice blue" id="setup-readiness">Configuração detectada: o Worker recebeu BOOTSTRAP_SECRET. Digite abaixo exatamente o mesmo valor cadastrado na Cloudflare.</div>'
+    : '<div class="notice" id="setup-readiness">Falta configurar BOOTSTRAP_SECRET no Worker. No painel Cloudflare, abra o Worker → Settings → Variables and Secrets → Add → Secret. O nome deve ser exatamente BOOTSTRAP_SECRET. Depois salve e faça um novo deploy.</div>';
+  app.innerHTML = `<div class="auth-wrap"><form class="auth-card" id="setup-form"><div class="brand">HYLEX VERSE</div><div class="subbrand">CONFIGURAÇÃO INICIAL DO UNIVERSO</div><h1>Criar conta do Mestre</h1><p class="muted">Esta etapa só aparece enquanto o banco ainda não possui usuários.</p>${readiness}<div id="setup-error" role="alert" aria-live="polite"></div>
+    ${field('Segredo inicial','secret','password','','required autocomplete="off"')}${field('Nome de usuário','username','text','','required minlength="3" maxlength="40" pattern="[a-zA-Z0-9_.-]{3,40}" autocomplete="username"')}${field('Nome de exibição','display_name','text','','required maxlength="80"')}${field('Senha (mínimo 12 caracteres)','password','password','','required minlength="12" autocomplete="new-password"')}
     <button class="btn primary block" type="submit">Criar administrador</button><p class="hint">A conta criada terá acesso de Mestre. Não compartilhe essa senha.</p></form></div>`;
 }
 function renderLogin() {
@@ -385,7 +389,10 @@ document.addEventListener('submit', async event => {
       values.whatsapp_visible=form.elements.whatsapp_visible.checked;
       await api('/api/profile',{method:'PATCH',body:values});state.profile=await api('/api/me');toast('Perfil atualizado.');loadPage();return;
     }
-  } catch(error){toast(error.message,true);} finally {if(submit){submit.disabled=false;submit.textContent='Salvar';}}
+  } catch(error){
+    if(form.id==='setup-form'){const box=$('#setup-error');if(box)box.innerHTML=`<div class="notice" role="alert"><strong>Não foi possível criar a conta.</strong><br>${esc(error.message)}<br><small>Confira também o estado de BOOTSTRAP_SECRET mostrado acima.</small></div>`;}
+    else toast(error.message,true);
+  } finally {if(submit){submit.disabled=false;submit.textContent=form.id==='setup-form'?'Criar administrador':(form.id==='login-form'?'Entrar':'Salvar');}}
 });
 
 document.addEventListener('input', event => {

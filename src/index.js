@@ -131,17 +131,12 @@ async function ensureArenaSeason(env) {
   }
   return env.DB.prepare('SELECT * FROM arena_seasons WHERE id=?').bind(id).first();
 }
-async function contactCryptoKey(env, usage) {
-  const secret = String(env.CONTACT_ENCRYPTION_KEY || '');
-  if (secret.length < 32) throw new Error('CONTACT_ENCRYPTION_KEY precisa ter pelo menos 32 caracteres aleatórios.');
-  // Deriva uma chave AES-GCM de 256 bits sem exigir que o administrador gere Base64 no terminal.
-  const material = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
-  return crypto.subtle.importKey('raw', material, 'AES-GCM', false, [usage]);
-}
 async function encryptContact(value, env) {
   if (!value) return null;
   if (!env.CONTACT_ENCRYPTION_KEY) throw new Error('Configure CONTACT_ENCRYPTION_KEY antes de salvar WhatsApp.');
-  const key = await contactCryptoKey(env, 'encrypt');
+  const rawKey = base64ToBytes(env.CONTACT_ENCRYPTION_KEY);
+  if (rawKey.length !== 32) throw new Error('CONTACT_ENCRYPTION_KEY precisa ser uma chave Base64 de 32 bytes.');
+  const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(value));
   return `${bytesToBase64(iv)}.${bytesToBase64(new Uint8Array(ciphertext))}`;
@@ -150,7 +145,7 @@ async function decryptContact(value, env) {
   if (!value || !env.CONTACT_ENCRYPTION_KEY) return '';
   try {
     const [ivRaw, dataRaw] = value.split('.');
-    const key = await contactCryptoKey(env, 'decrypt');
+    const key = await crypto.subtle.importKey('raw', base64ToBytes(env.CONTACT_ENCRYPTION_KEY), 'AES-GCM', false, ['decrypt']);
     const clear = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToBytes(ivRaw) }, key, base64ToBytes(dataRaw));
     return new TextDecoder().decode(clear);
   } catch { return ''; }
@@ -163,25 +158,56 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     const row = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first();
-    return json({ initialized: Number(row?.count || 0) > 0, academyUrl: env.ACADEMY_URL || '' });
+    return json({
+      initialized: Number(row?.count || 0) > 0,
+      academyUrl: env.ACADEMY_URL || '',
+      bootstrapConfigured: Boolean(env.BOOTSTRAP_SECRET)
+    });
   }
 
   if (path === '/api/setup' && method === 'POST') {
+    const logSetup = (event, details = {}) => console.log(JSON.stringify({
+      component: 'hylex-initial-setup', event, ...details, at: nowIso()
+    }));
+    logSetup('attempt_started');
     const count = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first();
-    if (Number(count?.count || 0) > 0) return fail('A configuração inicial já foi concluída.', 409);
-    if (!env.BOOTSTRAP_SECRET) return fail('O segredo inicial BOOTSTRAP_SECRET não foi configurado no Worker.', 503);
+    if (Number(count?.count || 0) > 0) {
+      logSetup('rejected_already_initialized');
+      return fail('A configuração inicial já foi concluída.', 409);
+    }
+    if (!env.BOOTSTRAP_SECRET) {
+      logSetup('rejected_secret_not_configured');
+      return fail('O segredo inicial BOOTSTRAP_SECRET não foi configurado nos Secrets do Worker.');
+    }
     const data = await bodyJson(request);
-    if (!data || data.secret !== env.BOOTSTRAP_SECRET) return fail('Chave de configuração inválida.', 403);
+    if (!data || data.secret !== env.BOOTSTRAP_SECRET) {
+      logSetup('rejected_invalid_secret');
+      return fail('Chave de configuração inválida. Confira se o valor digitado é exatamente igual ao Secret BOOTSTRAP_SECRET da Cloudflare.');
+    }
     const username = safeText(data.username, 40);
     const displayName = safeText(data.display_name, 80);
     const password = String(data.password || '');
-    if (!/^[a-zA-Z0-9_.-]{3,40}$/.test(username)) return fail('Usuário deve ter de 3 a 40 caracteres: letras, números, ponto, _ ou -.');
-    if (password.length < 12) return fail('A senha do Mestre precisa ter pelo menos 12 caracteres.');
+    if (!/^[a-zA-Z0-9_.-]{3,40}$/.test(username)) {
+      logSetup('rejected_invalid_username');
+      return fail('Usuário deve ter de 3 a 40 caracteres: letras sem acento, números, ponto, _ ou -.');
+    }
+    if (password.length < 12) {
+      logSetup('rejected_short_password');
+      return fail('A senha do Mestre precisa ter pelo menos 12 caracteres.');
+    }
     const id = uid();
-    await env.DB.prepare(`INSERT INTO users (id,username,display_name,password_hash,role)
-      VALUES (?,?,?,?, 'master')`).bind(id, username, displayName || username, await hashPassword(password)).run();
-    await getOrCreateWallets(env, id);
-    await audit(env, { id }, 'user', id, 'initial_master_created');
+    const passwordHash = await hashPassword(password);
+    // Create the master, both wallets and the audit entry atomically. A failed setup
+    // must not leave a partial user row that blocks the first-time setup screen.
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO users (id,username,display_name,password_hash,role)
+        VALUES (?,?,?,?, 'master')`).bind(id, username, displayName || username, passwordHash),
+      env.DB.prepare('INSERT INTO scene_wallets (user_id,balance) VALUES (?,0)').bind(id),
+      env.DB.prepare('INSERT INTO card_wallets (user_id,balance) VALUES (?,0)').bind(id),
+      env.DB.prepare(`INSERT INTO audit_logs (id,actor_user_id,target_type,target_id,action,details_json)
+        VALUES (?,?,'user',?,'initial_master_created','{}')`).bind(uid(), id, id)
+    ]);
+    logSetup('created_successfully', { username });
     return json({ ok: true, message: 'Conta de Mestre criada. Agora entre pela tela de login.' }, 201);
   }
 
