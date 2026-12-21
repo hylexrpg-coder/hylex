@@ -157,58 +157,102 @@ async function api(request, env) {
   const method = request.method.toUpperCase();
 
   if (path === '/api/status' && method === 'GET') {
-    const row = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first();
+    // Report only the presence of required tables; never expose credentials or secret values.
+    const requiredTables = ['users', 'sessions', 'scene_wallets', 'card_wallets', 'audit_logs'];
+    const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
+    const presentTables = new Set((tableRows.results || []).map(row => row.name));
+    const missingTables = requiredTables.filter(name => !presentTables.has(name));
+    let initialized = false;
+    if (!missingTables.includes('users')) {
+      const row = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first();
+      initialized = Number(row?.count || 0) > 0;
+    }
     return json({
-      initialized: Number(row?.count || 0) > 0,
+      initialized,
+      schemaReady: missingTables.length === 0,
+      missingTables,
       academyUrl: env.ACADEMY_URL || '',
       bootstrapConfigured: Boolean(env.BOOTSTRAP_SECRET)
     });
   }
 
   if (path === '/api/setup' && method === 'POST') {
+    const diagnosticId = uid();
     const logSetup = (event, details = {}) => console.log(JSON.stringify({
-      component: 'hylex-initial-setup', event, ...details, at: nowIso()
+      component: 'hylex-initial-setup', event, diagnosticId, ...details, at: nowIso()
     }));
     logSetup('attempt_started');
-    const count = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first();
-    if (Number(count?.count || 0) > 0) {
-      logSetup('rejected_already_initialized');
-      return fail('A configuração inicial já foi concluída.', 409);
+    try {
+      const requiredTables = ['users', 'sessions', 'scene_wallets', 'card_wallets', 'audit_logs'];
+      const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
+      const presentTables = new Set((tableRows.results || []).map(row => row.name));
+      const missingTables = requiredTables.filter(name => !presentTables.has(name));
+      if (missingTables.length) {
+        logSetup('failed_schema_incomplete', { missingTables });
+        return json({
+          error: `O banco D1 está incompleto. Execute a migration e confira estas tabelas: ${missingTables.join(', ')}.`,
+          code: 'SETUP_SCHEMA_INCOMPLETE', diagnosticId, missingTables
+        }, 503);
+      }
+
+      const count = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first();
+      if (Number(count?.count || 0) > 0) {
+        logSetup('rejected_already_initialized');
+        return json({ error: 'A configuração inicial já foi concluída.', code: 'SETUP_ALREADY_INITIALIZED', diagnosticId }, 409);
+      }
+      if (!env.BOOTSTRAP_SECRET) {
+        logSetup('rejected_secret_not_configured');
+        return json({ error: 'O segredo inicial BOOTSTRAP_SECRET não foi configurado nos Secrets do Worker.', code: 'SETUP_SECRET_MISSING', diagnosticId }, 503);
+      }
+      const data = await bodyJson(request);
+      if (!data || data.secret !== env.BOOTSTRAP_SECRET) {
+        logSetup('rejected_invalid_secret');
+        return json({ error: 'Chave de configuração inválida. Confira se o valor digitado é exatamente igual ao Secret BOOTSTRAP_SECRET da Cloudflare.', code: 'SETUP_SECRET_INVALID', diagnosticId }, 403);
+      }
+      const username = safeText(data.username, 40);
+      const displayName = safeText(data.display_name, 80);
+      const password = String(data.password || '');
+      if (!/^[-A-Za-z0-9_.]{3,40}$/.test(username)) {
+        logSetup('rejected_invalid_username');
+        return json({ error: 'Usuário deve ter de 3 a 40 caracteres: letras sem acento, números, ponto, _ ou -.', code: 'SETUP_USERNAME_INVALID', diagnosticId }, 400);
+      }
+      if (password.length < 12) {
+        logSetup('rejected_short_password');
+        return json({ error: 'A senha do Mestre precisa ter pelo menos 12 caracteres.', code: 'SETUP_PASSWORD_TOO_SHORT', diagnosticId }, 400);
+      }
+      const existingUser = await env.DB.prepare('SELECT id FROM users WHERE username=? COLLATE NOCASE').bind(username).first();
+      if (existingUser) {
+        logSetup('rejected_username_exists');
+        return json({ error: 'Este nome de usuário já está cadastrado. Escolha outro.', code: 'SETUP_USERNAME_EXISTS', diagnosticId }, 409);
+      }
+
+      const id = uid();
+      logSetup('password_hash_started');
+      const passwordHash = await hashPassword(password);
+      logSetup('database_write_started');
+      // Create the master, both wallets and the audit entry atomically.
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO users (id,username,display_name,password_hash,role)
+          VALUES (?,?,?,?, 'master')`).bind(id, username, displayName || username, passwordHash),
+        env.DB.prepare('INSERT INTO scene_wallets (user_id,balance) VALUES (?,0)').bind(id),
+        env.DB.prepare('INSERT INTO card_wallets (user_id,balance) VALUES (?,0)').bind(id),
+        env.DB.prepare(`INSERT INTO audit_logs (id,actor_user_id,target_type,target_id,action,details_json)
+          VALUES (?,?,'user',?,'initial_master_created','{}')`).bind(uid(), id, id)
+      ]);
+      logSetup('created_successfully', { username });
+      return json({ ok: true, message: 'Conta de Mestre criada. Agora entre pela tela de login.', diagnosticId }, 201);
+    } catch (error) {
+      // Log the actual exception on the Worker, but never log passwords or bootstrap secrets.
+      console.error(JSON.stringify({
+        component: 'hylex-initial-setup', event: 'failed_unexpectedly', diagnosticId,
+        errorName: error?.name || 'Error', errorMessage: String(error?.message || error).slice(0, 500),
+        at: nowIso()
+      }));
+      return json({
+        error: 'O Worker encontrou um erro interno durante a criação do administrador. Confira o diagnóstico no painel e informe este código ao suporte.',
+        code: 'SETUP_INTERNAL_ERROR', diagnosticId
+      }, 500);
     }
-    if (!env.BOOTSTRAP_SECRET) {
-      logSetup('rejected_secret_not_configured');
-      return fail('O segredo inicial BOOTSTRAP_SECRET não foi configurado nos Secrets do Worker.');
-    }
-    const data = await bodyJson(request);
-    if (!data || data.secret !== env.BOOTSTRAP_SECRET) {
-      logSetup('rejected_invalid_secret');
-      return fail('Chave de configuração inválida. Confira se o valor digitado é exatamente igual ao Secret BOOTSTRAP_SECRET da Cloudflare.');
-    }
-    const username = safeText(data.username, 40);
-    const displayName = safeText(data.display_name, 80);
-    const password = String(data.password || '');
-    if (!/^[a-zA-Z0-9_.-]{3,40}$/.test(username)) {
-      logSetup('rejected_invalid_username');
-      return fail('Usuário deve ter de 3 a 40 caracteres: letras sem acento, números, ponto, _ ou -.');
-    }
-    if (password.length < 12) {
-      logSetup('rejected_short_password');
-      return fail('A senha do Mestre precisa ter pelo menos 12 caracteres.');
-    }
-    const id = uid();
-    const passwordHash = await hashPassword(password);
-    // Create the master, both wallets and the audit entry atomically. A failed setup
-    // must not leave a partial user row that blocks the first-time setup screen.
-    await env.DB.batch([
-      env.DB.prepare(`INSERT INTO users (id,username,display_name,password_hash,role)
-        VALUES (?,?,?,?, 'master')`).bind(id, username, displayName || username, passwordHash),
-      env.DB.prepare('INSERT INTO scene_wallets (user_id,balance) VALUES (?,0)').bind(id),
-      env.DB.prepare('INSERT INTO card_wallets (user_id,balance) VALUES (?,0)').bind(id),
-      env.DB.prepare(`INSERT INTO audit_logs (id,actor_user_id,target_type,target_id,action,details_json)
-        VALUES (?,?,'user',?,'initial_master_created','{}')`).bind(uid(), id, id)
-    ]);
-    logSetup('created_successfully', { username });
-    return json({ ok: true, message: 'Conta de Mestre criada. Agora entre pela tela de login.' }, 201);
   }
 
   if (path === '/api/auth/login' && method === 'POST') {

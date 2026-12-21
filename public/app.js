@@ -1,6 +1,6 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
-const state = { user: null, profile: null, page: 'dashboard', academyUrl: '', bootstrapConfigured: false, cardDetails: null, ruleFocus: null, players: [], characters: [], sceneList: [], rules: [] };
+const state = { user: null, profile: null, page: 'dashboard', academyUrl: '', bootstrapConfigured: false, schemaReady: null, missingTables: [], cardDetails: null, ruleFocus: null, players: [], characters: [], sceneList: [], rules: [] };
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate = value => value ? new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', {dateStyle:'short',timeStyle:'short'}) : '—';
@@ -40,6 +40,8 @@ async function boot() {
     const status = await api('/api/status');
     state.academyUrl = status.academyUrl || '';
     state.bootstrapConfigured = Boolean(status.bootstrapConfigured);
+    state.schemaReady = status.schemaReady !== false;
+    state.missingTables = Array.isArray(status.missingTables) ? status.missingTables : [];
     if (!status.initialized) return renderSetup();
     try {
       const me = await api('/api/me');
@@ -50,12 +52,15 @@ async function boot() {
   }
 }
 function renderSetup() {
+  const schemaNotice = state.schemaReady
+    ? ''
+    : `<div class="notice" role="alert">O banco D1 parece estar incompleto. Tabelas ausentes: <strong>${esc(state.missingTables.join(', ') || 'não identificadas')}</strong>. Confira a migration antes de tentar criar a conta.</div>`;
   const readiness = state.bootstrapConfigured
     ? '<div class="notice blue" id="setup-readiness">Configuração detectada: o Worker recebeu BOOTSTRAP_SECRET. Digite abaixo exatamente o mesmo valor cadastrado na Cloudflare.</div>'
     : '<div class="notice" id="setup-readiness">Falta configurar BOOTSTRAP_SECRET no Worker. No painel Cloudflare, abra o Worker → Settings → Variables and Secrets → Add → Secret. O nome deve ser exatamente BOOTSTRAP_SECRET. Depois salve e faça um novo deploy.</div>';
-  app.innerHTML = `<div class="auth-wrap"><form class="auth-card" id="setup-form"><div class="brand">HYLEX VERSE</div><div class="subbrand">CONFIGURAÇÃO INICIAL DO UNIVERSO</div><h1>Criar conta do Mestre</h1><p class="muted">Esta etapa só aparece enquanto o banco ainda não possui usuários.</p>${readiness}<div id="setup-error" role="alert" aria-live="polite"></div>
-    ${field('Segredo inicial','secret','password','','required autocomplete="off"')}${field('Nome de usuário','username','text','','required minlength="3" maxlength="40" pattern="[a-zA-Z0-9_.-]{3,40}" autocomplete="username"')}${field('Nome de exibição','display_name','text','','required maxlength="80"')}${field('Senha (mínimo 12 caracteres)','password','password','','required minlength="12" autocomplete="new-password"')}
-    <button class="btn primary block" type="submit">Criar administrador</button><p class="hint">A conta criada terá acesso de Mestre. Não compartilhe essa senha.</p></form></div>`;
+  app.innerHTML = `<div class="auth-wrap"><form class="auth-card" id="setup-form"><div class="brand">HYLEX VERSE</div><div class="subbrand">CONFIGURAÇÃO INICIAL DO UNIVERSO</div><h1>Criar conta do Mestre</h1><p class="muted">Esta etapa só aparece enquanto o banco ainda não possui usuários.</p>${schemaNotice}${readiness}<div id="setup-error" role="alert" aria-live="polite"></div>
+    ${field('Segredo inicial','secret','password','','required autocomplete="off"')}${field('Nome de usuário','username','text','','required minlength="3" maxlength="40" autocomplete="username" title="Use de 3 a 40 caracteres: letras sem acento, números, ponto, _ ou hífen."')}${field('Nome de exibição','display_name','text','','required maxlength="80"')}${field('Senha (mínimo 12 caracteres)','password','password','','required minlength="12" autocomplete="new-password"')}
+    <button class="btn primary block" type="submit" ${state.schemaReady ? '' : 'disabled'}>Criar administrador</button><p class="hint">A conta criada terá acesso de Mestre. Não compartilhe essa senha.</p></form></div>`;
 }
 function renderLogin() {
   app.innerHTML = `<div class="auth-wrap"><form class="auth-card" id="login-form"><div class="brand">HYLEX VERSE</div><div class="subbrand">CENA • CARD • COMUNIDADE</div><h1>Entrar no universo</h1><p class="muted">Acesse seu painel de jogador ou o painel do Mestre.</p>
