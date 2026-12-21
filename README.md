@@ -1,4 +1,4 @@
-# Hylex Verse RPG Manager — v0.2.2
+# Hylex Verse RPG Manager — v0.2.3
 
 Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta central de jogador, painel do Mestre e infraestrutura Cloudflare Workers + D1 + R2. O projeto é preparado para atualização pelo navegador, sem CMD ou PowerShell.
 
@@ -19,8 +19,8 @@ Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta 
 - Bancos e extratos separados por modalidade.
 - Itens, pets, habilidades, receitas, crafting, bosses, missões, cenas e d100.
 - Diretório de jogadores, regras, times, eventos, Arena e painel administrativo/auditoria.
-- Barra lateral minimizável com ícones, corrigida para permanecer dentro da área visível.
-- Navegação otimizada: a estrutura principal permanece montada ao trocar entre páginas do mesmo modo.
+- Barra lateral expandida com nomes dos módulos, atalhos rápidos e opção de recolher/fechar; o padrão agora segue a navegação imersiva da referência visual.
+- Navegação otimizada: a estrutura principal permanece montada ao trocar páginas; busca rápida de módulos e central visual de notificações.
 - Preferências pessoais: temas violeta, azul, ciano, vermelho, dourado e verde; cor de destaque personalizada; zoom de 50% a 180% em passos de 5%.
 - Preferências de aparência salvas por conta e carregadas automaticamente em novos acessos.
 - Diagnóstico do D1 com geração de SQL para tabelas/colunas pendentes, incluindo estruturas de Cena e personalização.
@@ -34,9 +34,9 @@ O bucket permanece privado. O frontend não usa endpoint S3 nem chaves de acesso
 Consulte `R2-CONFIGURACAO.md` e `wrangler-r2-binding-snippet.toml`. Preserve o `wrangler.toml` específico da sua conta, principalmente o nome do Worker e o `database_id` real do D1; não substitua esse arquivo pelo snippet.
 
 ## Atualização do banco D1
-A v0.2.2 adiciona a migration `migrations/0010_preferences_profile_covers.sql`.
+A migration `migrations/0010_preferences_profile_covers.sql` foi introduzida na v0.2.2. A v0.2.3 não adiciona alterações ao schema D1; mantenha as migrations já aplicadas.
 
-Aplique-a **uma única vez**, depois das migrations anteriores (0001–0009), no Console do banco D1. Ela adiciona:
+Caso ainda não tenha aplicado a migration 0010, faça isso **uma única vez**, depois das migrations anteriores (0001–0009), no Console do banco D1. Ela adiciona:
 - `users.avatar_url` e `users.cover_url`;
 - `scene_characters.cover_image_url`;
 - a tabela `user_preferences`, com tema, cor personalizada e zoom.
@@ -48,7 +48,7 @@ Não execute novamente uma migration se as colunas ou a tabela já existirem. Se
 2. No GitHub, atualize os arquivos do projeto com o conteúdo desta versão.
 3. Preserve o `wrangler.toml` já configurado na sua instalação. Não substitua o `database_id` nem os secrets.
 4. Confirme que o binding R2 `MEDIA` continua apontando para o bucket `hylex`.
-5. Aplique a migration 0010 no D1 antes de abrir a versão nova.
+5. Não há migration nova na v0.2.3. Só aplique a migration 0010 se ainda não a executou na atualização v0.2.2.
 6. Faça commit no GitHub e confirme a publicação em Workers & Pages → Deployments.
 7. Abra `/api/status` e confira `schemaReady: true`, `missingTables: []`, `missingColumns: []` e `mediaConfigured: true`.
 
@@ -56,6 +56,6 @@ O deploy real e o funcionamento do R2 dependem da configuração da conta Cloudf
 
 ## Testes feitos nesta entrega
 - `node --check` no Worker e no frontend.
-- Migrations 0001 a 0010 executadas em sequência em SQLite local de teste.
-- Conferência das colunas de foto/capa e da tabela `user_preferences` após a sequência.
+- A sequência de migrations 0001–0010 já foi validada em SQLite local durante a v0.2.2.
+- A v0.2.3 não acrescenta SQL nem exige alteração do schema D1.
 - O pacote mantém a configuração D1/R2 específica da instalação fora de qualquer arquivo de segredo.

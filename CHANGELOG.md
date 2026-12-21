@@ -1,3 +1,34 @@
+# Changelog — v0.2.3
+
+## Interface inspirada na referência visual
+- Barra lateral redesenhada como painel vertical expandido, com ícones e nomes dos módulos, marca própria, atalhos rápidos e ação “Fechar Barra”.
+- Layout padrão inicia com a barra expandida; as preferências antigas do trilho de ícones não forçam mais o menu minimizado após a atualização.
+- A barra pode ser recolhida pelo botão de menu e reaberta; no celular continua como painel lateral deslizante.
+- Barra superior redesenhada com alternador Cena/Card, busca rápida de módulos, botão de notificações e avatar.
+- Busca rápida funcional por nome de módulo, com atalho Ctrl+K / Cmd+K.
+- A central de notificações apresenta estado vazio até o backend de notificações ser implementado; não simula avisos existentes.
+- Área de conteúdo expandida para aproveitar melhor a largura da tela.
+- Perfil público de personagem reorganizado em hero cinematográfico, retrato destacado, indicadores disponíveis e painel lateral de inventário.
+- Painel do inventário respeita as permissões existentes e não revela contagens ou itens ocultos.
+- Galeria inferior de personagens mantida, reposicionada para não cobrir o conteúdo principal.
+- Tema visual atualizado para base preta/carmesim com detalhes violeta, mantendo as preferências de destaque salvas pelo usuário.
+
+## Navegação
+- Cliques no menu e nas rotas rápidas atualizam somente o conteúdo e o estado ativo quando não é necessário reconstruir a estrutura global.
+- Recolher/fechar/abrir a barra usa novas chaves locais versionadas; a primeira abertura após esta atualização volta ao menu expandido.
+
+## Banco e publicação
+- Nenhuma migration nova. A v0.2.3 mantém o schema e as APIs da v0.2.2.
+- A migration `0010_preferences_profile_covers.sql` continua necessária apenas para instalações que ainda não a aplicaram.
+
+## Verificações desta entrega
+- `node --check` no frontend e no Worker.
+- CSS analisado; estrutura de navegação e strings dinâmicas verificadas.
+- Migrations não foram modificadas nesta versão.
+- Não foi realizado deploy nem teste na conta Cloudflare real.
+
+---
+
 # Changelog — v0.2.2
 
 ## Navegação e desempenho

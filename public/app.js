@@ -103,6 +103,10 @@ function icon(name, size = 18) {
     profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.8 3.12-.08-.02a1.7 1.7 0 0 0-1.8.3l-.06.05h-3.6l-.05-.07a1.7 1.7 0 0 0-1.8-.3l-.08.02-1.8-3.12.06-.06A1.7 1.7 0 0 0 9.1 15l-.08-.05v-3.6l.08-.05a1.7 1.7 0 0 0-.34-1.88L8.7 9.36l1.8-3.12.08.02a1.7 1.7 0 0 0 1.8-.3l.05-.05h3.6l.06.07a1.7 1.7 0 0 0 1.8.3l.08-.02 1.8 3.12-.06.06A1.7 1.7 0 0 0 19.4 11l.08.05v3.6z"/>', 
     menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+    search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
+    heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/>',
+    zap:'<path d="M13 2 4 14h7l-1 8 10-13h-7l0-7Z"/>',
     collapse:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 8l-3 4 3 4"/>',
     logout:'<path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
     copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
@@ -468,26 +472,83 @@ async function refreshCharacterDock() {
   }
 }
 
+function updateShellNavigation() {
+  document.querySelectorAll('.nav [data-nav]').forEach(button => button.classList.toggle('active', button.dataset.nav === state.page || (state.page === 'player-detail' && button.dataset.nav === 'players')));
+  const title=$('#current-page-title'); if(title) title.textContent=titles[state.page]||'Hylex Verse';
+  document.querySelectorAll('[data-mode-switch]').forEach(button=>{
+    const active=button.dataset.modeSwitch===state.mode;
+    button.classList.toggle('active',active);
+    button.classList.toggle('card-active',active&&state.mode==='card');
+    button.classList.toggle('scene-active',active&&state.mode==='scene');
+  });
+  const modeLabel=$('#sidebar-mode-label'); if(modeLabel) modeLabel.textContent=state.mode==='scene'?'MODO CENA':'MODO CARD';
+}
+function navigateTo(page, options={}) {
+  const previousMode=state.mode;
+  state.page=page;
+  state.cardDetails=null;
+  if(options.mode && ['scene','card'].includes(options.mode)) state.mode=options.mode;
+  else if(pageModes[page]) state.mode=pageModes[page];
+  localStorage.setItem('hylex.mode',state.mode);
+  $('#sidebar')?.classList.remove('open');
+  updateShellNavigation();
+  loadPage();
+  if(previousMode!==state.mode) refreshCharacterDock();
+}
 function setMode(mode) {
   if (!['scene','card'].includes(mode)) return;
-  state.mode = mode;
-  localStorage.setItem('hylex.mode', mode);
-  if (pageModes[state.page] && pageModes[state.page] !== mode) state.page = mode === 'scene' ? 'character' : 'cards';
-  renderShell();
+  state.mode=mode;
+  if (pageModes[state.page] && pageModes[state.page] !== mode) state.page=mode==='scene'?'character':'cards';
+  localStorage.setItem('hylex.mode',mode);
+  updateShellNavigation();
+  loadPage();
+  refreshCharacterDock();
 }
 function renderShell() {
   const isMaster = state.user.role === 'master';
-  const hidden = window.innerWidth > 760 && localStorage.getItem('hylex.sidebarHidden') === 'true';
-  const collapsed = window.innerWidth > 760 && !hidden && localStorage.getItem('hylex.sidebarCollapsed') === 'true';
+  // Versioned keys intentionally reset the old floating-icon rail: the expanded sidebar is now the default layout.
+  const hidden = window.innerWidth > 760 && localStorage.getItem('hylex.sidebarHidden.v023') === 'true';
+  const collapsed = window.innerWidth > 760 && !hidden && localStorage.getItem('hylex.sidebarCollapsed.v023') === 'true';
   const groups = [...commonNav.slice(0,1), ...modeNav[state.mode], ...commonNav.slice(1)];
   const visibleSections = groups.map(section=>`<div class="side-section">${section.section}</div><nav class="nav">${section.items.filter(([key])=>key!=='audit'||isMaster).map(([key,label])=>{
     const iconName = key.startsWith('wallet') ? 'wallet' : key;
     return `<button data-nav="${key}" data-tooltip="${esc(label)}" class="${state.page===key || (state.page==='player-detail' && key==='players')?'active':''}" title="${esc(label)}" aria-label="${esc(label)}"><span class="nav-icon">${icon(iconName,18)}</span><span class="nav-label">${label}</span></button>`;
   }).join('')}</nav>`).join('');
-  app.innerHTML = `<div class="layout${collapsed?' sidebar-collapsed':''}${hidden?' sidebar-hidden':''}" id="app-layout"><aside class="sidebar" id="sidebar"><div class="side-brand-row"><div class="side-brand"><div class="brand-mark-mini">H</div><div class="brand-copy"><div class="brand">HYLEX VERSE</div><div class="subbrand">RPG MANAGEMENT SYSTEM</div></div></div><div class="sidebar-controls"><button class="sidebar-control" id="sidebar-collapse" title="Minimizar / expandir barra lateral" aria-label="Minimizar / expandir barra lateral">${icon('collapse',17)}</button><button class="sidebar-control close" id="sidebar-hide" title="Fechar barra lateral" aria-label="Fechar barra lateral">${icon('close',17)}</button></div></div>
-    <div class="sidebar-mode-label">${state.mode==='scene'?'MODO CENA':'MODO CARD'}</div>${visibleSections}
-    <div class="side-bottom"><div class="side-status"><strong>${isMaster?'MESTRE · JOGADOR':'MODO JOGADOR'}</strong><span>${esc(state.user.display_name)} • Conta protegida</span></div><button class="btn ghost small block logout-button" id="logout" title="Sair">${icon('logout',16)}<span class="nav-label">Sair</span></button></div>
-    </aside><main class="main"><header class="topbar"><div class="topbar-left"><button class="btn ghost small mobile-menu" id="menu-toggle" aria-label="Abrir menu">${icon('menu',18)}</button><button class="btn ghost small sidebar-open" id="sidebar-open" aria-label="Expandir barra lateral" title="Expandir barra lateral">${icon('panel',18)}</button><div class="topbar-heading"><span class="topbar-kicker">HYLEX VERSE</span><h1>${esc(titles[state.page] || 'Hylex Verse')}</h1></div></div><div class="top-meta"><div class="mode-switch" role="group" aria-label="Alternar modalidade"><button type="button" data-mode-switch="card" class="${state.mode==='card'?'active card-active':''}">${icon('cardMode',15)}<span>Card</span></button><button type="button" data-mode-switch="scene" class="${state.mode==='scene'?'active scene-active':''}">${icon('sceneMode',15)}<span>Cena</span></button></div><button class="profile-avatar-button" data-nav="profile" title="Meu perfil" aria-label="Abrir meu perfil"><span class="avatar">${state.profile?.user?.avatar_url?`<img src="${esc(state.profile.user.avatar_url)}" alt="">`:esc(initials(state.user.display_name))}</span><span class="profile-online"></span></button></div></header><section class="content" id="page-content"><div class="empty">Carregando...</div></section></main><nav class="character-dock" id="character-dock" aria-label="Personagens disponíveis"></nav></div>`;
+  const avatar=state.profile?.user?.avatar_url?`<img src="${esc(state.profile.user.avatar_url)}" alt="">`:esc(initials(state.user.display_name));
+  app.innerHTML = `<div class="layout${collapsed?' sidebar-collapsed':''}${hidden?' sidebar-hidden':''}" id="app-layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-brand-row"><div class="side-brand"><div class="brand-mark-mini" aria-hidden="true"><span>✦</span></div><div class="brand-copy"><div class="brand">HYLEX<br>VERSE</div><div class="subbrand">RPG UNIVERSE</div></div></div><button class="sidebar-control" id="sidebar-collapse" title="Recolher menu" aria-label="Recolher menu">${icon('collapse',17)}</button></div>
+      <div class="sidebar-mode-label" id="sidebar-mode-label">${state.mode==='scene'?'MODO CENA':'MODO CARD'}</div>
+      <div class="sidebar-navigation">${visibleSections}</div>
+      <div class="side-bottom">
+        <div class="sidebar-quick-grid" aria-label="Acessos rápidos">
+          <button type="button" data-nav="dashboard" title="Início">${icon('dashboard',18)}</button>
+          <button type="button" data-nav="players" title="Jogadores">${icon('players',18)}</button>
+          <button type="button" data-nav="arena" title="Arena">${icon('arena',18)}</button>
+          <button type="button" data-nav="wallet-scene" title="Banco">${icon('wallet',18)}</button>
+          <button type="button" data-nav="missions" title="Missões">${icon('missions',18)}</button>
+          <button type="button" data-nav="settings" title="Configurações">${icon('settings',18)}</button>
+        </div>
+        <button class="sidebar-close-bar" id="sidebar-hide" title="Fechar barra lateral">${icon('close',17)}<span>Fechar Barra</span></button>
+        <div class="side-status"><strong>${isMaster?'MESTRE · JOGADOR':'MODO JOGADOR'}</strong><span>${esc(state.user.display_name)} · Conta protegida</span></div>
+        <button class="btn ghost small block logout-button" id="logout" title="Sair">${icon('logout',16)}<span class="nav-label">Sair</span></button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="topbar-menu-button" id="menu-toggle" aria-label="Alternar barra lateral" title="Menu">${icon('menu',21)}</button>
+          <div class="mode-switch" role="group" aria-label="Alternar modalidade"><button type="button" data-mode-switch="card" class="${state.mode==='card'?'active card-active':''}">${icon('cardMode',15)}<span>Card</span></button><button type="button" data-mode-switch="scene" class="${state.mode==='scene'?'active scene-active':''}">${icon('sceneMode',15)}<span>Cena</span></button></div>
+        </div>
+        <div class="global-search-wrap"><span class="global-search-icon">${icon('search',17)}</span><input id="global-search" type="search" placeholder="Buscar no Hylex Verse..." autocomplete="off" aria-label="Buscar páginas e módulos"><div class="global-search-results" id="global-search-results" hidden></div></div>
+        <div class="top-meta"><button class="notification-button" id="notifications-toggle" aria-label="Notificações" title="Notificações">${icon('bell',19)}</button><button class="profile-avatar-button" data-nav="profile" title="Meu perfil" aria-label="Abrir meu perfil"><span class="avatar">${avatar}</span><span class="profile-online"></span><span class="profile-chevron">⌄</span></button></div>
+      </header>
+      <section class="content" id="page-content"><div class="empty">Carregando...</div></section>
+    </main>
+    <nav class="character-dock" id="character-dock" aria-label="Personagens disponíveis"></nav>
+    <div class="notifications-popover" id="notifications-popover" hidden><div class="panel-head"><strong>Notificações</strong><button type="button" class="btn ghost small" id="notifications-close">${icon('close',14)}</button></div><div class="notification-empty">${icon('bell',25)}<strong>Você está em dia</strong><span>Novos avisos de missões, eventos e comunicados aparecerão aqui.</span></div></div>
+  </div>`;
+  updateShellNavigation();
   loadPage();
   refreshCharacterDock();
 }
@@ -636,10 +697,17 @@ async function pageScenePublicProfile(){
     ${c.backstory?`<div class="scene-profile-section"><h3>História</h3><p class="profile-story">${esc(c.backstory)}</p></div>`:''}`;
   }
   const profileOwnerActions=data.access==='full'?`<div class="scene-profile-owner-note"><span>${icon('shield',15)} Você está vendo a ficha completa como proprietário ou Mestre.</span><button class="btn ghost small" data-nav="character">Editar ficha e privacidade</button></div>`:'';
-  const detailPanel=state.sceneItemDetailsId&&state.sceneProfileTab==='profile'?'':'';
-  return `${pageHeader('MODO CENA','Perfil do personagem',rumor?'Informações que circulam pelo mundo.':`Registro de ${c.name||'personagem'} no universo.`)}
-    <div class="scene-profile-shell"><div class="scene-profile-hero">${sceneCover}${image}<div class="scene-profile-hero-content"><span class="eyebrow">${rumor?'RUMORES E REGISTROS':'REGISTRO DE PERSONAGEM'}</span><h2>${esc(c.name||'Identidade não confirmada')}</h2><p>${[c.race,c.sub_race,c.race_type,c.power_category].filter(Boolean).map(esc).join(' · ')}</p>${!rumor&&c.character_class?`<span class="badge gold">${esc(c.character_class)}</span>`:''}</div></div>
-    ${tabs}<div class="scene-profile-content">${profileOwnerActions}${body}</div></div>`;
+  const visibleInventory=data.inventory||[];
+  const inventoryRail=data.inventoryHidden
+    ? `<div class="scene-inventory-locked">${icon('lock',25)}<strong>Inventário reservado</strong><span>O proprietário não liberou a visualização dos pertences.</span></div>`
+    : visibleInventory.length
+      ? `<div class="scene-inventory-grid">${visibleInventory.slice(0,12).map(item=>`<button type="button" class="scene-inventory-mini" data-scene-profile-tab="inventory" title="Ver ${esc(item.item_name)}"><span>${item.image_url?`<img src="${esc(item.image_url)}" alt="" loading="lazy">`:icon('inventory',22)}</span><strong>${esc(item.item_name)}</strong><small>× ${item.quantity}</small></button>`).join('')}</div><button class="scene-inventory-view-all" data-scene-profile-tab="inventory">Ver inventário completo <span>→</span></button>`
+      : `<div class="scene-inventory-locked">${icon('inventory',24)}<strong>Nenhum item visível</strong><span>Não há itens liberados neste perfil.</span></div>`;
+  const attrMap=Object.fromEntries((data.attributes||[]).map(a=>[a.name,Number(a.value)]));
+  const hpBar=Number.isFinite(attrMap.hp)&&Number.isFinite(attrMap.hp_max)&&attrMap.hp_max>0?`<div class="scene-profile-vital"><span>${icon('heart',17)} HP</span><div><i style="width:${Math.max(0,Math.min(100,attrMap.hp/attrMap.hp_max*100))}%"></i></div><strong>${attrMap.hp} / ${attrMap.hp_max}</strong></div>`:'';
+  const vigorBar=Number.isFinite(attrMap.vigor)?`<div class="scene-profile-vital vigor"><span>${icon('zap',17)} Vigor</span><strong>${attrMap.vigor}</strong></div>`:'';
+  return `<div class="scene-profile-layout"><div class="scene-profile-shell"><div class="scene-profile-hero">${sceneCover}${image}<div class="scene-profile-hero-content"><span class="eyebrow">${rumor?'RUMORES E REGISTROS':'PERFIL DE PERSONAGEM'}</span><h2>${esc(c.name||'Identidade não confirmada')}</h2><p>${[c.race,c.sub_race,c.race_type,c.power_category].filter(Boolean).map(esc).join(' · ')}</p>${!rumor&&c.character_class?`<span class="badge gold">${esc(c.character_class)}</span>`:''}<div class="scene-profile-vitals">${hpBar}${vigorBar}</div></div></div>
+    ${tabs}<div class="scene-profile-content">${profileOwnerActions}${body}</div></div><aside class="scene-profile-aside"><div class="scene-inventory-panel panel"><div class="panel-head"><div><span class="eyebrow">PERTENCES</span><h3>${icon('inventory',16)} Inventário</h3></div><span class="badge">${data.inventoryHidden?'Privado':visibleInventory.length+' visíveis'}</span></div>${inventoryRail}</div><div class="scene-aside-note panel"><span>${icon('eye',17)}</span><div><strong>Informações do perfil</strong><p>${data.access==='full'?'Você tem acesso completo a esta ficha.':'O conteúdo exibido respeita as permissões de visibilidade definidas pelo proprietário.'}</p></div></div></aside></div>`;
 }
 
 function miniStat(label,value){return `<div style="padding:9px;background:#0c1421;border-radius:10px"><div class="muted" style="font-size:9px">${label}</div><strong style="font:600 15px Orbitron">${value ?? '—'}</strong></div>`;}
@@ -895,17 +963,17 @@ document.addEventListener('click', async event => {
     try {
       const result = await api('/api/cards/activate',{method:'POST',body:{card_id:dockCard.dataset.dockCard}});
       toast(result.refundAmount>0?`Card ativado. Reembolso recebido: ${fmtMoney(result.refundAmount)} CR.`:(result.penaltyApplied?'Card ativado. A troca ocorreu antes da janela de 30 dias, sem reembolso.':'Card ativado.'));
-      state.page='cards'; renderShell();
+      navigateTo('cards');
     } catch(error) { toast(error.message,true); }
     return;
   }
   const dockScene = event.target.closest('[data-dock-scene]');
   if (dockScene) {
-    state.sceneProfileId=dockScene.dataset.dockScene;state.sceneProfileTab='profile';state.sceneItemDetailsId='';state.page='scene-public-profile';state.mode='scene';localStorage.setItem('hylex.mode','scene');renderShell();return;
+    state.sceneProfileId=dockScene.dataset.dockScene;state.sceneProfileTab='profile';state.sceneItemDetailsId='';navigateTo('scene-public-profile',{mode:'scene'});return;
   }
   const dockAdd = event.target.closest('[data-dock-add]');
   if (dockAdd) {
-    state.page=dockAdd.dataset.dockAdd==='scene'?'character':'cards';renderShell();return;
+    navigateTo(dockAdd.dataset.dockAdd==='scene'?'character':'cards');return;
   }
   const raceStep = event.target.closest('[data-race-step]');
   if (raceStep) { const picker=raceStep.closest('[data-race-picker]'); updateRacePicker(picker, Number(picker?.dataset.activeIndex||0) + Number(raceStep.dataset.raceStep)); return; }
@@ -916,7 +984,7 @@ document.addEventListener('click', async event => {
   const subChoice=event.target.closest('[data-subrace-index]');
   if(subChoice){const holder=subChoice.closest('[data-subrace-picker]');if(holder?.querySelector('[data-subrace-stage]')?.dataset.justDragged==='true')return;updateSubracePicker(holder,Number(subChoice.dataset.subraceIndex));return;}
   const openSceneProfile=event.target.closest('[data-open-scene-profile]');
-  if(openSceneProfile){state.sceneProfileId=openSceneProfile.dataset.openSceneProfile;state.sceneProfileTab='profile';state.sceneItemDetailsId='';state.page='scene-public-profile';state.mode='scene';localStorage.setItem('hylex.mode','scene');renderShell();return;}
+  if(openSceneProfile){state.sceneProfileId=openSceneProfile.dataset.openSceneProfile;state.sceneProfileTab='profile';state.sceneItemDetailsId='';navigateTo('scene-public-profile',{mode:'scene'});return;}
   const sceneProfileTab=event.target.closest('[data-scene-profile-tab]');
   if(sceneProfileTab){state.sceneProfileTab=sceneProfileTab.dataset.sceneProfileTab;state.sceneItemDetailsId='';loadPage();return;}
   const sceneItemDetails=event.target.closest('[data-scene-item-details]');
@@ -933,18 +1001,13 @@ document.addEventListener('click', async event => {
   if(event.target.closest('#save-appearance')) { const theme_key=$('#preference-theme')?.value||'violet'; const accent_color=$('#preference-accent')?.value||''; const ui_zoom=Number($('#preference-zoom')?.value||100); try { const saved=await api('/api/preferences',{method:'PATCH',body:{theme_key,accent_color,ui_zoom}}); state.preferences=saved.preferences||{theme_key,accent_color,ui_zoom}; applyPreferences(state.preferences); toast('Preferências salvas na sua conta.'); } catch(error) { toast(error.message,true); } return; }
   const modeButton = event.target.closest('[data-mode-switch]');
   if (modeButton) { setMode(modeButton.dataset.modeSwitch); return; }
+  const globalRoute = event.target.closest('[data-global-route]');
+  if(globalRoute){navigateTo(globalRoute.dataset.globalRoute);$('#global-search')?.blur();return;}
   const nav = event.target.closest('[data-nav]');
-  if (nav) {
-    const nextPage=nav.dataset.nav; const previousMode=state.mode; state.page=nextPage; state.cardDetails=null; $('#sidebar')?.classList.remove('open');
-    if(pageModes[state.page]) { state.mode=pageModes[state.page]; localStorage.setItem('hylex.mode',state.mode); }
-    if(previousMode!==state.mode){renderShell();return;}
-    const title=$('.topbar-heading h1'); if(title) title.textContent=titles[state.page]||'Hylex Verse';
-    document.querySelectorAll('[data-nav]').forEach(button=>button.classList.toggle('active',button.dataset.nav===state.page||(state.page==='player-detail'&&button.dataset.nav==='players')));
-    loadPage(); return;
-  }
+  if (nav) { navigateTo(nav.dataset.nav); return; }
   const editPlayer=event.target.closest('[data-edit-player]');
-  if(editPlayer){state.selectedPlayerId=editPlayer.dataset.editPlayer;state.playerDetailTab='profile';state.playerCardOwnershipId='';state.page='player-detail';renderShell();return;}
-  if(event.target.closest('[data-player-back]')){state.page='players';state.playerDetail=null;renderShell();return;}
+  if(editPlayer){state.selectedPlayerId=editPlayer.dataset.editPlayer;state.playerDetailTab='profile';state.playerCardOwnershipId='';navigateTo('player-detail');return;}
+  if(event.target.closest('[data-player-back]')){state.playerDetail=null;navigateTo('players');return;}
   const playerTab=event.target.closest('[data-player-tab]');
   if(playerTab){state.playerDetailTab=playerTab.dataset.playerTab;loadPage();return;}
   const playerCardSelect=event.target.closest('[data-player-card-select]');
@@ -968,11 +1031,19 @@ document.addEventListener('click', async event => {
   if(event.target.closest('[data-close-pet-details]')){state.petDetailsId='';loadPage();return;}
   const deletePetAbility=event.target.closest('[data-delete-pet-ability]');
   if(deletePetAbility){if(!confirm('Remover esta habilidade do pet?'))return;try{await api(`/api/admin/pet-abilities/${encodeURIComponent(deletePetAbility.dataset.deletePetAbility)}`,{method:'DELETE'});toast('Habilidade removida do pet.');loadPage();}catch(e){toast(e.message,true);}return;}
-  if (event.target.closest('#menu-toggle')) { $('#sidebar')?.classList.toggle('open'); return; }
-  if (event.target.closest('#sidebar-open')) { localStorage.setItem('hylex.sidebarHidden','false'); localStorage.setItem('hylex.sidebarCollapsed','false'); $('#app-layout')?.classList.remove('sidebar-hidden','sidebar-collapsed'); return; }
-  if (event.target.closest('#sidebar-hide')) { if(window.innerWidth<=760){ $('#sidebar')?.classList.remove('open'); return; } localStorage.setItem('hylex.sidebarHidden','true'); localStorage.setItem('hylex.sidebarCollapsed','false'); $('#app-layout')?.classList.add('sidebar-hidden'); $('#app-layout')?.classList.remove('sidebar-collapsed'); $('#sidebar')?.classList.remove('open'); return; }
+  if (event.target.closest('#menu-toggle')) {
+    const layout=$('#app-layout');
+    if(window.innerWidth<=760){$('#sidebar')?.classList.toggle('open');}
+    else if(layout?.classList.contains('sidebar-hidden')){localStorage.setItem('hylex.sidebarHidden.v023','false');localStorage.setItem('hylex.sidebarCollapsed.v023','false');layout.classList.remove('sidebar-hidden','sidebar-collapsed');}
+    else {const next=!layout?.classList.contains('sidebar-collapsed');localStorage.setItem('hylex.sidebarCollapsed.v023',next?'true':'false');localStorage.setItem('hylex.sidebarHidden.v023','false');layout?.classList.remove('sidebar-hidden');layout?.classList.toggle('sidebar-collapsed',next);}
+    return;
+  }
+  if (event.target.closest('#sidebar-open')) { localStorage.setItem('hylex.sidebarHidden.v023','false'); localStorage.setItem('hylex.sidebarCollapsed.v023','false'); $('#app-layout')?.classList.remove('sidebar-hidden','sidebar-collapsed'); return; }
+  if (event.target.closest('#sidebar-hide')) { if(window.innerWidth<=760){ $('#sidebar')?.classList.remove('open'); return; } localStorage.setItem('hylex.sidebarHidden.v023','true'); localStorage.setItem('hylex.sidebarCollapsed.v023','false'); $('#app-layout')?.classList.add('sidebar-hidden'); $('#app-layout')?.classList.remove('sidebar-collapsed'); $('#sidebar')?.classList.remove('open'); return; }
+  if(event.target.closest('#notifications-toggle')){$('#notifications-popover')?.toggleAttribute('hidden');return;}
+  if(event.target.closest('#notifications-close')){$('#notifications-popover')?.setAttribute('hidden','');return;}
   if (event.target.closest('#copy-migration')) { const sql=$('#migration-sql')?.textContent||''; try { await navigator.clipboard.writeText(sql); toast('SQL da migration copiado.'); } catch { toast('Selecione e copie o SQL exibido.',true); } return; }
-  if (event.target.closest('#sidebar-collapse')) { const layout=$('#app-layout'); const willCollapse=!layout?.classList.contains('sidebar-collapsed'); localStorage.setItem('hylex.sidebarHidden','false'); localStorage.setItem('hylex.sidebarCollapsed',willCollapse?'true':'false'); layout?.classList.remove('sidebar-hidden'); layout?.classList.toggle('sidebar-collapsed',willCollapse); return; }
+  if (event.target.closest('#sidebar-collapse')) { const layout=$('#app-layout'); const willCollapse=!layout?.classList.contains('sidebar-collapsed'); localStorage.setItem('hylex.sidebarHidden.v023','false'); localStorage.setItem('hylex.sidebarCollapsed.v023',willCollapse?'true':'false'); layout?.classList.remove('sidebar-hidden'); layout?.classList.toggle('sidebar-collapsed',willCollapse); return; }
   const copyCharacter = event.target.closest('[data-copy-character]');
   if (copyCharacter) {
     const id=copyCharacter.dataset.copyCharacter; const ch=state.characters.find(c=>c.id===id);
@@ -1002,7 +1073,7 @@ document.addEventListener('click', async event => {
   const activate=event.target.closest('[data-card-activate]');
   if(activate){try{await api('/api/cards/activate',{method:'POST',body:{card_id:activate.dataset.cardActivate}});toast('Card ativo atualizado.');await loadPage();}catch(e){toast(e.message,true);}return;}
   const req=event.target.closest('[data-requirement-rule]');
-  if(req){if(req.dataset.requirementRule){state.ruleFocus=req.dataset.requirementRule;state.page='rules';state.cardDetails=null;renderShell();}else if(req.dataset.requirementUrl){window.open(req.dataset.requirementUrl,'_blank','noopener,noreferrer');}else toast('Este requisito ainda não possui uma página vinculada.');return;}
+  if(req){if(req.dataset.requirementRule){state.ruleFocus=req.dataset.requirementRule;state.cardDetails=null;navigateTo('rules');}else if(req.dataset.requirementUrl){window.open(req.dataset.requirementUrl,'_blank','noopener,noreferrer');}else toast('Este requisito ainda não possui uma página vinculada.');return;}
   const joinTeam=event.target.closest('[data-team-join]');
   if(joinTeam){try{await api(`/api/teams/${joinTeam.dataset.teamJoin}/join`,{method:'POST',body:{}});toast('Você entrou no time.');loadPage();}catch(e){toast(e.message,true);}return;}
   const joinEvent=event.target.closest('[data-event-join]');
@@ -1015,6 +1086,21 @@ document.addEventListener('click', async event => {
   if(creatureStatus){try{await api(`/api/admin/creatures/${creatureStatus.dataset.creatureStatus}/status`,{method:'PATCH',body:{status:creatureStatus.dataset.nextStatus}});toast('Estado da criatura atualizado.');loadPage();}catch(e){toast(e.message,true);}return;}
   const missionStatus=event.target.closest('[data-mission-status]');
   if(missionStatus){try{await api(`/api/admin/missions/${missionStatus.dataset.missionStatus}/status`,{method:'PATCH',body:{status:missionStatus.dataset.nextStatus}});toast('Estado da missão atualizado.');loadPage();}catch(e){toast(e.message,true);}return;}
+});
+
+document.addEventListener('input', event => {
+  if(event.target?.id!=='global-search') return;
+  const box=$('#global-search-results'); if(!box) return;
+  const q=event.target.value.trim().toLocaleLowerCase('pt-BR');
+  if(!q){box.hidden=true;box.innerHTML='';return;}
+  const groups=[...commonNav.slice(0,1),...modeNav[state.mode],...commonNav.slice(1)];
+  const matches=groups.flatMap(group=>group.items).filter(([key,label])=>(key!=='audit'||state.user?.role==='master')&&(label.toLocaleLowerCase('pt-BR').includes(q)||key.toLocaleLowerCase('pt-BR').includes(q))).slice(0,7);
+  box.innerHTML=matches.length?matches.map(([key,label])=>`<button type="button" data-global-route="${key}"><span>${icon(key.startsWith('wallet')?'wallet':key,15)}</span>${esc(label)}<small>Ir para página</small></button>`).join(''):`<div class="global-search-empty">Nenhuma página encontrada.</div>`;
+  box.hidden=false;
+});
+document.addEventListener('keydown', event => {
+  if(event.key==='Escape'){$('#global-search-results')?.setAttribute('hidden','');$('#notifications-popover')?.setAttribute('hidden','');$('#global-search')?.blur();}
+  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();$('#global-search')?.focus();}
 });
 
 document.addEventListener('submit', async event => {
