@@ -1,4 +1,4 @@
-# Hylex Verse RPG Manager — v0.2.5
+# Hylex Verse RPG Manager — v0.2.6
 
 Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta central de jogador, painel do Mestre e infraestrutura Cloudflare Workers + D1 + R2. O projeto é preparado para atualização pelo navegador, sem CMD ou PowerShell.
 
@@ -17,7 +17,8 @@ Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta 
 - Perfil de Cena com privacidade por seção, inventário configurável e descoberta progressiva de informações.
 - Perfis de conta com foto de perfil e capa; perfis de personagem de Cena com retrato e capa.
 - Galeria inferior de personagens e cards vinculada ao modo atual.
-- Bancos e extratos separados por modalidade.
+- HAREX BANK: bancos regionais, contas Cena/Card separadas, critérios de crédito configuráveis pelo Mestre, aprovação manual, empréstimos e livro-razão.
+- Hylex World: atlas hierárquico (mundo, continente, reino, região, cidade, distrito e estabelecimento), mapas ilustrados ou vetoriais, regiões com indicadores e pontos de interesse; edição exclusiva do Mestre.
 - Itens, pets, habilidades, receitas, crafting, bosses, missões, cenas e d100.
 - Diretório de jogadores, regras, times, eventos, Arena e painel administrativo/auditoria.
 - Barra lateral expandida com nomes dos módulos, atalhos rápidos e opção de recolher/fechar; no modo minimizado, fica ancorada à esquerda com botão permanente para expandir novamente.
@@ -35,9 +36,9 @@ O bucket permanece privado. O frontend não usa endpoint S3 nem chaves de acesso
 Consulte `R2-CONFIGURACAO.md` e `wrangler-r2-binding-snippet.toml`. Preserve o `wrangler.toml` específico da sua conta, principalmente o nome do Worker e o `database_id` real do D1; não substitua esse arquivo pelo snippet.
 
 ## Atualização do banco D1
-As migrations `0010_preferences_profile_covers.sql`, `0011_theme_presets.sql` e `0012_card_skill_sheets.sql` compõem as atualizações de perfil, aparência e fichas-base de Card.
+As migrations `0010_preferences_profile_covers.sql`, `0011_theme_presets.sql`, `0012_card_skill_sheets.sql` e `0013_hylex_world_harex_bank.sql` compõem as atualizações de perfil, aparência e fichas-base de Card.
 
-Se 0010 ainda não foi aplicada, execute-a uma única vez depois de 0001–0009. Depois execute 0011 e 0012, nesta ordem, uma única vez cada. As novas estruturas incluem:
+Se 0010 ainda não foi aplicada, execute-a uma única vez depois de 0001–0009. Depois execute 0011, 0012 e 0013, nesta ordem, uma única vez cada. As novas estruturas incluem:
 - `users.avatar_url` e `users.cover_url`;
 - `scene_characters.cover_image_url`;
 - a tabela `user_preferences`, com tema, cor personalizada e zoom;
@@ -60,7 +61,7 @@ O deploy real e o funcionamento do R2 dependem da configuração da conta Cloudf
 ## Testes feitos nesta entrega
 - `node --check` no Worker e no frontend.
 - CSS analisado sem erros de parsing.
-- Migrations 0001–0012 executadas em SQLite local; a associação de fichas-base a Cards e a verificação de chaves estrangeiras foram testadas.
+- Migrations 0001–0012 executadas em SQLite local; a associação de fichas-base a Cards, a estrutura do Hylex World, os bancos regionais, os empréstimos com cronograma de parcelas, o cálculo de patrimônio líquido e a verificação de chaves estrangeiras foram testados.
 - Layout desktop verificado em Chromium: sidebar 204 px expandida, 68 px minimizada e conteúdo principal ocupando o espaço restante; ao ocultar, o conteúdo ocupa a largura total.
 - Não foi realizado deploy nem teste na conta Cloudflare real.
 
@@ -72,3 +73,12 @@ O deploy real e o funcionamento do R2 dependem da configuração da conta Cloudf
 - O diretório de Personagens e fichas de Cena lista os personagens existentes; cadastro e cadastros auxiliares ficam ocultos até solicitação por botão.
 - Temas Carmesim Abissal e Dark Grafite com fundos escuros e texto claro de alto contraste.
 - Aplicar a migration `0011_theme_presets.sql` uma única vez após 0010.
+
+## v0.2.6 — Hylex World e HAREX BANK
+
+- O Hylex World aceita mapas ilustrados enviados como imagem para R2 e mapas vetoriais com regiões, polígonos normalizados, cores e marcadores. Hierarquia: mundo → continente → reino → região → cidade → distrito → estabelecimento.
+- O Mestre é o único perfil autorizado a criar, editar e remover mapas, regiões e pontos de interesse.
+- O HAREX BANK mantém a carteira Cena e a carteira Card separadas. Bancos regionais têm juros anuais, manutenção, tarifas, reputação e região de atendimento. O jogador escolhe sua instituição em cada modalidade.
+- A pontuação de crédito é explicável: patrimônio líquido gera 1 ponto por 100.000 CR, descontando dívidas ativas; os demais critérios e pesos são configurados pelo Mestre e aceitam ajustes positivos ou negativos com justificativa.
+- Aprovação, limite manual, empréstimos, juros proporcionais ao prazo, cronograma de parcelas, pagamentos e livro-razão auditável.
+- A migration 0013 é obrigatória nesta atualização.

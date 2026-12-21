@@ -131,3 +131,11 @@
 - Diretório de personagens de Cena e formulários acionados por botões.
 - Biblioteca Card de fichas de habilidade; Cards podem ser vinculados a várias fichas-base.
 - Migration 0011 (temas) e 0012 (fichas-base Card).
+
+
+## v0.2.6 — Hylex World e HAREX BANK
+
+- Adicionado atlas Hylex World com níveis hierárquicos, mapas ilustrados por imagem, mapas vetoriais SVG, regiões com indicadores e pontos de interesse. Edição restrita ao Mestre.
+- Adicionado HAREX BANK com bancos regionais, adesão por modalidade, critérios de pontuação configuráveis, justificativas, aprovação manual, limites e empréstimos com juros e livro-razão.
+- Mantidos saldos e extratos Cena/Card independentes.
+- Nova migration 0013.

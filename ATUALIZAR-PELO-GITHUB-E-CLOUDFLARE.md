@@ -13,7 +13,14 @@
 4. Preserve seu `wrangler.toml`, `database_id`, secrets e binding R2 `MEDIA`.
 5. Aguarde a publicação automática e abra o site com Ctrl+F5.
 
-Não reexecute as migrations 0001–0010 nem reaplique 0011 ou 0012 depois de concluídas. Não é necessário alterar bucket, secrets ou configuração do Worker.
+Não reexecute migrations já aplicadas. A 0013 também deve ser executada apenas uma vez. Não é necessário alterar bucket, secrets ou configuração do Worker.
 
 ## Verificações
 JavaScript do frontend e Worker, CSS e cadeia SQL foram verificados localmente. Isso não representa deploy real nem teste no navegador da sua conta; confirme após publicar.
+
+
+## Migration 0013 — Hylex World e HAREX BANK
+
+Depois das migrations 0010, 0011 e 0012, execute `migrations/0013_hylex_world_harex_bank.sql` uma única vez no Console do D1. Ela cria as tabelas do atlas e do sistema financeiro e registra a instituição central HAREX BANK e os critérios iniciais de crédito. Não execute novamente se as tabelas já existirem.
+
+A edição de mapas e as operações administrativas de crédito são exclusivas do Mestre. A migration também cria a tabela de cronograma das parcelas e os registros iniciais da instituição central. Jogadores podem explorar mapas, escolher bancos regionais e, quando aprovados, solicitar e pagar empréstimos. Os saldos Cena e Card permanecem separados.
