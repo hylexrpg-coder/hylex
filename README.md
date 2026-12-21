@@ -1,4 +1,4 @@
-# Hylex Verse RPG Manager — v0.2.6
+# Hylex Verse RPG Manager — v0.2.7
 
 Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta central de jogador, painel do Mestre e infraestrutura Cloudflare Workers + D1 + R2. O projeto é preparado para atualização pelo navegador, sem CMD ou PowerShell.
 
@@ -74,7 +74,7 @@ O deploy real e o funcionamento do R2 dependem da configuração da conta Cloudf
 - Temas Carmesim Abissal e Dark Grafite com fundos escuros e texto claro de alto contraste.
 - Aplicar a migration `0011_theme_presets.sql` uma única vez após 0010.
 
-## v0.2.6 — Hylex World e HAREX BANK
+## v0.2.7 — Navegação e formulários sob demanda
 
 - O Hylex World aceita mapas ilustrados enviados como imagem para R2 e mapas vetoriais com regiões, polígonos normalizados, cores e marcadores. Hierarquia: mundo → continente → reino → região → cidade → distrito → estabelecimento.
 - O Mestre é o único perfil autorizado a criar, editar e remover mapas, regiões e pontos de interesse.
@@ -82,3 +82,10 @@ O deploy real e o funcionamento do R2 dependem da configuração da conta Cloudf
 - A pontuação de crédito é explicável: patrimônio líquido gera 1 ponto por 100.000 CR, descontando dívidas ativas; os demais critérios e pesos são configurados pelo Mestre e aceitam ajustes positivos ou negativos com justificativa.
 - Aprovação, limite manual, empréstimos, juros proporcionais ao prazo, cronograma de parcelas, pagamentos e livro-razão auditável.
 - A migration 0013 é obrigatória nesta atualização.
+
+
+## v0.2.7 — Navegação e formulários sob demanda
+- Barra lateral minimizada corrigida para funcionar como coluna flutuante de ícones centralizada, sem redimensionar o conteúdo principal.
+- Painel inferior de personagem restrito às páginas Personagens e Fichas e Inventário.
+- Formulários dos módulos Cena/Card passam a iniciar fechados e são abertos por botões de ação.
+- Editor de mapas começa recolhido; “Criar mapa ou submapa” fica como controle de abertura.

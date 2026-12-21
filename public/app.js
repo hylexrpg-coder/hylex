@@ -497,6 +497,8 @@ const titles = {dashboard:'Visão geral',character:'Personagem de Cena',crafting
 async function refreshCharacterDock() {
   const dock = $('#character-dock');
   if (!dock || !state.user) return;
+  dock.hidden = !['character','inventory'].includes(state.page);
+  $('#app-layout')?.classList.toggle('show-character-dock', ['character','inventory'].includes(state.page));
   const mode = state.mode;
   try {
     if (mode === 'card') {
@@ -580,14 +582,13 @@ function renderShell() {
   const avatar=state.profile?.user?.avatar_url?`<img src="${esc(state.profile.user.avatar_url)}" alt="">`:esc(initials(state.user.display_name));
   app.innerHTML = `<div class="layout${collapsed?' sidebar-collapsed':''}${hidden?' sidebar-hidden':''}" id="app-layout">
     <aside class="sidebar" id="sidebar">
-      <div class="side-brand-row"><div class="side-brand"><div class="brand-mark-mini" aria-hidden="true"><span>✦</span></div><div class="brand-copy"><div class="brand">HYLEX<br>VERSE</div><div class="subbrand">RPG UNIVERSE</div></div></div><button type="button" class="sidebar-control" id="sidebar-collapse" title="${collapseButtonTitle}" aria-label="${collapseButtonTitle}">${icon(collapseButtonIcon,17)}</button></div>
+      <div class="side-brand-row"><div class="side-brand"><div class="brand-mark-mini" aria-hidden="true"><span>✦</span></div><div class="brand-copy"><div class="brand">HYLEX<br>VERSE</div><div class="subbrand">RPG UNIVERSE</div></div></div><div class="sidebar-head-actions"><button type="button" class="sidebar-control" id="sidebar-collapse" title="${collapseButtonTitle}" aria-label="${collapseButtonTitle}">${icon(collapseButtonIcon,17)}</button><button type="button" class="sidebar-control sidebar-exit-control" id="sidebar-hide" title="Fechar barra lateral" aria-label="Fechar barra lateral">${icon('close',17)}</button></div></div>
       <div class="sidebar-mode-label" id="sidebar-mode-label">${state.mode==='scene'?'MODO CENA':'MODO CARD'}</div>
       <div class="sidebar-navigation">${visibleSections}</div>
       <div class="side-bottom">
         <div class="sidebar-quick-grid" aria-label="Acessos rápidos">
           ${sidebarQuickMarkup()}
         </div>
-        <button class="sidebar-close-bar" id="sidebar-hide" title="Fechar barra lateral">${icon('close',17)}<span>Fechar Barra</span></button>
         <div class="side-status"><strong>${isMaster?'MESTRE · JOGADOR':'MODO JOGADOR'}</strong><span>${esc(state.user.display_name)} · Conta protegida</span></div>
         <button class="btn ghost small block logout-button" id="logout" title="Sair">${icon('logout',16)}<span class="nav-label">Sair</span></button>
       </div>
@@ -618,6 +619,9 @@ async function loadPage() {
   const modeAtStart=state.mode;
   const target = $('#page-content');
   if (!target) return;
+  const showDock=['character','inventory'].includes(pageAtStart);
+  $('#app-layout')?.classList.toggle('show-character-dock',showDock);
+  const characterDock=$('#character-dock'); if(characterDock) characterDock.hidden=!showDock;
   target.innerHTML = `<div class="page-loading-state" role="status" aria-live="polite"><span class="page-loading-orbit"></span><div><strong>${esc(titles[pageAtStart]||'Hylex Verse')}</strong><small>Carregando conteúdo do modo ${modeAtStart==='scene'?'Cena':'Card'}...</small></div></div>`;
   try {
     let html = '';
@@ -650,6 +654,10 @@ async function loadPage() {
     }
     if(sequence!==pageLoadSequence || pageAtStart!==state.page || modeAtStart!==state.mode || target!==$('#page-content')) return;
     target.innerHTML = html;
+    target.classList.toggle('has-character-dock', ['character','inventory'].includes(pageAtStart));
+    $('#app-layout')?.classList.toggle('show-character-dock', ['character','inventory'].includes(pageAtStart));
+    target.classList.toggle('forms-as-actions', ['world','wallet-scene','wallet-card','crafting','bosses','missions','pets','scenes','cards','card-skills','teams','events','players'].includes(pageAtStart));
+    initPageFormDisclosures(target, pageAtStart);
     initRacePickers(target);
     refreshCharacterDock();
   } catch (error) {
@@ -661,6 +669,38 @@ async function loadPage() {
     target.innerHTML = `<div class="error-panel"><span class="eyebrow">FALHA AO CARREGAR MÓDULO</span><h2>${esc(titles[state.page]||state.page)}</h2><div class="notice">${esc(error.message)}${error.status?` (HTTP ${error.status})`:''}${error.diagnosticId?`<br><strong>Diagnóstico:</strong> ${esc(error.diagnosticId)}`:''}</div>${diagnostics}<div class="inline" style="margin-top:14px"><button class="btn primary" data-retry-page>Recarregar módulo</button><button class="btn ghost" data-nav="dashboard">Voltar ao início</button></div></div>`;
   }
   document.querySelectorAll('[data-nav]').forEach(button => button.classList.toggle('active', button.dataset.nav === state.page || (state.page === 'player-detail' && button.dataset.nav === 'players')));
+}
+
+function initPageFormDisclosures(root, page){
+  const eligible = new Set(['world','wallet-scene','wallet-card','crafting','bosses','missions','pets','scenes','cards','card-skills','teams','events','players']);
+  if(!eligible.has(page)) return;
+  const labels={
+    'world-map-form':'Criar mapa ou submapa','recipe-form':'Cadastrar receita','recipe-unlock-form':'Desbloquear receita','craft-form':'Fabricar item',
+    'creature-form':'Cadastrar criatura','mission-form':'Criar missão','pet-form':'Cadastrar pet','pet-ability-form':'Adicionar habilidade ao pet','scene-form':'Criar cena','round-form':'Registrar rodada','world-map-update-form':'Editar mapa','world-region-form':'Adicionar região','world-marker-form':'Adicionar ponto no mapa',
+    'harex-bank-form':'Cadastrar banco','harex-credit-form':'Configurar crédito','harex-factor-form':'Ajustar critérios de crédito','harex-approval-form':'Analisar crédito','harex-loan-form':'Solicitar empréstimo','wallet-form':'Registrar movimentação','card-form':'Cadastrar Card','ownership-form':'Adicionar Card à coleção',
+    'card-skill-sheet-form':'Cadastrar ficha de habilidade','team-form':'Criar time','event-form':'Criar evento','player-form':'Cadastrar jogador','player-card-add-form':'Adicionar Card ao jogador','player-scene-form':'Cadastrar personagem de Cena','player-card-ability-form':'Adicionar habilidade de Card','player-scene-ability-form':'Adicionar habilidade de Cena','player-card-attribute-form':'Editar atributos do Card','player-scene-attributes-form':'Editar atributos de Cena','player-card-item-form':'Adicionar item ao Card','player-scene-item-form':'Adicionar item de Cena'
+  };
+  root.querySelectorAll('form[id]').forEach(form=>{
+    if(form.id==='world-map-form') return;
+    if(form.dataset.disclosureReady==='true' || form.closest('.master-tools-content,.list-row,.compact-form')) return;
+    const parent=form.parentElement;
+    if(!parent) return;
+    form.dataset.disclosureReady='true';
+    form.hidden=true;
+    const label=labels[form.id] || (form.id.includes('credit')?'Configurar crédito':form.id.includes('loan')?'Solicitar empréstimo':form.id.includes('bank')?'Adicionar banco':'Abrir formulário');
+    const button=document.createElement('button');
+    button.type='button'; button.className='btn primary form-launch-button'; button.textContent=`＋ ${label}`;
+    button.setAttribute('aria-expanded','false');
+    button.addEventListener('click',()=>{
+      const opening=form.hidden;
+      form.hidden=!opening;
+      button.setAttribute('aria-expanded',String(opening));
+      button.textContent=opening?`Fechar formulário`:`＋ ${label}`;
+      if(opening) form.scrollIntoView({behavior:'smooth',block:'nearest'});
+    });
+    parent.insertBefore(button,form);
+  });
+  root.querySelectorAll('details.world-editor[open]').forEach(el=>el.open=false);
 }
 
 async function pageDashboard() {

@@ -139,3 +139,10 @@
 - Adicionado HAREX BANK com bancos regionais, adesão por modalidade, critérios de pontuação configuráveis, justificativas, aprovação manual, limites e empréstimos com juros e livro-razão.
 - Mantidos saldos e extratos Cena/Card independentes.
 - Nova migration 0013.
+
+
+## v0.2.7 — Correções de interface
+- Sidebar minimizada como coluna flutuante centralizada; conteúdo principal não é comprimido.
+- Dock do personagem limitado a Personagens e Fichas e Inventário.
+- Formulários de cadastro/gestão dos módulos listados iniciam ocultos e são acionados por botões.
+- Editor principal do Hylex World inicia recolhido.
