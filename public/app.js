@@ -1,6 +1,6 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
-const state = { user: null, profile: null, page: 'dashboard', academyUrl: '', bootstrapConfigured: false, schemaReady: null, missingTables: [], cardDetails: null, ruleFocus: null, players: [], characters: [], sceneList: [], rules: [] };
+const state = { user: null, profile: null, page: 'dashboard', academyUrl: '', bootstrapConfigured: false, schemaReady: null, missingTables: [], missingColumns: [], cardDetails: null, ruleFocus: null, players: [], characters: [], sceneList: [], rules: [], createdPlayerCredential: null };
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate = value => value ? new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', {dateStyle:'short',timeStyle:'short'}) : '—';
@@ -33,7 +33,36 @@ function selectField(label, name, options, selected = '') {
 }
 function empty(message) { return `<div class="empty">${esc(message)}</div>`; }
 function pageHeader(eyebrow, title, desc) { return `<div class="eyebrow">${esc(eyebrow)}</div><h1 class="page-title">${esc(title)}</h1><p class="page-desc">${esc(desc)}</p>`; }
-function icon(name) { const map = {dashboard:'◫',players:'♙',character:'⚔',wallet:'▣',inventory:'▤',scenes:'⚑',cards:'▧',rules:'▤',teams:'♟',events:'▦',arena:'♜',audit:'⌁',profile:'◎',arcade:'✦'}; return map[name] || '◈'; }
+function icon(name, size = 18) {
+  const paths = {
+    dashboard:'<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/>',
+    players:'<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    character:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+    wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 8h18M16 14h.01"/><path d="M7 5V3h11v2"/>',
+    inventory:'<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
+    crafting:'<path d="m14 7 3-3 3 3-3 3"/><path d="m13 8-9 9a2.12 2.12 0 0 0 3 3l9-9"/><path d="m7 7 3-3 4 4-3 3"/>',
+    bosses:'<path d="M12 3 4 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6l-8-3Z"/><path d="m8 10 2 2 4-4M8 16h8"/>',
+    missions:'<path d="M9 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/><path d="M9 3h6v4H9zM7 12h10M7 16h7"/>',
+    pets:'<path d="M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM16 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM4.5 15a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM19.5 15a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/><path d="M12 12c-3 0-6 4-5 7 .6 1.8 2.4 1.5 5 0 2.6 1.5 4.4 1.8 5 0 1-3-2-7-5-7Z"/>',
+    scenes:'<path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/><path d="M9 9h.01M15 9h.01"/>',
+    cards:'<rect x="3" y="4" width="14" height="17" rx="2"/><path d="M7 2h12a2 2 0 0 1 2 2v13M7 8h6M7 12h6M7 16h4"/>',
+    arcade:'<path d="M6 8h12a4 4 0 0 1 3.8 5l-1 3.5a2 2 0 0 1-3.2 1l-2.4-2H8.8l-2.4 2a2 2 0 0 1-3.2-1L2.2 13A4 4 0 0 1 6 8Z"/><path d="M8 11v4M6 13h4M16 12h.01M18 14h.01"/>',
+    arena:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a4 4 0 0 0 4 4M17 6h3v2a4 4 0 0 1-4 4"/>',
+    teams:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v1"/>',
+    events:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h7"/>',
+    rules:'<path d="M5 3h11l3 3v15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M15 3v4h4M8 11h8M8 15h8"/>',
+    audit:'<path d="M3 3v5h5M3.5 8A9 9 0 1 1 3 14"/><path d="M12 7v5l3 2"/>',
+    profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+    collapse:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 8l-3 4 3 4"/>',
+    logout:'<path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
+    copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+    check:'<path d="m5 12 4 4L19 6"/>',
+    chevron:'<path d="m9 18 6-6-6-6"/>',
+    shield:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>'
+  };
+  return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || '<circle cx="12" cy="12" r="9"/>'}</svg>`;
+}
 
 async function boot() {
   try {
@@ -42,10 +71,12 @@ async function boot() {
     state.bootstrapConfigured = Boolean(status.bootstrapConfigured);
     state.schemaReady = status.schemaReady !== false;
     state.missingTables = Array.isArray(status.missingTables) ? status.missingTables : [];
+    state.missingColumns = Array.isArray(status.missingColumns) ? status.missingColumns : [];
     if (!status.initialized) return renderSetup();
+    if (state.missingColumns.length) return renderMigrationRequired();
     try {
       const me = await api('/api/me');
-      state.user = me.user; state.profile = me; return renderShell();
+      state.user = me.user; state.profile = me; if (me.mustChangePassword) return renderForcePasswordChange(); return renderShell();
     } catch { return renderLogin(); }
   } catch (error) {
     app.innerHTML = `<div class="auth-wrap"><div class="auth-card"><div class="brand">HYLEX VERSE</div><h1>Não foi possível conectar.</h1><p class="muted">${esc(error.message)}</p><p class="hint">Verifique se as migrations do D1 foram aplicadas e se o Worker está ativo.</p></div></div>`;
@@ -54,7 +85,7 @@ async function boot() {
 function renderSetup() {
   const schemaNotice = state.schemaReady
     ? ''
-    : `<div class="notice" role="alert">O banco D1 parece estar incompleto. Tabelas ausentes: <strong>${esc(state.missingTables.join(', ') || 'não identificadas')}</strong>. Confira a migration antes de tentar criar a conta.</div>`;
+    : `<div class="notice" role="alert">O banco D1 parece estar incompleto. Tabelas ausentes: <strong>${esc(state.missingTables.join(', ') || 'nenhuma')}</strong>. Colunas ausentes: <strong>${esc(state.missingColumns.join(', ') || 'nenhuma')}</strong>. Confira as migrations do D1 antes de continuar.</div>`;
   const readiness = state.bootstrapConfigured
     ? '<div class="notice blue" id="setup-readiness">Configuração detectada: o Worker recebeu BOOTSTRAP_SECRET. Digite abaixo exatamente o mesmo valor cadastrado na Cloudflare.</div>'
     : '<div class="notice" id="setup-readiness">Falta configurar BOOTSTRAP_SECRET no Worker. No painel Cloudflare, abra o Worker → Settings → Variables and Secrets → Add → Secret. O nome deve ser exatamente BOOTSTRAP_SECRET. Depois salve e faça um novo deploy.</div>';
@@ -62,6 +93,11 @@ function renderSetup() {
     ${field('Segredo inicial','secret','password','','required autocomplete="off"')}${field('Nome de usuário','username','text','','required minlength="3" maxlength="40" autocomplete="username" title="Use de 3 a 40 caracteres: letras sem acento, números, ponto, _ ou hífen."')}${field('Nome de exibição','display_name','text','','required maxlength="80"')}${field('Senha (mínimo 12 caracteres)','password','password','','required minlength="12" autocomplete="new-password"')}
     <button class="btn primary block" type="submit" ${state.schemaReady ? '' : 'disabled'}>Criar administrador</button><p class="hint">A conta criada terá acesso de Mestre. Não compartilhe essa senha.</p></form></div>`;
 }
+function renderMigrationRequired() {
+  app.innerHTML = `<div class="auth-wrap"><div class="auth-card"><div class="brand">HYLEX VERSE</div><div class="subbrand">ATUALIZAÇÃO DO BANCO</div><h1>Uma migration precisa ser aplicada</h1><p class="muted">O Worker foi atualizado, mas o banco D1 ainda não possui as colunas necessárias para o novo sistema de senhas provisórias.</p><div class="notice">Colunas pendentes: <strong>${esc(state.missingColumns.join(', '))}</strong></div><p class="hint">Na Cloudflare, abra D1 → seu banco → Console e execute uma única vez:</p><pre class="sql-migration">ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1));
+ALTER TABLE users ADD COLUMN temporary_password_used INTEGER NOT NULL DEFAULT 0 CHECK (temporary_password_used IN (0,1));</pre><button class="btn secondary block" type="button" id="copy-migration">${icon('copy',16)} Copiar SQL</button><p class="hint">Depois atualize esta página. Não execute a migration duas vezes.</p></div></div>`;
+}
+
 function renderLogin() {
   app.innerHTML = `<div class="auth-wrap"><form class="auth-card" id="login-form"><div class="brand">HYLEX VERSE</div><div class="subbrand">CENA • CARD • COMUNIDADE</div><h1>Entrar no universo</h1><p class="muted">Acesse seu painel de jogador ou o painel do Mestre.</p>
     ${field('Usuário','username','text','','required autocomplete="username"')}${field('Senha','password','password','','required autocomplete="current-password"')}
@@ -70,21 +106,33 @@ function renderLogin() {
   </form></div>`;
 }
 
+function renderForcePasswordChange() {
+  app.innerHTML = `<div class="auth-wrap"><form class="auth-card" id="force-password-form"><div class="brand">HYLEX VERSE</div><div class="subbrand">PRIMEIRO ACESSO</div><div class="security-mark">${icon('shield',28)}</div><h1>Crie sua senha pessoal</h1><p class="muted">Você entrou com uma senha provisória de uso único. Antes de acessar o RPG, crie uma senha pessoal. A senha provisória já não poderá ser usada novamente.</p>
+    ${field('Nova senha (mínimo 12 caracteres)','new_password','password','','required minlength="12" maxlength="128" autocomplete="new-password"')}${field('Confirme a nova senha','confirm_password','password','','required minlength="12" maxlength="128" autocomplete="new-password"')}
+    <div class="notice blue">A senha provisória já foi consumida no primeiro login. Se você sair antes de salvar, peça ao Mestre para gerar outra.</div><button class="btn primary block" type="submit">Salvar minha senha e entrar</button><button class="btn ghost block" type="button" id="logout" style="margin-top:8px">Sair</button></form></div>`;
+}
+
 const navItems = [
   {section:'GERAL',items:[['dashboard','Visão geral']]},
   {section:'CENA',items:[['character','Personagem'],['wallet-scene','Banco de Cena'],['inventory','Inventário'],['crafting','Crafting e receitas'],['bosses','Bosses e monstros'],['missions','Missões'],['pets','Pets'],['scenes','Cenas']]},
   {section:'CARD',items:[['cards','Coleção e fichas'],['wallet-card','Banco de Card'],['arcade','Arcade'],['arena','Arena'],['teams','Times'],['events','Eventos']]},
   {section:'COMUNIDADE',items:[['players','Encontrar jogadores'],['rules','Regras e Academia']]},
-  {section:'ADMINISTRAÇÃO',items:[['audit','Auditoria']]}
+  {section:'ADMINISTRAÇÃO',items:[['audit','Auditoria']]},
+  {section:'CONTA',items:[['profile','Meu perfil']]}
 ];
 const titles = {dashboard:'Visão geral',character:'Personagem de Cena',crafting:'Crafting e receitas',bosses:'Bosses e monstros',missions:'Missões',pets:'Pets','wallet-scene':'Banco de Cena','wallet-card':'Banco de Card',inventory:'Inventário',scenes:'Cenas',cards:'Coleção e fichas',arcade:'Arcade',arena:'Arena semanal',teams:'Times',events:'Eventos',players:'Encontrar jogadores',rules:'Regras e instruções',audit:'Auditoria',profile:'Meu perfil'};
 
 function renderShell() {
   const isMaster = state.user.role === 'master';
-  app.innerHTML = `<div class="layout"><aside class="sidebar" id="sidebar"><div class="side-brand"><div class="brand">HYLEX VERSE</div><div class="subbrand">RPG MANAGEMENT SYSTEM</div></div>
-    ${navItems.map(section=>`<div class="side-section">${section.section}</div><nav class="nav">${section.items.filter(([key])=>key!=='audit'||isMaster).map(([key,label])=>`<button data-nav="${key}" class="${state.page===key?'active':''}"><span class="nav-icon">${icon(key.startsWith('wallet')?'wallet':key)}</span>${label}<span class="mode-tag">${key==='character'||key==='inventory'||key==='scenes'||key==='wallet-scene'?'CENA':key==='cards'||key==='wallet-card'||key==='arena'||key==='arcade'||key==='teams'||key==='events'?'CARD':''}</span></button>`).join('')}</nav>`).join('')}
-    <div class="side-bottom"><strong>${isMaster?'MODO MESTRE':'MODO JOGADOR'}</strong><span>${esc(state.user.display_name)} • Conta protegida</span><div class="divider"></div><button class="btn ghost small block" data-nav="profile">Meu perfil</button><button class="btn ghost small block" id="logout" style="margin-top:7px">Sair</button></div>
-    </aside><main class="main"><header class="topbar"><div class="inline"><button class="btn ghost small mobile-menu" id="menu-toggle">☰</button><h1>${esc(titles[state.page] || 'Hylex Verse')}</h1></div><div class="top-meta"><span class="badge ${isMaster?'gold':'green'}">${isMaster?'MESTRE':'JOGADOR'}</span><div class="avatar">${esc(initials(state.user.display_name))}</div></div></header><section class="content" id="page-content"><div class="empty">Carregando...</div></section></main></div>`;
+  const collapsed = window.innerWidth > 760 && localStorage.getItem('hylex.sidebarCollapsed') === 'true';
+  const visibleSections = navItems.map(section=>`<div class="side-section">${section.section}</div><nav class="nav">${section.items.filter(([key])=>key!=='audit'||isMaster).map(([key,label])=>{
+    const iconName = key.startsWith('wallet') ? 'wallet' : key;
+    return `<button data-nav="${key}" class="${state.page===key?'active':''}" title="${esc(label)}" aria-label="${esc(label)}"><span class="nav-icon">${icon(iconName,18)}</span><span class="nav-label">${label}</span><span class="mode-tag">${key==='character'||key==='inventory'||key==='scenes'||key==='wallet-scene'?'CENA':key==='cards'||key==='wallet-card'||key==='arena'||key==='arcade'||key==='teams'||key==='events'?'CARD':''}</span></button>`;
+  }).join('')}</nav>`).join('');
+  app.innerHTML = `<div class="layout${collapsed?' sidebar-collapsed':''}" id="app-layout"><aside class="sidebar" id="sidebar"><div class="side-brand"><div class="brand-mark-mini">H</div><div class="brand-copy"><div class="brand">HYLEX VERSE</div><div class="subbrand">RPG MANAGEMENT SYSTEM</div></div></div>
+    ${visibleSections}
+    <div class="side-bottom"><div class="side-status"><strong>${isMaster?'MODO MESTRE':'MODO JOGADOR'}</strong><span>${esc(state.user.display_name)} • Conta protegida</span></div><button class="btn ghost small block logout-button" id="logout" title="Sair">${icon('logout',16)}<span class="nav-label">Sair</span></button></div>
+    </aside><main class="main"><header class="topbar"><div class="topbar-left"><button class="btn ghost small mobile-menu" id="menu-toggle" aria-label="Abrir menu">${icon('menu',18)}</button><button class="btn ghost small desktop-collapse" id="sidebar-collapse" aria-label="Recolher ou expandir menu" title="Recolher ou expandir menu">${icon('collapse',18)}</button><h1>${esc(titles[state.page] || 'Hylex Verse')}</h1></div><div class="top-meta"><span class="badge ${isMaster?'gold':'green'}">${isMaster?'MESTRE':'JOGADOR'}</span><button class="profile-chip" data-nav="profile" title="Ver meu perfil"><div class="avatar">${esc(initials(state.user.display_name))}</div><span class="profile-chip-copy"><strong>${esc(state.user.display_name)}</strong><small>Meu perfil</small></span>${icon('chevron',15)}</button></div></header><section class="content" id="page-content"><div class="empty">Carregando...</div></section></main></div>`;
   loadPage();
 }
 
@@ -248,11 +296,11 @@ async function pageEvents() {
 async function pagePlayers() {
   const d=await api('/api/players'); const players=d.players;
   return `${pageHeader('COMUNIDADE','Encontrar jogadores','Pesquise os participantes e encontre pessoas por nome, personagem ou equipe. Contatos só aparecem quando autorizados.')}
-    ${state.user.role==='master'?`<div class="panel" style="margin-bottom:15px"><h2>Cadastrar jogador</h2><form id="player-form" class="form-grid">${field('Nome de usuário','username','text','','required minlength="3"')}${field('Nome de exibição','display_name','text','','required')}${field('Senha inicial (mínimo 12 caracteres)','password','password','','required minlength="12"')}<div class="full"><button class="btn primary">Criar conta de jogador</button></div></form><p class="hint">Entregue a senha inicial ao participante por um canal privado. Ele poderá atualizar os dados de contato em Meu perfil.</p></div>`:''}
+    ${state.user.role==='master'?`<div class="panel" style="margin-bottom:15px"><div class="panel-head"><h2>Cadastrar jogador</h2><span class="badge gold">Acesso inicial</span></div><form id="player-form" class="form-grid">${field('Nome de usuário','username','text','','required minlength="3" maxlength="40" autocomplete="off"')}${field('Nome de exibição','display_name','text','','required maxlength="80"')}<div class="full"><button class="btn primary">Criar conta e gerar senha provisória</button></div></form><p class="hint">Uma senha aleatória será gerada pelo servidor e exibida uma única vez. No primeiro login, o jogador será obrigado a criar sua própria senha.</p>${state.createdPlayerCredential?`<div class="credential-box"><div><span class="badge green">Conta criada</span><h3>${esc(state.createdPlayerCredential.displayName)}</h3><p class="hint">Usuário: <strong>${esc(state.createdPlayerCredential.username)}</strong></p></div><label class="credential-label">Senha provisória — copie e entregue em particular</label><div class="credential-row"><code id="temp-password-value">${esc(state.createdPlayerCredential.password)}</code><button type="button" class="btn secondary small" data-copy-temp>${icon('copy',15)} Copiar</button></div><button type="button" class="btn ghost small" data-dismiss-temp>Fechar esta senha</button></div>`:''}</div>`:''}
     <div class="panel"><div class="field"><label for="player-search">Pesquisar</label><input id="player-search" placeholder="Nome, usuário, personagem ou time..."></div><div class="list" id="players-list">${players.length?players.map(p=>playerRow(p)).join(''):empty('Nenhum jogador cadastrado.')}</div></div>`;
 }
 
-function playerRow(p){const phone=p.whatsapp?String(p.whatsapp).replace(/[^0-9]/g,''):'';return `<div class="list-row player-row" data-search="${esc([p.display_name,p.username,p.scene_name,p.card_name,p.team_name].join(' ').toLowerCase())}"><div class="row-main"><strong>${esc(p.display_name)}</strong><small>@${esc(p.username)} • Cena: ${esc(p.scene_name||'—')} • Card: ${esc(p.card_name||'—')} • Time: ${esc(p.team_name||'—')}</small></div>${p.whatsapp&&phone?`<a class="btn secondary small" href="https://wa.me/${phone}" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>`:'<span class="badge">Contato privado</span>'}</div>`;}
+function playerRow(p){const phone=p.whatsapp?String(p.whatsapp).replace(/[^0-9]/g,''):'';return `<div class="list-row player-row" data-search="${esc([p.display_name,p.username,p.scene_name,p.card_name,p.team_name].join(' ').toLowerCase())}"><div class="row-main"><strong>${esc(p.display_name)}</strong><small>@${esc(p.username)} • Cena: ${esc(p.scene_name||'—')} • Card: ${esc(p.card_name||'—')} • Time: ${esc(p.team_name||'—')}</small></div><div class="inline">${p.whatsapp&&phone?`<a class="btn secondary small" href="https://wa.me/${phone}" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>`:'<span class="badge">Contato privado</span>'}${state.user.role==='master'?`<button class="btn ghost small" data-reset-temp="${esc(p.id)}" title="Gerar nova senha provisória">Nova senha</button>`:''}</div></div>`;}
 
 async function pageRules() {
   const d=await api('/api/rules'); state.rules=d.rules;
@@ -271,8 +319,12 @@ async function pageAudit() {
 
 function pageProfile() {
   const p=state.profile?.user||{};
-  return `${pageHeader('CONTA','Meu perfil','Atualize seu nome de exibição e preferências de contato.')}
-    <div class="panel"><form id="profile-form">${field('Nome de exibição','display_name','text',p.display_name||'')}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}<label class="inline" style="font-size:12px;color:#c1cadd;margin:10px 0"><input type="checkbox" name="whatsapp_visible" ${p.whatsapp_visible?'checked':''}> Permitir que outros jogadores vejam meu WhatsApp</label><p class="hint">O número é armazenado criptografado no banco. Só será compartilhado no diretório quando você autorizar.</p><button class="btn primary">Salvar perfil</button></form></div>`;
+  const scene=state.profile?.sceneCharacter;
+  const card=state.profile?.activeCard;
+  return `${pageHeader('CONTA','Meu perfil','Consulte seus dados de jogador e atualize suas informações de contato.')}
+    <div class="profile-overview panel"><div class="profile-avatar-large">${esc(initials(p.display_name||p.username))}</div><div class="profile-overview-main"><span class="badge ${p.role==='master'?'gold':'green'}">${p.role==='master'?'MESTRE':'JOGADOR'}</span><h2>${esc(p.display_name||'Jogador')}</h2><p class="muted">@${esc(p.username||'')}</p><small class="muted">Membro desde ${fmtDate(p.created_at)}</small></div></div>
+    <div class="grid two profile-characters"><div class="panel"><span class="eyebrow">MODO CENA</span><h3>${esc(scene?.name||'Personagem não criado')}</h3><p class="hint">${scene?`${esc(scene.race||'Raça não definida')} • ${esc(scene.character_class||'Classe não definida')}`:'Seu personagem criado por você aparecerá aqui.'}</p></div><div class="panel"><span class="eyebrow">MODO CARD</span><h3>${esc(card?.name||'Nenhum card ativo')}</h3><p class="hint">${card?esc(card.franchise||'Personagem da ficção'):'Seu card ativo aparecerá aqui.'}</p></div></div>
+    <div class="panel"><div class="panel-head"><h2>Dados e contato</h2><span class="badge">Conta pessoal</span></div><form id="profile-form">${field('Nome de exibição','display_name','text',p.display_name||'')}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}<label class="inline" style="font-size:12px;color:#c1cadd;margin:10px 0"><input type="checkbox" name="whatsapp_visible" ${p.whatsapp_visible?'checked':''}> Permitir que outros jogadores vejam meu WhatsApp</label><p class="hint">O número é armazenado criptografado no banco. Só será compartilhado no diretório quando você autorizar.</p><button class="btn primary">Salvar perfil</button></form></div>`;
 }
 
 // Delegated interaction handlers keep the app lightweight and avoid inline script injection.
@@ -280,6 +332,12 @@ document.addEventListener('click', async event => {
   const nav = event.target.closest('[data-nav]');
   if (nav) { state.page=nav.dataset.nav; state.cardDetails=null; $('#sidebar')?.classList.remove('open'); renderShell(); return; }
   if (event.target.closest('#menu-toggle')) { $('#sidebar')?.classList.toggle('open'); return; }
+  if (event.target.closest('#copy-migration')) { const sql='ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1));'; try { await navigator.clipboard.writeText(sql); toast('SQL da migration copiado.'); } catch { toast('Selecione e copie o SQL exibido.',true); } return; }
+  if (event.target.closest('#sidebar-collapse')) { const layout=$('#app-layout'); layout?.classList.toggle('sidebar-collapsed'); localStorage.setItem('hylex.sidebarCollapsed', layout?.classList.contains('sidebar-collapsed')?'true':'false'); return; }
+  const resetTemp=event.target.closest('[data-reset-temp]');
+  if(resetTemp){try{const result=await api(`/api/admin/players/${encodeURIComponent(resetTemp.dataset.resetTemp)}/temporary-password`,{method:'POST',body:{}});state.createdPlayerCredential={username:result.username,displayName:result.displayName,password:result.temporaryPassword};toast('Nova senha provisória criada. A senha anterior foi invalidada.');loadPage();}catch(e){toast(e.message,true);}return;}
+  if (event.target.closest('[data-dismiss-temp]')) { state.createdPlayerCredential=null; loadPage(); return; }
+  if (event.target.closest('[data-copy-temp]')) { const value=$('#temp-password-value')?.textContent||''; try { await navigator.clipboard.writeText(value); toast('Senha provisória copiada.'); } catch { toast('Não foi possível copiar automaticamente. Selecione a senha e copie manualmente.',true); } return; }
   if (event.target.closest('#logout')) { try { await api('/api/auth/logout',{method:'POST'}); } catch {} state.user=null; renderLogin(); return; }
   const details=event.target.closest('[data-card-details]');
   if(details){ try{state.cardDetails=await api(`/api/cards/${details.dataset.cardDetails}`); await loadPage(); $('#card-detail')?.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){toast(e.message,true);} return; }
@@ -314,13 +372,17 @@ document.addEventListener('submit', async event => {
       await api('/api/setup',{method:'POST',body:values});toast('Conta de Mestre criada. Faça login.');renderLogin();return;
     }
     if(form.id==='login-form'){
-      const result=await api('/api/auth/login',{method:'POST',body:values});state.user=result.user;const me=await api('/api/me');state.profile=me;state.page='dashboard';renderShell();return;
+      const result=await api('/api/auth/login',{method:'POST',body:values});state.user=result.user;const me=await api('/api/me');state.profile=me;if(me.mustChangePassword||result.mustChangePassword){renderForcePasswordChange();return;}state.page='dashboard';renderShell();return;
+    }
+    if(form.id==='force-password-form'){
+      if(values.new_password!==values.confirm_password) throw new Error('A confirmação da nova senha não corresponde.');
+      await api('/api/auth/change-password',{method:'POST',body:values});const me=await api('/api/me');state.user=me.user;state.profile=me;state.page='dashboard';toast('Senha atualizada. Bem-vindo ao Hylex Verse!');renderShell();return;
     }
     if(form.id==='scene-character-form'){
       await api('/api/characters/scene',{method:'PUT',body:values});toast('Personagem criado/atualizado.');loadPage();return;
     }
     if(form.id==='player-form'){
-      await api('/api/admin/players',{method:'POST',body:values});toast('Conta de jogador criada.');loadPage();return;
+      const created=await api('/api/admin/players',{method:'POST',body:values});state.createdPlayerCredential={username:created.username,displayName:values.display_name,password:created.temporaryPassword};toast('Jogador criado. Copie a senha provisória e entregue em particular.');loadPage();return;
     }
     if(form.id==='secret-form'){
       await api('/api/admin/secrets/observations',{method:'POST',body:values});toast('Observação secreta registrada.');loadPage();return;

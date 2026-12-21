@@ -74,7 +74,7 @@ async function getAuth(request, env) {
   const token = cookieValue(request, COOKIE_NAME);
   if (!token) return null;
   const tokenHash = await sha256(token);
-  const row = await env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.status
+  const row = await env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.status, u.must_change_password, u.temporary_password_used
     FROM sessions s JOIN users u ON u.id=s.user_id
     WHERE s.token_hash=? AND s.expires_at > datetime('now') AND u.status='active'`).bind(tokenHash).first();
   return row || null;
@@ -116,6 +116,13 @@ function secureShuffle(array) {
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
+}
+function generateTemporaryPassword() {
+  const groups = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#$%*-_'];
+  const all = groups.join('');
+  const chars = groups.map(group => group[randomBelow(group.length)]);
+  while (chars.length < 18) chars.push(all[randomBelow(all.length)]);
+  return secureShuffle(chars).join('');
 }
 async function ensureArenaSeason(env) {
   const week = currentWeek();
@@ -167,6 +174,11 @@ async function api(request, env) {
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
+    let missingColumns = [];
+    if (presentTables.has('users')) {
+      try { await env.DB.prepare('SELECT must_change_password, temporary_password_used FROM users LIMIT 0').all(); }
+      catch { missingColumns = ['users.must_change_password', 'users.temporary_password_used']; }
+    }
     let initialized = false;
     if (!missingTables.includes('users')) {
       const row = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first();
@@ -174,8 +186,9 @@ async function api(request, env) {
     }
     return json({
       initialized,
-      schemaReady: missingTables.length === 0,
+      schemaReady: missingTables.length === 0 && missingColumns.length === 0,
       missingTables,
+      missingColumns,
       academyUrl: env.ACADEMY_URL || '',
       bootstrapConfigured: Boolean(env.BOOTSTRAP_SECRET)
     });
@@ -192,11 +205,16 @@ async function api(request, env) {
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
-      if (missingTables.length) {
-        logSetup('failed_schema_incomplete', { missingTables });
+      let missingColumns = [];
+      if (presentTables.has('users')) {
+        try { await env.DB.prepare('SELECT must_change_password, temporary_password_used FROM users LIMIT 0').all(); }
+        catch { missingColumns = ['users.must_change_password', 'users.temporary_password_used']; }
+      }
+      if (missingTables.length || missingColumns.length) {
+        logSetup('failed_schema_incomplete', { missingTables, missingColumns });
         return json({
-          error: `O banco D1 está incompleto. Execute a migration e confira estas tabelas: ${missingTables.join(', ')}.`,
-          code: 'SETUP_SCHEMA_INCOMPLETE', diagnosticId, missingTables
+          error: `O banco D1 está incompleto. Tabelas ausentes: ${missingTables.join(', ') || 'nenhuma'}. Colunas ausentes: ${missingColumns.join(', ') || 'nenhuma'}.`,
+          code: 'SETUP_SCHEMA_INCOMPLETE', diagnosticId, missingTables, missingColumns
         }, 503);
       }
 
@@ -264,16 +282,26 @@ async function api(request, env) {
     const data = await bodyJson(request);
     const username = safeText(data?.username, 80);
     const password = String(data?.password || '');
-    const user = await env.DB.prepare(`SELECT id,username,display_name,password_hash,role,status FROM users WHERE username=? COLLATE NOCASE`).bind(username).first();
+    const user = await env.DB.prepare(`SELECT id,username,display_name,password_hash,role,status,must_change_password,temporary_password_used FROM users WHERE username=? COLLATE NOCASE`).bind(username).first();
     if (!user || user.status !== 'active' || !(await verifyPassword(password, user.password_hash))) return fail('Usuário ou senha inválidos.', 401);
+    if (user.must_change_password && user.temporary_password_used) return fail('Esta senha provisória já foi utilizada. Solicite ao Mestre uma nova senha provisória.', 409);
     const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
     const token = bytesToBase64(tokenBytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
     const tokenHash = await sha256(token);
     const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
-    await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)').bind(tokenHash, user.id, expires).run();
+    if (user.must_change_password) {
+      const consumed = await env.DB.prepare('UPDATE users SET temporary_password_used=1 WHERE id=? AND must_change_password=1 AND temporary_password_used=0').bind(user.id).run();
+      if (Number(consumed?.meta?.changes || 0) !== 1) return fail('Esta senha provisória já foi utilizada. Solicite ao Mestre uma nova senha provisória.', 409);
+    }
+    try {
+      await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)').bind(tokenHash, user.id, expires).run();
+    } catch (error) {
+      if (user.must_change_password) await env.DB.prepare('UPDATE users SET temporary_password_used=0 WHERE id=? AND must_change_password=1').bind(user.id).run();
+      throw error;
+    }
     await getOrCreateWallets(env, user.id);
     const { password_hash, ...safeUser } = user;
-    return json({ ok: true, user: safeUser }, 200, { 'set-cookie': cookieHeader(token, SESSION_DAYS * 86400) });
+    return json({ ok: true, user: safeUser, mustChangePassword: Boolean(user.must_change_password) }, 200, { 'set-cookie': cookieHeader(token, SESSION_DAYS * 86400) });
   }
 
   if (path === '/api/auth/logout' && method === 'POST') {
@@ -283,13 +311,37 @@ async function api(request, env) {
   }
 
   const user = await getAuth(request, env);
+  if (user?.must_change_password && !['/api/me', '/api/auth/change-password'].includes(path)) {
+    return fail('Antes de continuar, você precisa trocar sua senha provisória.', 428);
+  }
+
+  if (path === '/api/auth/change-password' && method === 'POST') {
+    const authError = requireRole(user); if (authError) return authError;
+    if (!user.must_change_password || !user.temporary_password_used) return fail('Esta sessão não está autorizada a concluir a troca da senha provisória.', 409);
+    const data = await bodyJson(request);
+    const newPassword = String(data?.new_password || '');
+    const confirmation = String(data?.confirm_password || '');
+    if (newPassword.length < 12) return fail('A nova senha precisa ter pelo menos 12 caracteres.');
+    if (newPassword.length > 128) return fail('A nova senha ultrapassa o limite de 128 caracteres.');
+    if (newPassword !== confirmation) return fail('A confirmação da nova senha não corresponde.');
+    const newHash = await hashPassword(newPassword);
+    const token = cookieValue(request, COOKIE_NAME);
+    const tokenHash = token ? await sha256(token) : '';
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET password_hash=?, must_change_password=0, temporary_password_used=0 WHERE id=? AND must_change_password=1').bind(newHash, user.id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').bind(user.id, tokenHash)
+    ]);
+    await audit(env, user, 'user', user.id, 'temporary_password_changed', {});
+    return json({ ok: true, message: 'Senha atualizada. Sua conta está liberada.' });
+  }
+
   if (path === '/api/me' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
     const profile = await env.DB.prepare('SELECT id,username,display_name,role,status,whatsapp,whatsapp_visible,created_at FROM users WHERE id=?').bind(user.id).first();
     if (profile.whatsapp) profile.whatsapp = await decryptContact(profile.whatsapp, env);
     const scene = await env.DB.prepare('SELECT * FROM scene_characters WHERE user_id=?').bind(user.id).first();
     const card = await env.DB.prepare(`SELECT c.* FROM active_cards a JOIN card_catalog c ON c.id=a.card_id WHERE a.user_id=?`).bind(user.id).first();
-    return json({ user: profile, sceneCharacter: scene, activeCard: card });
+    return json({ user: profile, sceneCharacter: scene, activeCard: card, mustChangePassword: Boolean(user.must_change_password) });
   }
 
   if (path === '/api/profile' && method === 'PATCH') {
@@ -345,7 +397,7 @@ async function api(request, env) {
 
   if (path === '/api/admin/players' && method === 'GET') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
-    const rows = await env.DB.prepare(`SELECT id,username,display_name,status,created_at FROM users WHERE role='player' ORDER BY created_at DESC`).all();
+    const rows = await env.DB.prepare(`SELECT id,username,display_name,status,created_at,must_change_password FROM users WHERE role='player' ORDER BY created_at DESC`).all();
     return json({ players: rows.results || [] });
   }
   if (path === '/api/admin/players' && method === 'POST') {
@@ -353,17 +405,46 @@ async function api(request, env) {
     const data = await bodyJson(request);
     const username = safeText(data?.username, 40);
     const displayName = safeText(data?.display_name, 80);
-    const password = String(data?.password || '');
     if (!/^[a-zA-Z0-9_.-]{3,40}$/.test(username)) return fail('Nome de usuário inválido.');
-    if (password.length < 12) return fail('A senha inicial precisa ter pelo menos 12 caracteres.');
+    if (!displayName) return fail('Informe o nome de exibição.');
+    // Generate a one-time credential on the server; it is returned only in this response.
+    const temporaryPassword = generateTemporaryPassword();
     const id = uid();
     try {
-      await env.DB.prepare(`INSERT INTO users (id,username,display_name,password_hash,role) VALUES (?,?,?,?, 'player')`)
-        .bind(id, username, displayName || username, await hashPassword(password)).run();
-      await getOrCreateWallets(env, id);
-      await audit(env, user, 'user', id, 'player_created', { username });
-      return json({ ok: true, id }, 201);
-    } catch (e) { return fail('Não foi possível criar. Verifique se o usuário já existe.', 409); }
+      const passwordHash = await hashPassword(temporaryPassword);
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO users (id,username,display_name,password_hash,role,must_change_password) VALUES (?,?,?,?, 'player',1)`)
+          .bind(id, username, displayName, passwordHash),
+        env.DB.prepare('INSERT INTO scene_wallets (user_id,balance) VALUES (?,0)').bind(id),
+        env.DB.prepare('INSERT INTO card_wallets (user_id,balance) VALUES (?,0)').bind(id),
+        env.DB.prepare(`INSERT INTO audit_logs (id,actor_user_id,target_type,target_id,action,details_json) VALUES (?,?,'user',?,'player_created_with_temporary_password',?)`)
+          .bind(uid(), user.id, id, JSON.stringify({ username, mustChangePassword: true }))
+      ]);
+      return json({ ok: true, id, username, temporaryPassword, requiresPasswordChange: true }, 201);
+    } catch (e) {
+      const message = String(e?.message || '');
+      if (/UNIQUE|constraint/i.test(message)) return fail('Este nome de usuário já está cadastrado. Escolha outro.', 409);
+      console.error(JSON.stringify({ component:'player-provisioning', event:'create_failed', errorName:e?.name||'Error', errorMessage:message.slice(0,300) }));
+      return fail('Não foi possível criar a conta. Confira os logs do Worker.', 500);
+    }
+  }
+
+
+  const temporaryResetMatch = path.match(/^\/api\/admin\/players\/([^/]+)\/temporary-password$/);
+  if (temporaryResetMatch && method === 'POST') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const playerId = decodeURIComponent(temporaryResetMatch[1]);
+    const target = await env.DB.prepare("SELECT id,username,display_name FROM users WHERE id=? AND role='player'").bind(playerId).first();
+    if (!target) return fail('Jogador não encontrado.', 404);
+    const temporaryPassword = generateTemporaryPassword();
+    const passwordHash = await hashPassword(temporaryPassword);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET password_hash=?,must_change_password=1,temporary_password_used=0 WHERE id=? AND role='player'").bind(passwordHash, playerId),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(playerId),
+      env.DB.prepare(`INSERT INTO audit_logs (id,actor_user_id,target_type,target_id,action,details_json) VALUES (?,?,'user',?,'temporary_password_reissued',?)`)
+        .bind(uid(), user.id, playerId, JSON.stringify({ username: target.username }))
+    ]);
+    return json({ ok:true, id:playerId, username:target.username, displayName:target.display_name, temporaryPassword, requiresPasswordChange:true });
   }
 
   if (path === '/api/characters' && method === 'GET') {
