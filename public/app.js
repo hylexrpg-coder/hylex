@@ -873,7 +873,39 @@ function fallbackWorldPolygon(index){
   return [{x,y:y+.04},{x:x+.17,y:y},{x:x+.23,y:y+.12},{x:x+.16,y:y+.23},{x:x+.02,y:y+.19}];
 }
 function worldPolygonPoints(points){return Array.isArray(points)?points.filter(p=>Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))).map(p=>`${Number(p.x)*1000},${Number(p.y)*560}`).join(' '):'';}
-function worldParsePolygon(value){try{const p=JSON.parse(value||'[]');return Array.isArray(p)?p:[];}catch{return [];}}
+function worldParsePolygon(value){try{const p=typeof value==='string'?JSON.parse(value||'[]'):value;return Array.isArray(p)?p:[];}catch{return [];}}
+// Normalize Hylex point rings and GeoJSON polygon rings before they reach D3.
+// This also safely rejects malformed/legacy values instead of throwing poly.map errors.
+function worldMapNormalizePolygon(value){
+  let input=value;
+  if(typeof input==='string'){try{input=JSON.parse(input);}catch{return [];}}
+  if(input?.type==='Feature')input=input.geometry;
+  if(input?.type==='Polygon')input=input.coordinates?.[0];
+  else if(input?.type==='MultiPolygon')input=input.coordinates?.[0]?.[0];
+  else if(input&&!Array.isArray(input))input=input.polygon??input.points??input.coordinates??input.boundary??[];
+  if(!Array.isArray(input))return [];
+  if(input.length&&Array.isArray(input[0])){
+    const first=input[0];
+    if(first.length&& (Array.isArray(first[0]) || (first[0]&&typeof first[0]==='object')))input=first;
+  }
+  const points=[];
+  for(const point of input){
+    let x,y;
+    if(Array.isArray(point)){x=Number(point[0]);y=Number(point[1]);}
+    else if(point&&typeof point==='object'){x=Number(point.x??point.longitude??point.lng??point.lon);y=Number(point.y??point.latitude??point.lat);}
+    if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+    if((x<0||x>1||y<0||y>1)&&x>=-180&&x<=180&&y>=-90&&y<=90){x=(x+180)/360;y=(90-y)/180;}
+    points.push({x,y});
+  }
+  return points.length>=3?points:[];
+}
+function worldMapNormalizePolygonCollection(values){
+  if(!Array.isArray(values)||!values.length)return [];
+  const first=values[0];
+  const isRingPoint=Array.isArray(first)?first.length>=2&&Number.isFinite(Number(first[0]))&&Number.isFinite(Number(first[1])):!!(first&&typeof first==='object'&&('x'in first||'longitude'in first||'lng'in first||'lon'in first));
+  if(isRingPoint){const ring=worldMapNormalizePolygon(values);return ring.length?[ring]:[];}
+  return values.map(worldMapNormalizePolygon).filter(poly=>poly.length>=3);
+}
 function worldBiomeSvgMarkup(biomes=[]){return (biomes||[]).map(b=>{const pts=worldParsePolygon(b.polygon_json);if(pts.length<3)return '';const secret=['hidden','secret'].includes(b.visibility);return `<g class="world-biome-shape ${secret?'is-secret':''}"><polygon points="${worldPolygonPoints(pts)}" fill="${esc(b.color||'#5b8065')}" fill-opacity="${secret?'.28':'.48'}" stroke="${secret?'#d6a0d7':'#e9f3dc'}" stroke-opacity=".9" stroke-width="2" stroke-dasharray="${secret?'7 5':'3 4'}" stroke-linejoin="round"><title>${esc(b.name||'Bioma')}</title></polygon></g>`;}).join('');}
 function worldSeedNumber(value){let h=2166136261;for(const c of String(value||'hylex')){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
 function worldPointInside(point,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>point.y)!==(b.y>point.y))&&(point.x<(b.x-a.x)*(point.y-a.y)/(b.y-a.y+1e-12)+a.x))inside=!inside;}return inside;}
@@ -909,13 +941,14 @@ function worldMapSvg(map,regions=[],markers=[],options={}){
 // Hylex Maps — renderização cartográfica multiescala + globo ortográfico D3.
 function worldMapExplorerMarkup(map,landRegions=[],overlayRegions=[],markers=[],biomes=[]){
   const meta=worldMapMeta(map),gen=meta.generator||{};
-  const boundary=Array.isArray(gen.boundary)&&gen.boundary.length>=3?gen.boundary:null;
-  const source=boundary?[boundary]:landRegions.map(r=>worldParsePolygon(r.polygon_json)).filter(p=>p.length>=3);
+  const normalizedBoundary=worldMapNormalizePolygon(gen.boundary);
+  const boundary=normalizedBoundary.length>=3?normalizedBoundary:null;
+  const source=boundary?[boundary]:(landRegions||[]).map(r=>worldMapNormalizePolygon(r?.polygon_json)).filter(p=>p.length>=3);
   const config={
     name:map?.name||'Mundo',level:map?.level||'world',seed:gen.seed||map?.name||'HYLEX',
-    scale:gen.scale||'planet',landPolygons:source,majorRegions:(landRegions||[]).map(r=>({name:r.name||'Região',color:r.color||'#718b69',polygon:worldParsePolygon(r.polygon_json)})).filter(r=>r.polygon.length>=3),
-    regions:(overlayRegions||[]).map(r=>({name:r.name||'Região',color:r.color||'#718b69',polygon:worldParsePolygon(r.polygon_json)})).filter(r=>r.polygon.length>=3),
-    biomes:(biomes||[]).map(b=>({name:b.name||'Bioma',family:b.family||'natural',color:b.color||'#628c69',visibility:b.visibility||'public',polygon:worldParsePolygon(b.polygon_json)})).filter(b=>b.polygon.length>=3),
+    scale:gen.scale||'planet',landPolygons:source,majorRegions:(landRegions||[]).map(r=>({name:r.name||'Região',color:r.color||'#718b69',polygon:worldMapNormalizePolygon(r.polygon_json)})).filter(r=>r.polygon.length>=3),
+    regions:(overlayRegions||[]).map(r=>({name:r.name||'Região',color:r.color||'#718b69',polygon:worldMapNormalizePolygon(r.polygon_json)})).filter(r=>r.polygon.length>=3),
+    biomes:(biomes||[]).map(b=>({name:b.name||'Bioma',family:b.family||'natural',color:b.color||'#628c69',visibility:b.visibility||'public',polygon:worldMapNormalizePolygon(b.polygon_json)})).filter(b=>b.polygon.length>=3),
     markers:(markers||[]).filter(m=>Number.isFinite(Number(m.x))&&Number.isFinite(Number(m.y))).map(m=>({name:m.name||m.title||'Localidade',kind:m.kind||m.category||'poi',x:Number(m.x),y:Number(m.y),description:m.description||m.player_description||''}))
   };
   return `<div class="world-map-explorer" id="world-map-explorer" data-world-explorer="${esc(JSON.stringify(config))}" aria-label="Hylex Maps — ${esc(config.name)}">
@@ -1022,8 +1055,13 @@ function worldMapGenerateFeatures(config){
   return features;
 }
 function worldMapFeatureGeo(config){
-  const feature=poly=>{const ring=poly.map(p=>[p.x*360-180,90-p.y*180]);if(ring.length)ring.push([...ring[0]]);return {type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[ring]}};};
-  return {land:{type:'FeatureCollection',features:(config.landPolygons||[]).filter(p=>p.length>=3).map(feature)},regions:{type:'FeatureCollection',features:(config.regions||[]).filter(r=>r.polygon.length>=3).map(r=>feature(r.polygon))},biomes:{type:'FeatureCollection',features:(config.biomes||[]).filter(b=>b.polygon.length>=3).map(feature)}};
+  const feature=value=>{const poly=worldMapNormalizePolygon(value);if(poly.length<3)return null;const ring=poly.map(p=>[p.x*360-180,90-p.y*180]);ring.push([...ring[0]]);return {type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[ring]}};};
+  const collection=values=>(Array.isArray(values)?values:[]).map(feature).filter(Boolean);
+  return {
+    land:{type:'FeatureCollection',features:collection(config.landPolygons)},
+    regions:{type:'FeatureCollection',features:collection((Array.isArray(config.regions)?config.regions:[]).map(r=>r?.polygon))},
+    biomes:{type:'FeatureCollection',features:collection((Array.isArray(config.biomes)?config.biomes:[]).map(b=>b?.polygon))}
+  };
 }
 function ensureWorldD3(){
   if(window.d3?.geoOrthographic)return Promise.resolve(window.d3);
@@ -1035,6 +1073,11 @@ function initWorldMapExplorer(root=document){
   const explorer=root.querySelector('#world-map-explorer');if(!explorer)return;
   worldExplorerController?.destroy?.();
   let config;try{config=JSON.parse(explorer.dataset.worldExplorer||'{}');}catch{return;}
+  config=config&&typeof config==='object'?config:{};
+  config.landPolygons=worldMapNormalizePolygonCollection(config.landPolygons);
+  config.regions=(Array.isArray(config.regions)?config.regions:[]).map(r=>({...r,polygon:worldMapNormalizePolygon(r?.polygon)})).filter(r=>r.polygon.length>=3);
+  config.biomes=(Array.isArray(config.biomes)?config.biomes:[]).map(b=>({...b,polygon:worldMapNormalizePolygon(b?.polygon)})).filter(b=>b.polygon.length>=3);
+  config.markers=(Array.isArray(config.markers)?config.markers:[]).filter(m=>m&&Number.isFinite(Number(m.x))&&Number.isFinite(Number(m.y))).map(m=>({...m,x:Number(m.x),y:Number(m.y)}));
   const canvas=explorer.querySelector('#world-map-canvas'),ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;
   const detailLabel=explorer.querySelector('#world-detail-state'),progressLabel=explorer.querySelector('#world-map-detail-progress'),zoomLabel=explorer.querySelector('#world-zoom-label');
   const features=worldMapGenerateFeatures(config),geo=worldMapFeatureGeo(config),coasts=(config.landPolygons||[]).map((p,i)=>worldMapCoast(p,worldSeedNumber(config.seed)+i*91));

@@ -26,6 +26,11 @@
 
 # Changelog
 
+## v0.6.5 — Correção de geometrias no Hylex Maps
+- Corrigido o erro `poly.map is not a function` ao transformar polígonos em GeoJSON para o globo D3.
+- Adicionada normalização defensiva de polígonos Hylex e anéis GeoJSON, com descarte seguro de dados inválidos.
+- Nenhuma alteração de banco de dados ou migration.
+
 ## v0.6.4 — Hylex Maps: exploração imersiva
 - Novo visualizador cartográfico Canvas com navegação por arraste, scroll, duplo clique e pinça, além de tela cheia e ajuste automático de tamanho.
 - Terreno em cinco níveis de resolução, gerado progressivamente conforme aproximação; ruído fractal multiescala, costas detalhadas, rios costeiros, lagos, montanhas, florestas e caminhos.

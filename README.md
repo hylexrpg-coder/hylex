@@ -1,4 +1,11 @@
-# Hylex Verse RPG Manager — v0.6.4
+# Hylex Verse RPG Manager — v0.6.5
+
+## v0.6.5 — Correção de geometrias no Hylex Maps
+
+- Corrigida a falha `poly.map is not a function` no caminho de conversão para D3 Geo.
+- Polígonos são normalizados e validados antes da conversão, aceitando o formato interno Hylex (`{x, y}`) e anéis GeoJSON.
+- Geometrias malformadas ou legadas são ignoradas com segurança, evitando que um único registro inválido interrompa o globo.
+- Nenhuma migration, tabela, coluna ou rota nova.
 
 ## v0.6.4 — Hylex Maps: exploração imersiva e relevo multiescala
 
