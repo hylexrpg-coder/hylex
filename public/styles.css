@@ -1393,3 +1393,18 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .role-assignment-row>span{display:grid;min-width:0;gap:3px}
 .role-assignment-row small{color:var(--muted,#aab2c4);overflow-wrap:anywhere}
 @media(max-width:640px){.role-admin-grid{grid-template-columns:minmax(0,1fr)}.role-assignment-row{align-items:flex-start}.role-assignment-row .btn{flex-shrink:0}}
+
+/* v0.3.4 — production sheets, team administration and workflow surfaces */
+.scene-sheet-image{display:block;width:100%;max-height:240px;object-fit:contain;border-radius:12px;background:var(--surface-2,#17151b);margin:10px 0}
+.team-management{margin-top:14px;padding-top:10px;border-top:1px solid var(--border,rgba(255,255,255,.12))}
+.team-management>summary{cursor:pointer;color:var(--accent,#e23b54);font-weight:700;padding:7px 0}
+.team-management .team-edit-form,.team-management .team-add-member{margin-top:10px}
+.team-management .role-assignment-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border,rgba(255,255,255,.08))}
+.task-reward-form{display:flex;flex-direction:column;gap:10px}
+.gedo-deliver-form input,.team-add-member select{min-width:0;max-width:100%}
+.scene-attribute-row{align-items:end;padding:10px;margin:8px 0;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:10px}
+.scene-observation-row{align-items:start;margin:8px 0}
+.scene-observation-row textarea{flex:1;min-width:0}
+.role-history-list{margin-top:12px;padding-top:10px;border-top:1px solid var(--border,rgba(255,255,255,.12))}
+.role-history-list .role-assignment-row{align-items:flex-start}
+.role-history-list small{overflow-wrap:anywhere;white-space:normal}

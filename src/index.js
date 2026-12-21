@@ -98,6 +98,13 @@ async function hasPermission(env, user, module, action, mode = 'both') {
     LIMIT 1`).bind(user.id,module,action,mode,mode,mode,mode,mode).first();
   return !!row;
 }
+async function hasOrganizationPermission(env,user,module,action,mode,organizationKey='shared') {
+  if(!user)return false;if(user.role==='master')return true;
+  const row=await env.DB.prepare(`SELECT 1 AS allowed FROM hv_user_roles ur JOIN hv_roles r ON r.id=ur.role_id JOIN hv_role_permissions p ON p.role_id=r.id
+    WHERE ur.user_id=? AND r.active=1 AND p.module=? AND p.action=? AND (p.mode_scope='both' OR p.mode_scope=?)
+    AND (ur.mode='shared' OR ur.mode=?) AND (r.mode_scope='both' OR r.mode_scope=?)
+    AND (ur.organization_key='shared' OR ur.organization_key=?) LIMIT 1`).bind(user.id,module,action,mode,mode,mode,organizationKey).first();return !!row;
+}
 async function canManageRules(env, user) {
   return hasPermission(env,user,'rules','manage','both');
 }
@@ -323,7 +330,7 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     // Report only the presence of required tables; never expose credentials or secret values.
-    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows','hv_roles','hv_user_roles','hv_role_permissions'];
+    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows','hv_roles','hv_user_roles','hv_role_permissions','scene_skill_sheets','scene_skill_sheet_characters','scene_skill_sheet_history','card_skill_sheet_requests','card_skill_sheet_access_requests','card_skill_sheet_access','card_gedo_orders','hv_task_rewards'];
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -354,6 +361,8 @@ async function api(request, env) {
       try { await env.DB.prepare('SELECT source_key FROM wallet_transactions LIMIT 0').all(); }
       catch { missingColumns.push('wallet_transactions.source_key (migration 0015)'); }
     }
+    if (presentTables.has('card_skill_sheets')) { try { await env.DB.prepare('SELECT price FROM card_skill_sheets LIMIT 0').all(); } catch { missingColumns.push('card_skill_sheets.price (migration 0018)'); } }
+    if (presentTables.has('teams')) { try { await env.DB.prepare('SELECT mode,organization_key,vice_leader_user_id FROM teams LIMIT 0').all(); } catch { missingColumns.push('teams.mode / organization_key / vice_leader_user_id (migration 0018)'); } }
     if (presentTables.has('scene_inventory')) {
       try { await env.DB.prepare('SELECT is_public FROM scene_inventory LIMIT 0').all(); }
       catch { missingColumns.push('scene_inventory.is_public'); }
@@ -409,7 +418,7 @@ async function api(request, env) {
     }));
     logSetup('attempt_started');
     try {
-      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows','hv_roles','hv_user_roles','hv_role_permissions'];
+      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows','hv_roles','hv_user_roles','hv_role_permissions','scene_skill_sheets','scene_skill_sheet_characters','scene_skill_sheet_history','card_skill_sheet_requests','card_skill_sheet_access_requests','card_skill_sheet_access','card_gedo_orders','hv_task_rewards'];
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -1220,6 +1229,28 @@ async function api(request, env) {
       .bind(id,name,safeText(d.description,1000),category,modeScope,safeText(d.organization_key,80)||'shared',clamp(asInt(d.hierarchy_order,999),0,9999),safeText(d.display_section,80)||'Membros',category==='functional'?1:0,category==='hierarchical'?clamp(asInt(d.daily_salary),0,2147483647):0,category==='hierarchical'&&d.stack_salary?1:0).run();
     await audit(env,user,'role',id,'role_saved',{name,category,modeScope});return json({ok:true,id});
   }
+  const roleHistoryMatch=path.match(/^\/api\/admin\/roles\/([^/]+)\/history$/);
+  if(roleHistoryMatch&&method==='GET'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(roleHistoryMatch[1]);
+    const rows=await env.DB.prepare(`SELECT a.id,a.target_type,a.target_id,a.action,a.details_json,a.created_at,u.display_name AS actor
+      FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id
+      WHERE (a.target_type='role' AND a.target_id=?) OR (a.target_type='user_role' AND json_extract(a.details_json,'$.roleId')=?)
+      ORDER BY a.created_at DESC LIMIT 100`).bind(id,id).all();return json({history:rows.results||[]});
+  }
+  const roleEditMatch=path.match(/^\/api\/admin\/roles\/([^/]+)$/);
+  if(roleEditMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const id=decodeURIComponent(roleEditMatch[1]),d=await bodyJson(request)||{};
+    const old=await env.DB.prepare('SELECT * FROM hv_roles WHERE id=?').bind(id).first();if(!old)return fail('Cargo não encontrado.',404);
+    const name=safeText(d.name,80)||old.name,category=['hierarchical','functional'].includes(d.category)?d.category:old.category;
+    const modeScope=['scene','card','both'].includes(d.mode_scope)?d.mode_scope:old.mode_scope;
+    const duplicate=await env.DB.prepare('SELECT id FROM hv_roles WHERE name=? COLLATE NOCASE AND id<>?').bind(name,id).first();if(duplicate)return fail('Já existe outro cargo com esse nome.');
+    await env.DB.prepare(`UPDATE hv_roles SET name=?,description=?,category=?,mode_scope=?,organization_key=?,hierarchy_order=?,display_section=?,is_functional=?,daily_salary=?,stack_salary=?,active=?,updated_at=datetime('now') WHERE id=?`)
+      .bind(name,safeText(d.description,1000),category,modeScope,safeText(d.organization_key,80)||'shared',clamp(asInt(d.hierarchy_order,old.hierarchy_order),0,9999),safeText(d.display_section,80)||'Membros',category==='functional'?1:0,category==='hierarchical'?clamp(asInt(d.daily_salary),0,2147483647):0,category==='hierarchical'&&d.stack_salary?1:0,d.active===false?0:1,id).run();
+    await audit(env,user,'role',id,'role_updated',{before:old,after:{name,category,modeScope,organization_key:d.organization_key,hierarchy_order:d.hierarchy_order,display_section:d.display_section,daily_salary:d.daily_salary,stack_salary:!!d.stack_salary,active:d.active!==false}});
+    return json({ok:true});
+  }
+
   const rolePermissionMatch=path.match(/^\/api\/admin\/roles\/([^/]+)\/permissions$/);
   if(rolePermissionMatch&&method==='PUT'){
     const authError=requireRole(user,'master');if(authError)return authError;const roleId=decodeURIComponent(rolePermissionMatch[1]),d=await bodyJson(request)||{};
@@ -1622,11 +1653,167 @@ async function api(request, env) {
     return json({ok:true});
   }
 
+  // Remuneração por tarefa: configurada pelo Mestre e paga somente na conclusão validada.
+  if(path==='/api/admin/task-rewards'&&method==='GET'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const rows=await env.DB.prepare('SELECT * FROM hv_task_rewards ORDER BY mode,task_key').all();return json({rewards:rows.results||[]});
+  }
+  if(path==='/api/admin/task-rewards'&&method==='PUT'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};
+    const key=safeText(d.task_key,80),amount=clamp(asInt(d.amount),0,2147483647);if(!key)return fail('Tarefa inválida.');
+    const row=await env.DB.prepare('SELECT task_key FROM hv_task_rewards WHERE task_key=?').bind(key).first();if(!row)return fail('Tarefa não encontrada.',404);
+    await env.DB.prepare("UPDATE hv_task_rewards SET amount=?,active=?,updated_by=?,updated_at=datetime('now') WHERE task_key=?").bind(amount,d.active===false?0:1,user.id,key).run();
+    await audit(env,user,'task_reward',key,'task_reward_updated',{amount,active:d.active!==false});return json({ok:true});
+  }
+
+  // Fichas produzidas pelo Ficheiro no Modo Cena: banco próprio, sem misturar fichas Card.
+  if(path==='/api/scene-skill-sheet-characters'&&method==='GET'){
+    if(!await hasPermission(env,user,'scene_sheets','manage','scene'))return fail('Permissão necessária: Ficheiro de Cena ou Mestre.',403);
+    const rows=await env.DB.prepare(`SELECT sc.id,sc.name,sc.user_id,u.display_name AS player_name FROM scene_characters sc JOIN users u ON u.id=sc.user_id WHERE sc.state<>'archived' ORDER BY sc.name`).all();return json({characters:rows.results||[]});
+  }
+  if(path==='/api/scene-skill-sheets'&&method==='GET'){
+    const authError=requireRole(user);if(authError)return authError;
+    const q=safeText(url.searchParams.get('q'),100),canManage=await hasPermission(env,user,'scene_sheets','manage','scene');const rows=await env.DB.prepare(`SELECT s.*,GROUP_CONCAT(c.name,' · ') AS character_names
+      FROM scene_skill_sheets s LEFT JOIN scene_skill_sheet_characters sc ON sc.sheet_id=s.id LEFT JOIN scene_characters c ON c.id=sc.character_id
+      WHERE (?=1 OR s.is_published=1) AND (?='' OR s.name LIKE '%'||?||'%' OR c.name LIKE '%'||?||'%') GROUP BY s.id ORDER BY s.name`).bind(canManage?1:0,q,q,q).all();
+    return json({sheets:rows.results||[],canManage});
+  }
+  if(path==='/api/admin/scene-skill-sheets'&&method==='POST'){
+    if(!await hasPermission(env,user,'scene_sheets','manage','scene'))return fail('Permissão necessária: Ficheiro de Cena ou Mestre.',403);
+    const d=await bodyJson(request)||{},name=safeText(d.name,120);if(!name)return fail('Informe o nome da ficha.');
+    let attributes=Array.isArray(d.attributes)?d.attributes:[],observations=Array.isArray(d.observations)?d.observations:[],tags=Array.isArray(d.tags)?d.tags:[],characterIds=Array.isArray(d.character_ids)?d.character_ids:[];
+    attributes=attributes.slice(0,1000).map(a=>({attribute:safeText(a.attribute,20).toUpperCase(),value:safeText(a.value,120),condition:safeText(a.condition,300),cost:safeText(a.cost,300)})).filter(a=>['ATK','DEF','HP','VG','EN'].includes(a.attribute)&&a.value);
+    observations=observations.slice(0,1000).map(x=>safeText(x,1000)).filter(Boolean);tags=tags.slice(0,50).map(x=>safeText(x,40)).filter(Boolean);
+    const id=uid(),price=clamp(asInt(d.price),0,2147483647),image=safeImageUrl(d.image_url);
+    const snap={name,rank:safeText(d.rank,40),description:safeText(d.description,5000),attributes,observations,tags,price,image_url:image,character_ids:characterIds};
+    await env.DB.prepare(`INSERT INTO scene_skill_sheets(id,name,rank,description,attributes_json,observations_json,tags_json,price,image_url,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(id,snap.name,snap.rank,snap.description,JSON.stringify(attributes),JSON.stringify(observations),JSON.stringify(tags),price,image,user.id,user.id).run();
+    for(const characterId of characterIds){const exists=await env.DB.prepare('SELECT id FROM scene_characters WHERE id=?').bind(safeText(characterId,80)).first();if(exists)await env.DB.prepare('INSERT OR IGNORE INTO scene_skill_sheet_characters(sheet_id,character_id) VALUES(?,?)').bind(id,characterId).run();}
+    await env.DB.prepare('INSERT INTO scene_skill_sheet_history(id,sheet_id,actor_user_id,action,snapshot_json) VALUES(?,?,?,?,?)').bind(uid(),id,user.id,'created',JSON.stringify(snap)).run();
+    const reward=await env.DB.prepare("SELECT amount,active FROM hv_task_rewards WHERE task_key='ficheiro_scene_sheet'").first();
+    if(d.is_published!==false&&reward?.active&&Number(reward.amount)>0){await getOrCreateWallets(env,user.id);const key=`task:ficheiro-scene:${id}`;await env.DB.batch([
+      env.DB.prepare('UPDATE scene_wallets SET balance=balance+?,updated_at=datetime(\'now\') WHERE user_id=?').bind(Number(reward.amount),user.id),
+      env.DB.prepare(`INSERT OR IGNORE INTO wallet_transactions(id,user_id,mode,delta,balance_after,reason,created_by,source_key) SELECT ?,?,'scene',?,balance,'Produção de ficha de Cena',?,? FROM scene_wallets WHERE user_id=?`).bind(uid(),user.id,Number(reward.amount),user.id,key,user.id)
+    ]);}
+    await audit(env,user,'scene_skill_sheet',id,'scene_skill_sheet_created',{name});return json({ok:true,id},201);
+  }
+  const sceneSheetMatch=path.match(/^\/api\/admin\/scene-skill-sheets\/([^/]+)$/);
+  if(sceneSheetMatch&&method==='PATCH'){
+    if(!await hasPermission(env,user,'scene_sheets','manage','scene'))return fail('Permissão necessária: Ficheiro de Cena ou Mestre.',403);
+    const id=decodeURIComponent(sceneSheetMatch[1]),old=await env.DB.prepare('SELECT * FROM scene_skill_sheets WHERE id=?').bind(id).first();if(!old)return fail('Ficha não encontrada.',404);
+    const d=await bodyJson(request)||{},name=safeText(d.name,120);if(!name)return fail('Informe o nome da ficha.');
+    const attrs=(Array.isArray(d.attributes)?d.attributes:JSON.parse(old.attributes_json||'[]')).slice(0,1000).map(a=>({attribute:safeText(a.attribute,20).toUpperCase(),value:safeText(a.value,120),condition:safeText(a.condition,300),cost:safeText(a.cost,300)})).filter(a=>['ATK','DEF','HP','VG','EN'].includes(a.attribute)&&a.value),obs=(Array.isArray(d.observations)?d.observations:JSON.parse(old.observations_json||'[]')).slice(0,1000).map(x=>safeText(x,1000)).filter(Boolean),tags=(Array.isArray(d.tags)?d.tags:JSON.parse(old.tags_json||'[]')).slice(0,50).map(x=>safeText(x,40)).filter(Boolean);
+    const ids=Array.isArray(d.character_ids)?d.character_ids:[];const price=clamp(asInt(d.price,old.price),0,2147483647),image=d.image_url!==undefined?safeImageUrl(d.image_url):old.image_url;
+    const snap={name,rank:safeText(d.rank,40),description:safeText(d.description,5000),attributes:attrs,observations:obs,tags,price,image_url:image,character_ids:ids};
+    await env.DB.prepare(`UPDATE scene_skill_sheets SET name=?,rank=?,description=?,attributes_json=?,observations_json=?,tags_json=?,price=?,image_url=?,is_published=?,updated_by=?,updated_at=datetime('now') WHERE id=?`).bind(name,snap.rank,snap.description,JSON.stringify(attrs),JSON.stringify(obs),JSON.stringify(tags),price,image,d.is_published===false?0:1,user.id,id).run();
+    if(Array.isArray(d.character_ids)){await env.DB.prepare('DELETE FROM scene_skill_sheet_characters WHERE sheet_id=?').bind(id).run();for(const cid of ids){const c=await env.DB.prepare('SELECT id FROM scene_characters WHERE id=?').bind(safeText(cid,80)).first();if(c)await env.DB.prepare('INSERT OR IGNORE INTO scene_skill_sheet_characters(sheet_id,character_id) VALUES(?,?)').bind(id,cid).run();}}
+    await env.DB.prepare('INSERT INTO scene_skill_sheet_history(id,sheet_id,actor_user_id,action,snapshot_json) VALUES(?,?,?,?,?)').bind(uid(),id,user.id,'updated',JSON.stringify(snap)).run();
+    if(Number(old.is_published||0)===0&&d.is_published!==false){const reward=await env.DB.prepare("SELECT amount,active FROM hv_task_rewards WHERE task_key='ficheiro_scene_sheet'").first();if(reward?.active&&Number(reward.amount)>0){await getOrCreateWallets(env,user.id);const rewardKey=`task:ficheiro-scene:${id}`;await env.DB.batch([
+      env.DB.prepare("UPDATE scene_wallets SET balance=balance+?,updated_at=datetime('now') WHERE user_id=? AND NOT EXISTS(SELECT 1 FROM wallet_transactions WHERE source_key=?)").bind(Number(reward.amount),user.id,rewardKey),
+      env.DB.prepare(`INSERT OR IGNORE INTO wallet_transactions(id,user_id,mode,delta,balance_after,reason,created_by,source_key) SELECT ?,?,'scene',?,balance,'Publicação de ficha de Cena pelo Ficheiro',?,? FROM scene_wallets WHERE user_id=? AND NOT EXISTS(SELECT 1 FROM wallet_transactions WHERE source_key=?)`).bind(uid(),user.id,Number(reward.amount),user.id,rewardKey,user.id,rewardKey)
+    ]);}}
+    await audit(env,user,'scene_skill_sheet',id,'scene_skill_sheet_updated',{name});return json({ok:true});
+  }
+  if(sceneSheetMatch&&method==='DELETE'){
+    if(!await hasPermission(env,user,'scene_sheets','manage','scene'))return fail('Permissão necessária: Ficheiro de Cena ou Mestre.',403);
+    const id=decodeURIComponent(sceneSheetMatch[1]);const old=await env.DB.prepare('SELECT * FROM scene_skill_sheets WHERE id=?').bind(id).first();if(!old)return fail('Ficha não encontrada.',404);
+    await env.DB.prepare('UPDATE scene_skill_sheets SET is_published=0,updated_by=?,updated_at=datetime(\'now\') WHERE id=?').bind(user.id,id).run();await env.DB.prepare('INSERT INTO scene_skill_sheet_history(id,sheet_id,actor_user_id,action,snapshot_json) VALUES(?,?,?,?,?)').bind(uid(),id,user.id,'unpublished',JSON.stringify(old)).run();await audit(env,user,'scene_skill_sheet',id,'scene_skill_sheet_unpublished',{name:old.name});return json({ok:true});
+  }
+  if(path.startsWith('/api/admin/scene-skill-sheets/')&&path.endsWith('/history')&&method==='GET'){
+    if(!await hasPermission(env,user,'scene_sheets','manage','scene'))return fail('Permissão necessária.',403);const id=path.split('/')[4];const rows=await env.DB.prepare(`SELECT h.*,u.display_name AS actor FROM scene_skill_sheet_history h LEFT JOIN users u ON u.id=h.actor_user_id WHERE h.sheet_id=? ORDER BY h.created_at DESC`).bind(id).all();return json({history:rows.results||[]});
+  }
+
+  // Pedidos de ficha Card (máximo de três por dia por conta) e fluxo de acesso do Ficheiro.
+  if(path==='/api/card-workbench'&&method==='GET'){
+    const authError=requireRole(user);if(authError)return authError;
+    const [mine,orders,sheets,pendingRequests,pendingAccess,pendingOrders,rewards]=await Promise.all([
+      env.DB.prepare(`SELECT r.*,s.name AS sheet_name,(SELECT status FROM card_skill_sheet_access_requests ar WHERE ar.request_id=r.id AND ar.user_id=r.user_id ORDER BY ar.created_at DESC LIMIT 1) AS access_status FROM card_skill_sheet_requests r LEFT JOIN card_skill_sheets s ON s.id=r.skill_sheet_id WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 30`).bind(user.id).all(),
+      env.DB.prepare(`SELECT o.*,s.name AS sheet_name,b.display_name AS buyer_name,g.display_name AS gedo_name FROM card_gedo_orders o JOIN card_skill_sheets s ON s.id=o.skill_sheet_id JOIN users b ON b.id=o.buyer_user_id LEFT JOIN users g ON g.id=o.gedo_user_id WHERE o.buyer_user_id=? OR o.gedo_user_id=? ORDER BY o.created_at DESC LIMIT 50`).bind(user.id,user.id).all(),
+      env.DB.prepare(`SELECT s.id,s.name,s.category,s.description,s.effects_text,s.restrictions_text,s.price FROM card_skill_sheets s WHERE s.is_active=1 AND (?=1 OR EXISTS(SELECT 1 FROM card_skill_sheet_access a WHERE a.skill_sheet_id=s.id AND a.user_id=? AND a.expires_at>datetime('now'))) ORDER BY s.category,s.name`).bind(await hasPermission(env,user,'card_ficheiro','manage','card')?1:0,user.id).all(),
+      hasPermission(env,user,'card_ficheiro','manage','card')?env.DB.prepare(`SELECT r.*,u.display_name AS requester FROM card_skill_sheet_requests r JOIN users u ON u.id=r.user_id WHERE r.status='pending' ORDER BY r.created_at`).all():Promise.resolve({results:[]}),
+      hasPermission(env,user,'card_ficheiro','manage','card')?env.DB.prepare(`SELECT a.*,r.character_name,r.skill_name,u.display_name AS requester,s.name AS sheet_name FROM card_skill_sheet_access_requests a JOIN card_skill_sheet_requests r ON r.id=a.request_id JOIN users u ON u.id=a.user_id JOIN card_skill_sheets s ON s.id=a.skill_sheet_id WHERE a.status='pending' ORDER BY a.created_at`).all():Promise.resolve({results:[]}),
+      hasPermission(env,user,'gedo_orders','deliver','card')?env.DB.prepare(`SELECT o.*,s.name AS sheet_name,u.display_name AS buyer_name FROM card_gedo_orders o JOIN card_skill_sheets s ON s.id=o.skill_sheet_id JOIN users u ON u.id=o.buyer_user_id WHERE o.status='pending' OR (o.status='accepted' AND o.gedo_user_id=?) ORDER BY o.created_at`).bind(user.id).all():Promise.resolve({results:[]}),
+      env.DB.prepare('SELECT task_key,amount,active FROM hv_task_rewards WHERE task_key IN (\'gedo_card_delivery\',\'ficheiro_card_sheet\')').all()
+    ]);
+    const access=await env.DB.prepare(`SELECT a.*,s.name AS sheet_name FROM card_skill_sheet_access a JOIN card_skill_sheets s ON s.id=a.skill_sheet_id WHERE a.user_id=? AND a.expires_at>datetime('now')`).bind(user.id).all();
+    return json({requests:mine.results||[],orders:orders.results||[],sheets:sheets.results||[],pendingRequests:pendingRequests.results||[],pendingAccess:pendingAccess.results||[],pendingOrders:pendingOrders.results||[],access:access.results||[],canFicheiro:await hasPermission(env,user,'card_ficheiro','manage','card'),canGedo:await hasPermission(env,user,'gedo_orders','deliver','card'),rewards:rewards.results||[]});
+  }
+  if(path==='/api/card-skill-sheet-requests'&&method==='POST'){
+    const authError=requireRole(user);if(authError)return authError;const d=await bodyJson(request)||{},character=safeText(d.character_name,120),skill=safeText(d.skill_name,120),ref=safeHttpUrl(d.reference_url);if(!character||!skill||!ref)return fail('Informe personagem, ficha/habilidade e um link de referência HTTP(S).');
+    const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM card_skill_sheet_requests WHERE user_id=? AND date(datetime(created_at,'-3 hours'))=date(datetime('now','-3 hours'))").bind(user.id).first();if(Number(count?.n||0)>=3)return fail('Limite diário atingido: até três pedidos de ficha por dia.');
+    const id=uid();await env.DB.prepare('INSERT INTO card_skill_sheet_requests(id,user_id,character_name,skill_name,reference_url,notes) VALUES(?,?,?,?,?,?)').bind(id,user.id,character,skill,ref,safeText(d.notes,1000)).run();await audit(env,user,'card_skill_sheet_request',id,'card_sheet_requested',{character,skill});return json({ok:true,id},201);
+  }
+  const cardSheetRequestMatch=path.match(/^\/api\/admin\/card-skill-sheet-requests\/([^/]+)$/);
+  if(cardSheetRequestMatch&&method==='PATCH'){
+    if(!await hasPermission(env,user,'card_ficheiro','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);
+    const id=decodeURIComponent(cardSheetRequestMatch[1]),d=await bodyJson(request)||{},status=['ready','rejected'].includes(d.status)?d.status:'';if(!status)return fail('Estado inválido.');
+    const requestRow=await env.DB.prepare('SELECT * FROM card_skill_sheet_requests WHERE id=?').bind(id).first();if(!requestRow)return fail('Pedido não encontrado.',404);if(requestRow.status!=='pending')return fail('Este pedido já foi processado.',409);
+    const sheetId=safeText(d.skill_sheet_id,80);if(status==='ready'&&!sheetId)return fail('Vincule a ficha produzida antes de concluir o pedido.');if(sheetId&&!await env.DB.prepare('SELECT id FROM card_skill_sheets WHERE id=? AND is_active=1').bind(sheetId).first())return fail('Ficha não encontrada.');
+    await env.DB.prepare(`UPDATE card_skill_sheet_requests SET status=?,skill_sheet_id=?,handled_by=?,handled_at=datetime('now') WHERE id=?`).bind(status,sheetId||null,user.id,id).run();await audit(env,user,'card_skill_sheet_request',id,'card_sheet_request_handled',{status,sheetId});return json({ok:true});
+  }
+  const accessRequestMatch=path.match(/^\/api\/card-skill-sheet-requests\/([^/]+)\/access$/);
+  if(accessRequestMatch&&method==='POST'){
+    const authError=requireRole(user);if(authError)return authError;const id=decodeURIComponent(accessRequestMatch[1]);const r=await env.DB.prepare("SELECT id,user_id,skill_sheet_id,status FROM card_skill_sheet_requests WHERE id=? AND user_id=?").bind(id,user.id).first();if(!r||r.status!=='ready'||!r.skill_sheet_id)return fail('A ficha ainda não está pronta para solicitar acesso.');
+    const [activeAccess,pendingAccess]=await Promise.all([env.DB.prepare("SELECT id FROM card_skill_sheet_access WHERE request_id=? AND user_id=? AND expires_at>datetime('now') LIMIT 1").bind(id,user.id).first(),env.DB.prepare("SELECT id FROM card_skill_sheet_access_requests WHERE request_id=? AND user_id=? AND status='pending' LIMIT 1").bind(id,user.id).first()]);
+    if(activeAccess)return fail('Você já possui acesso válido a esta ficha.');if(pendingAccess)return fail('Já existe uma solicitação de acesso aguardando análise.');
+    await env.DB.prepare("INSERT INTO card_skill_sheet_access_requests(id,request_id,user_id,skill_sheet_id) VALUES(?,?,?,?)").bind(uid(),id,user.id,r.skill_sheet_id).run();return json({ok:true});
+  }
+  const accessGrantMatch=path.match(/^\/api\/admin\/card-skill-sheet-access\/([^/]+)\/(grant|deny)$/);
+  if(accessGrantMatch&&method==='POST'){
+    if(!await hasPermission(env,user,'card_ficheiro','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);
+    const id=decodeURIComponent(accessGrantMatch[1]),action=accessGrantMatch[2],a=await env.DB.prepare('SELECT * FROM card_skill_sheet_access_requests WHERE id=?').bind(id).first();if(!a||a.status!=='pending')return fail('Solicitação não encontrada ou já processada.',404);
+    if(action==='deny')await env.DB.prepare("UPDATE card_skill_sheet_access_requests SET status='denied',handled_by=? WHERE id=?").bind(user.id,id).run();
+    else {const expiry=sqlUtc(saoPauloBoundaryUtc(1,0));await env.DB.batch([
+      env.DB.prepare("UPDATE card_skill_sheet_access_requests SET status='granted',handled_by=? WHERE id=? AND status='pending'").bind(user.id,id),
+      env.DB.prepare('INSERT OR IGNORE INTO card_skill_sheet_access(id,request_id,user_id,skill_sheet_id,granted_by,expires_at) VALUES(?,?,?,?,?,?)').bind(uid(),a.request_id,a.user_id,a.skill_sheet_id,user.id,expiry)
+    ]);}
+    await audit(env,user,'card_skill_sheet_access_request',id,action==='grant'?'card_sheet_access_granted':'card_sheet_access_denied',{userId:a.user_id,sheetId:a.skill_sheet_id});return json({ok:true});
+  }
+  if(path==='/api/card-gedo-orders'&&method==='POST'){
+    const authError=requireRole(user);if(authError)return authError;const d=await bodyJson(request)||{},requestId=safeText(d.request_id,80),sheetId=safeText(d.skill_sheet_id,80),character=safeText(d.character_name,120),name=safeText(d.custom_card_name,120);
+    if(!requestId||!sheetId||!character)return fail('Informe pedido de origem, ficha e personagem.');
+    const access=await env.DB.prepare(`SELECT 1 AS ok FROM card_skill_sheet_access a JOIN card_skill_sheet_requests r ON r.id=a.request_id WHERE a.request_id=? AND a.user_id=? AND a.skill_sheet_id=? AND a.expires_at>datetime('now') AND r.status='ready'`).bind(requestId,user.id,sheetId).first();if(!access)return fail('Você precisa de acesso temporário válido à ficha para solicitar o Card.',403);
+    const sheet=await env.DB.prepare('SELECT id,name,price FROM card_skill_sheets WHERE id=? AND is_active=1').bind(sheetId).first();if(!sheet)return fail('Ficha não encontrada.');
+    const existingOrder=await env.DB.prepare('SELECT id,status FROM card_gedo_orders WHERE request_id=?').bind(requestId).first();if(existingOrder)return fail('Este pedido de ficha já foi enviado ao Gedo.',409);
+    const price=clamp(asInt(sheet.price),0,2147483647),reward=0;const id=uid();await env.DB.prepare('INSERT INTO card_gedo_orders(id,buyer_user_id,skill_sheet_id,request_id,character_name,custom_card_name,price,gedo_reward) VALUES(?,?,?,?,?,?,?,?)').bind(id,user.id,sheetId,requestId,character,name||sheet.name,price,reward).run();await audit(env,user,'gedo_order',id,'gedo_order_created',{sheetId,price});return json({ok:true,id},201);
+  }
+  const gedoAcceptMatch=path.match(/^\/api\/admin\/card-gedo-orders\/([^/]+)\/accept$/);
+  if(gedoAcceptMatch&&method==='POST'){
+    if(!await hasPermission(env,user,'gedo_orders','deliver','card'))return fail('Permissão necessária: Gedo ou Mestre.',403);const id=decodeURIComponent(gedoAcceptMatch[1]);const reward=await env.DB.prepare("SELECT amount,active FROM hv_task_rewards WHERE task_key='gedo_card_delivery'").first();
+    const result=await env.DB.prepare("UPDATE card_gedo_orders SET status='accepted',gedo_user_id=?,gedo_reward=? ,accepted_at=datetime('now') WHERE id=? AND status='pending'").bind(user.id,reward?.active?Number(reward.amount||0):0,id).run();if(!result.meta?.changes)return fail('Pedido indisponível ou já assumido por outro Gedo.',409);await audit(env,user,'gedo_order',id,'gedo_order_accepted',{reward:Number(reward?.amount||0)});return json({ok:true});
+  }
+  const gedoDeliverMatch=path.match(/^\/api\/admin\/card-gedo-orders\/([^/]+)\/deliver$/);
+  if(gedoDeliverMatch&&method==='POST'){
+    if(!await hasPermission(env,user,'gedo_orders','deliver','card'))return fail('Permissão necessária: Gedo ou Mestre.',403);const id=decodeURIComponent(gedoDeliverMatch[1]),d=await bodyJson(request)||{};
+    const order=await env.DB.prepare("SELECT * FROM card_gedo_orders WHERE id=? AND status='accepted' AND gedo_user_id=?").bind(id,user.id).first();if(!order)return fail('Pedido não está atribuído a você ou já foi entregue.',409);if(order.buyer_user_id===user.id)return fail('O Gedo não pode entregar um pedido para a própria conta.');
+    await getOrCreateWallets(env,order.buyer_user_id);await getOrCreateWallets(env,user.id);
+    const cardId=uid(),ownershipId=uid(),price=Number(order.price||0),reward=Number(order.gedo_reward||0),cardName=safeText(d.card_name,120)||order.custom_card_name||'Card';
+    const sheet=await env.DB.prepare('SELECT name,category,description,effects_text,restrictions_text FROM card_skill_sheets WHERE id=?').bind(order.skill_sheet_id).first();if(!sheet)return fail('Ficha vinculada não encontrada.');
+    const ficha=JSON.stringify({skill_sheet_id:order.skill_sheet_id,skill_name:sheet.name,category:sheet.category,description:sheet.description,effects:sheet.effects_text,restrictions:sheet.restrictions_text});
+    try{
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO card_catalog(id,name,franchise,description,image_url,ficha,rarity,available)
+          SELECT ?,?,?,?, ?,?,'Comum',0 WHERE EXISTS(SELECT 1 FROM card_gedo_orders o JOIN card_wallets w ON w.user_id=o.buyer_user_id
+            WHERE o.id=? AND o.status='accepted' AND o.gedo_user_id=? AND w.balance>=?)`).bind(cardId,cardName,'Hylex Verse',`Card produzido por ${user.display_name}.`,safeImageUrl(d.image_url),ficha,id,user.id,price),
+        env.DB.prepare("UPDATE card_gedo_orders SET status='delivered',card_id=?,delivered_at=datetime('now') WHERE id=? AND status='accepted' AND gedo_user_id=? AND EXISTS(SELECT 1 FROM card_catalog WHERE id=?)").bind(cardId,id,user.id,cardId),
+        env.DB.prepare('INSERT OR IGNORE INTO card_catalog_skill_sheets(card_id,skill_sheet_id,sort_order) SELECT ?,?,0 WHERE EXISTS(SELECT 1 FROM card_gedo_orders WHERE id=? AND status=\'delivered\' AND card_id=?)').bind(cardId,order.skill_sheet_id,id,cardId),
+        env.DB.prepare('UPDATE card_wallets SET balance=balance-?,updated_at=datetime(\'now\') WHERE user_id=? AND EXISTS(SELECT 1 FROM card_gedo_orders WHERE id=? AND status=\'delivered\' AND card_id=?)').bind(price,order.buyer_user_id,id,cardId),
+        env.DB.prepare('INSERT OR IGNORE INTO card_ownership(id,user_id,card_id,acquisition_note,purchase_price) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM card_gedo_orders WHERE id=? AND status=\'delivered\' AND card_id=?)').bind(ownershipId,order.buyer_user_id,cardId,`Entrega Gedo · ${id}`,price,id,cardId),
+        env.DB.prepare(`INSERT OR IGNORE INTO wallet_transactions(id,user_id,mode,delta,balance_after,reason,created_by,source_key) SELECT ?,?,'card',?,balance,'Compra de Card entregue pelo Gedo',?,? FROM card_wallets WHERE user_id=? AND EXISTS(SELECT 1 FROM card_gedo_orders WHERE id=? AND status='delivered' AND card_id=?)`).bind(uid(),order.buyer_user_id,-price,user.id,`gedo:buyer:${id}`,order.buyer_user_id,id,cardId),
+        env.DB.prepare('UPDATE card_wallets SET balance=balance+?,updated_at=datetime(\'now\') WHERE user_id=? AND EXISTS(SELECT 1 FROM card_gedo_orders WHERE id=? AND status=\'delivered\' AND card_id=?)').bind(reward,user.id,id,cardId),
+        env.DB.prepare(`INSERT OR IGNORE INTO wallet_transactions(id,user_id,mode,delta,balance_after,reason,created_by,source_key) SELECT ?,?,'card',?,balance,'Pagamento por entrega de Card (Gedo)',?,? FROM card_wallets WHERE user_id=? AND EXISTS(SELECT 1 FROM card_gedo_orders WHERE id=? AND status='delivered' AND card_id=?)`).bind(uid(),user.id,reward,user.id,`gedo:reward:${id}`,user.id,id,cardId)
+      ]);
+      const done=await env.DB.prepare("SELECT status,card_id FROM card_gedo_orders WHERE id=?").bind(id).first();if(done?.status!=='delivered'||done.card_id!==cardId)return fail('Saldo insuficiente ou pedido já processado. Nenhuma cobrança foi realizada.',409);
+    }catch(e){return fail('Não foi possível concluir a entrega: '+safeText(e.message,180),409);}
+    await audit(env,user,'gedo_order',id,'gedo_order_delivered',{buyer:order.buyer_user_id,cardId,price,reward});return json({ok:true,card_id:cardId,price,reward});
+  }
+
   if (path === '/api/card-skill-sheets' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
-    const rows = await env.DB.prepare(`SELECT id,name,category,description,effects_text,restrictions_text,created_at
-      FROM card_skill_sheets WHERE is_active=1 ORDER BY category,name`).all();
-    return json({ sheets: rows.results || [], canManage: await hasPermission(env,user,'card_skills','manage','card') });
+    const canManage=await hasPermission(env,user,'card_skills','manage','card');
+    const rows = await env.DB.prepare(`SELECT s.id,s.name,s.category,s.description,s.effects_text,s.restrictions_text,s.price,s.created_at
+      FROM card_skill_sheets s WHERE s.is_active=1 AND (?=1 OR EXISTS(SELECT 1 FROM card_skill_sheet_access a WHERE a.skill_sheet_id=s.id AND a.user_id=? AND a.expires_at>datetime('now')))
+      ORDER BY s.category,s.name`).bind(canManage?1:0,user.id).all();
+    return json({ sheets: rows.results || [], canManage });
   }
   if (path === '/api/admin/card-skill-sheets' && method === 'POST') {
     if(!await hasPermission(env,user,'card_skills','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);
@@ -1634,21 +1821,39 @@ async function api(request, env) {
     const name = safeText(data.name, 120);
     if (!name) return fail('Informe o nome da ficha de habilidade.');
     const id = uid();
-    await env.DB.prepare(`INSERT INTO card_skill_sheets (id,name,category,description,effects_text,restrictions_text,created_by)
-      VALUES (?,?,?,?,?,?,?)`).bind(id,name,safeText(data.category,50)||'Habilidade',safeText(data.description,2000),safeText(data.effects_text,4000),safeText(data.restrictions_text,4000),user.id).run();
-    await audit(env,user,'card_skill_sheet',id,'card_skill_sheet_created',{name,category:safeText(data.category,50)||'Habilidade'});
+    await env.DB.prepare(`INSERT INTO card_skill_sheets (id,name,category,description,effects_text,restrictions_text,price,created_by)
+      VALUES (?,?,?,?,?,?,?,?)`).bind(id,name,safeText(data.category,50)||'Habilidade',safeText(data.description,2000),safeText(data.effects_text,4000),safeText(data.restrictions_text,4000),clamp(asInt(data.price),0,2147483647),user.id).run();
+    const sheetReward=await env.DB.prepare("SELECT amount,active FROM hv_task_rewards WHERE task_key='ficheiro_card_sheet'").first();
+    if(sheetReward?.active&&Number(sheetReward.amount)>0){await getOrCreateWallets(env,user.id);const rewardKey=`task:ficheiro-card:${id}`;await env.DB.batch([
+      env.DB.prepare("UPDATE card_wallets SET balance=balance+?,updated_at=datetime('now') WHERE user_id=?").bind(Number(sheetReward.amount),user.id),
+      env.DB.prepare(`INSERT OR IGNORE INTO wallet_transactions(id,user_id,mode,delta,balance_after,reason,created_by,source_key) SELECT ?,?,'card',?,balance,'Produção de ficha Card pelo Ficheiro',?,? FROM card_wallets WHERE user_id=?`).bind(uid(),user.id,Number(sheetReward.amount),user.id,rewardKey,user.id)
+    ]);}
+    await audit(env,user,'card_skill_sheet',id,'card_skill_sheet_created',{name,category:safeText(data.category,50)||'Habilidade',price:clamp(asInt(data.price),0,2147483647)});
     return json({ok:true,id},201);
+  }
+
+  const cardSheetEditMatch=path.match(/^\/api\/admin\/card-skill-sheets\/([^/]+)$/);
+  if(cardSheetEditMatch&&method==='PATCH'){
+    if(!await hasPermission(env,user,'card_skills','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);const id=decodeURIComponent(cardSheetEditMatch[1]),d=await bodyJson(request)||{},name=safeText(d.name,120);if(!name)return fail('Informe o nome da ficha.');
+    const old=await env.DB.prepare('SELECT id FROM card_skill_sheets WHERE id=?').bind(id).first();if(!old)return fail('Ficha não encontrada.',404);
+    await env.DB.prepare(`UPDATE card_skill_sheets SET name=?,category=?,description=?,effects_text=?,restrictions_text=?,price=?,is_active=?,updated_at=datetime('now') WHERE id=?`).bind(name,safeText(d.category,50)||'Habilidade',safeText(d.description,2000),safeText(d.effects_text,4000),safeText(d.restrictions_text,4000),clamp(asInt(d.price),0,2147483647),d.is_active===false?0:1,id).run();await audit(env,user,'card_skill_sheet',id,'card_skill_sheet_updated',{name});return json({ok:true});
+  }
+  if(cardSheetEditMatch&&method==='DELETE'){
+    if(!await hasPermission(env,user,'card_skills','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);const id=decodeURIComponent(cardSheetEditMatch[1]);await env.DB.prepare("UPDATE card_skill_sheets SET is_active=0,updated_at=datetime('now') WHERE id=?").bind(id).run();await audit(env,user,'card_skill_sheet',id,'card_skill_sheet_archived',{});return json({ok:true});
   }
 
   if (path === '/api/card-skill-trees' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
+    const canManage=await hasPermission(env,user,'card_skills','manage','card');
     const [trees,nodes,edges] = await Promise.all([
       env.DB.prepare('SELECT id,name,description,direction,sort_order FROM card_skill_trees WHERE is_active=1 ORDER BY sort_order,name').all(),
       env.DB.prepare(`SELECT n.tree_id,n.skill_sheet_id,n.sort_order,n.position_x,n.position_y,s.name,s.category,s.description,s.effects_text,s.restrictions_text
-        FROM card_skill_tree_nodes n JOIN card_skill_sheets s ON s.id=n.skill_sheet_id WHERE s.is_active=1 ORDER BY n.tree_id,n.sort_order,s.name`).all(),
-      env.DB.prepare('SELECT id,tree_id,parent_skill_id,child_skill_id FROM card_skill_tree_edges ORDER BY created_at,id').all()
+        FROM card_skill_tree_nodes n JOIN card_skill_sheets s ON s.id=n.skill_sheet_id WHERE s.is_active=1 AND (?=1 OR EXISTS(SELECT 1 FROM card_skill_sheet_access a WHERE a.skill_sheet_id=s.id AND a.user_id=? AND a.expires_at>datetime('now'))) ORDER BY n.tree_id,n.sort_order,s.name`).bind(canManage?1:0,user.id).all(),
+      env.DB.prepare(`SELECT e.id,e.tree_id,e.parent_skill_id,e.child_skill_id FROM card_skill_tree_edges e
+        WHERE ?=1 OR (EXISTS(SELECT 1 FROM card_skill_sheet_access a WHERE a.skill_sheet_id=e.parent_skill_id AND a.user_id=? AND a.expires_at>datetime('now'))
+        AND EXISTS(SELECT 1 FROM card_skill_sheet_access b WHERE b.skill_sheet_id=e.child_skill_id AND b.user_id=? AND b.expires_at>datetime('now'))) ORDER BY e.created_at,e.id`).bind(canManage?1:0,user.id,user.id).all()
     ]);
-    return json({trees:trees.results||[],nodes:nodes.results||[],edges:edges.results||[]});
+    return json({trees:trees.results||[],nodes:nodes.results||[],edges:edges.results||[],canManage});
   }
   if (path === '/api/admin/card-skill-trees' && method === 'POST') {
     if(!await hasPermission(env,user,'card_skills','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);
@@ -1699,7 +1904,7 @@ async function api(request, env) {
     const rows = await env.DB.prepare(`SELECT c.*,o.custom_name,o.purchase_price,o.refunded_at,o.refund_amount,COALESCE(NULLIF(o.custom_name,''),c.name) AS display_name, CASE WHEN o.id IS NULL THEN 0 ELSE 1 END AS owned,
       CASE WHEN a.card_id IS NULL THEN 0 ELSE 1 END AS active
       FROM card_catalog c LEFT JOIN card_ownership o ON o.card_id=c.id AND o.user_id=?
-      LEFT JOIN active_cards a ON a.card_id=c.id AND a.user_id=? WHERE c.available=1 ORDER BY c.name`).bind(user.id, user.id).all();
+      LEFT JOIN active_cards a ON a.card_id=c.id AND a.user_id=? WHERE c.available=1 OR o.id IS NOT NULL ORDER BY c.name`).bind(user.id, user.id).all();
     return json({ cards: rows.results || [] });
   }
   if (path.startsWith('/api/cards/') && method === 'GET') {
@@ -1957,33 +2162,51 @@ async function api(request, env) {
   }
 
   if (path === '/api/teams' && method === 'GET') {
-    const authError = requireRole(user); if (authError) return authError;
-    const rows = await env.DB.prepare(`SELECT t.*,u.display_name AS leader,
+    const authError = requireRole(user); if (authError) return authError;const mode=url.searchParams.get('mode')==='scene'?'scene':'card';
+    const rows = await env.DB.prepare(`SELECT t.*,u.display_name AS leader,v.display_name AS vice_leader,
       (SELECT COUNT(*) FROM team_members tm WHERE tm.team_id=t.id) AS member_count,
       (SELECT GROUP_CONCAT(um.display_name, ', ') FROM team_members tm2 JOIN users um ON um.id=tm2.user_id WHERE tm2.team_id=t.id) AS member_names,
-      EXISTS(SELECT 1 FROM team_members tm WHERE tm.team_id=t.id AND tm.user_id=?) AS is_member
-      FROM teams t LEFT JOIN users u ON u.id=t.leader_user_id ORDER BY t.name`).bind(user.id).all();
-    return json({ teams: rows.results || [] });
+      EXISTS(SELECT 1 FROM team_members tm WHERE tm.team_id=t.id AND tm.user_id=?) AS is_member,
+      (t.leader_user_id=? OR t.vice_leader_user_id=?) AS is_lead,
+      CASE WHEN ?='master' OR t.leader_user_id=? OR t.vice_leader_user_id=? OR EXISTS(
+        SELECT 1 FROM hv_user_roles ur JOIN hv_roles r ON r.id=ur.role_id JOIN hv_role_permissions p ON p.role_id=r.id
+        WHERE ur.user_id=? AND r.active=1 AND p.module='teams' AND p.action='manage'
+          AND (p.mode_scope='both' OR p.mode_scope=t.mode) AND (ur.mode='shared' OR ur.mode=t.mode)
+          AND (r.mode_scope='both' OR r.mode_scope=t.mode) AND (ur.organization_key='shared' OR ur.organization_key=t.organization_key)
+      ) THEN 1 ELSE 0 END AS can_manage
+      FROM teams t LEFT JOIN users u ON u.id=t.leader_user_id LEFT JOIN users v ON v.id=t.vice_leader_user_id
+      WHERE t.mode=? ORDER BY t.name`).bind(user.id,user.id,user.id,user.role,user.id,user.id,user.id,mode).all();
+    const memberRows=await env.DB.prepare(`SELECT tm.team_id,tm.user_id,u.display_name,u.username FROM team_members tm JOIN users u ON u.id=tm.user_id JOIN teams t ON t.id=tm.team_id WHERE t.mode=? ORDER BY u.display_name`).bind(mode).all();
+    const membersByTeam=new Map();for(const m of memberRows.results||[]){if(!membersByTeam.has(m.team_id))membersByTeam.set(m.team_id,[]);membersByTeam.get(m.team_id).push(m);}
+    return json({ teams:(rows.results||[]).map(t=>({...t,members:membersByTeam.get(t.id)||[]})), mode, canManage: user.role==='master'||await hasPermission(env,user,'teams','manage',mode) });
   }
   if (path === '/api/admin/teams' && method === 'POST') {
-    const authError = requireRole(user, 'master'); if (authError) return authError;
-    const data = await bodyJson(request); const name = safeText(data?.name, 100);
-    if (!name) return fail('Informe o nome do time.');
-    const id = uid();
-    await env.DB.prepare('INSERT INTO teams (id,name,description,leader_user_id,created_by) VALUES (?,?,?,?,?)')
-      .bind(id, name, safeText(data.description, 1000), safeText(data.leader_user_id, 80) || null, user.id).run();
-    if (data.leader_user_id) await env.DB.prepare('INSERT OR IGNORE INTO team_members (team_id,user_id) VALUES (?,?)').bind(id, data.leader_user_id).run();
-    await audit(env, user, 'team', id, 'team_created', { name });
-    return json({ ok: true, id }, 201);
+    const d=await bodyJson(request)||{},mode=d.mode==='scene'?'scene':'card';const org=safeText(d.organization_key,80)||(mode==='scene'?'scene':'card');if(user.role!=='master'&&!await hasOrganizationPermission(env,user,'teams','manage',mode,org))return fail('Permissão necessária: Líder ou Vice-líder da organização selecionada.',403);
+    const name=safeText(d.name,100);if(!name)return fail('Informe o nome do time.');const id=uid(),leader=safeText(d.leader_user_id,80)||user.id,vice=safeText(d.vice_leader_user_id,80)||null;
+    await env.DB.prepare('INSERT INTO teams(id,name,description,leader_user_id,created_by,mode,organization_key,vice_leader_user_id) VALUES(?,?,?,?,?,?,?,?)').bind(id,name,safeText(d.description,1000),leader,user.id,mode,org,vice).run();
+    await env.DB.batch([env.DB.prepare('INSERT OR IGNORE INTO team_members(team_id,user_id) VALUES(?,?)').bind(id,leader),...(vice?[env.DB.prepare('INSERT OR IGNORE INTO team_members(team_id,user_id) VALUES(?,?)').bind(id,vice)]:[])]);
+    await audit(env,user,'team',id,'team_created',{name,mode,leader,vice});return json({ok:true,id},201);
+  }
+  const teamEditMatch=path.match(/^\/api\/admin\/teams\/([^/]+)$/);
+  if(teamEditMatch&&method==='PATCH'){
+    const id=decodeURIComponent(teamEditMatch[1]),old=await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(id).first();if(!old)return fail('Time não encontrado.',404);
+    if(user.role!=='master'&&user.id!==old.leader_user_id&&user.id!==old.vice_leader_user_id&&!await hasOrganizationPermission(env,user,'teams','manage',old.mode,old.organization_key))return fail('Permissão necessária: Líder ou Vice-líder desta organização.',403);
+    const d=await bodyJson(request)||{},name=safeText(d.name,100)||old.name,leader=safeText(d.leader_user_id,80)||old.leader_user_id,vice=safeText(d.vice_leader_user_id,80)||null,newOrg=safeText(d.organization_key,80)||old.organization_key;
+    if(user.role!=='master'&&newOrg!==old.organization_key&&!await hasOrganizationPermission(env,user,'teams','manage',old.mode,newOrg))return fail('Você não pode transferir a equipe para outra organização.',403);
+    await env.DB.prepare('UPDATE teams SET name=?,description=?,leader_user_id=?,vice_leader_user_id=?,organization_key=? WHERE id=?').bind(name,safeText(d.description,1000),leader,vice,newOrg,id).run();
+    await env.DB.batch([env.DB.prepare('INSERT OR IGNORE INTO team_members(team_id,user_id) VALUES(?,?)').bind(id,leader),...(vice?[env.DB.prepare('INSERT OR IGNORE INTO team_members(team_id,user_id) VALUES(?,?)').bind(id,vice)]:[])]);await audit(env,user,'team',id,'team_updated',{before:old,after:{name,leader,vice}});return json({ok:true});
+  }
+  if(path.match(/^\/api\/admin\/teams\/[^/]+\/members$/)&&method==='POST'){
+    const id=path.split('/')[4],team=await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(id).first();if(!team)return fail('Time não encontrado.',404);if(user.role!=='master'&&user.id!==team.leader_user_id&&user.id!==team.vice_leader_user_id&&!await hasOrganizationPermission(env,user,'teams','manage',team.mode,team.organization_key))return fail('Permissão necessária: Líder ou Vice-líder desta organização.',403);
+    const d=await bodyJson(request)||{},member=safeText(d.user_id,80);if(!member)return fail('Selecione a conta.');await env.DB.prepare('INSERT OR IGNORE INTO team_members(team_id,user_id) VALUES(?,?)').bind(id,member).run();await audit(env,user,'team',id,'team_member_added',{userId:member});return json({ok:true});
+  }
+  const teamMemberDelete=path.match(/^\/api\/admin\/teams\/([^/]+)\/members\/([^/]+)$/);
+  if(teamMemberDelete&&method==='DELETE'){
+    const id=decodeURIComponent(teamMemberDelete[1]),member=decodeURIComponent(teamMemberDelete[2]),team=await env.DB.prepare('SELECT * FROM teams WHERE id=?').bind(id).first();if(!team)return fail('Time não encontrado.',404);if(user.role!=='master'&&user.id!==team.leader_user_id&&user.id!==team.vice_leader_user_id&&!await hasOrganizationPermission(env,user,'teams','manage',team.mode,team.organization_key))return fail('Permissão necessária: Líder ou Vice-líder desta organização.',403);
+    if(member===team.leader_user_id||member===team.vice_leader_user_id)return fail('Defina outra liderança antes de remover o líder ou vice-líder.');await env.DB.prepare('DELETE FROM team_members WHERE team_id=? AND user_id=?').bind(id,member).run();await audit(env,user,'team',id,'team_member_removed',{userId:member});return json({ok:true});
   }
   if (path.startsWith('/api/teams/') && path.endsWith('/join') && method === 'POST') {
-    const authError = requireRole(user); if (authError) return authError;
-    const teamId = path.split('/')[3];
-    const exists = await env.DB.prepare('SELECT id FROM teams WHERE id=?').bind(teamId).first();
-    if (!exists) return fail('Time não encontrado.', 404);
-    await env.DB.prepare('INSERT OR IGNORE INTO team_members (team_id,user_id) VALUES (?,?)').bind(teamId, user.id).run();
-    await audit(env, user, 'team', teamId, 'member_joined', { userId: user.id });
-    return json({ ok: true });
+    const authError = requireRole(user); if (authError) return authError;const teamId=path.split('/')[3],exists=await env.DB.prepare('SELECT id FROM teams WHERE id=?').bind(teamId).first();if(!exists)return fail('Time não encontrado.',404);await env.DB.prepare('INSERT OR IGNORE INTO team_members(team_id,user_id) VALUES(?,?)').bind(teamId,user.id).run();await audit(env,user,'team',teamId,'member_joined',{userId:user.id});return json({ok:true});
   }
 
   if (path === '/api/events' && method === 'GET') {

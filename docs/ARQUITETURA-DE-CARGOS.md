@@ -1,4 +1,4 @@
-# Arquitetura de cargos — v0.3.3
+# Arquitetura de cargos — v0.3.4
 
 ## Fonte oficial
 
@@ -25,7 +25,9 @@
 ## Permissões conectadas nesta versão
 
 - Conselheiro: gerenciar Regras e Instruções.
-- Ficheiro: cadastrar fichas-base e administrar árvores de habilidades do Card.
+- Ficheiro: administrar fichas e árvores do Card, processar pedidos de ficha e conceder acesso temporário; administrar também a biblioteca independente de fichas de Cena.
+- Gedo: assumir pedidos e entregar Cards no modo Card.
+- Líder e Vice-líder: administrar equipes dentro da modalidade e organização permitidas.
 - Organizador de Eventos: criar eventos no módulo de eventos.
 - Mestre: acesso administrativo total, independentemente da tabela de permissões.
 
@@ -35,10 +37,13 @@ As rotas protegidas verificam as permissões no Worker. Ocultar botões no front
 
 O HAREX BANK consulta vínculos hierárquicos de Card para salário e lista de apresentação. A folha não cria cargos funcionais nem concede permissões. A pessoa é processada uma vez na lista de fechamento, usando o cargo hierárquico de maior prioridade como apresentação. O cálculo salarial continua idempotente por período.
 
-## Próximas integrações recomendadas
+## Fluxos conectados na v0.3.4
 
-1. Implementar o fluxo completo do Gedo: fila de pedidos, entrega, cobrança do comprador, crédito por tarefa e ledger idempotente.
-2. Implementar o fluxo de fichas do Ficheiro no modo Cena, sem misturar as fichas narrativas com fichas-base do Card.
-3. Ligar Líder, Vice-líder e Líder de time aos módulos de organização e gestão de equipes, com permissões explicitamente configuradas pelo Mestre.
-4. Evoluir o editor de cargos para edição completa e histórico de alterações, além de criação e atribuição.
-5. Criar uma matriz de permissões por módulo/ação e testes automatizados de autorização para cada endpoint sensível.
+- Pedidos de ficha Card limitados a três por conta/dia, com referência HTTP(S), fila do Ficheiro, publicação e acompanhamento do estado.
+- Solicitação de acesso a uma ficha específica; Ficheiro concede acesso até a meia-noite no horário de Brasília. A biblioteca inteira não é exposta aos jogadores.
+- Com acesso ativo, o jogador solicita um Card ao Gedo. O preço vem da ficha publicada, não do comprador.
+- Gedo assume e entrega; somente na entrega o comprador é debitado e o Gedo recebe a recompensa configurada. A operação usa transação D1, saldo condicional e chaves idempotentes.
+- Biblioteca independente de fichas de Cena, com atributos ATK/DEF/HP/VG/EN em linhas múltiplas, observações, tags, imagem, preço, personagens vinculados, edição, despublicação e histórico.
+- Líderes e Vice-líderes gerenciam equipes por modalidade e organização; cada equipe tem líder, vice-líder e membros.
+- Cargos podem ser editados em todos os campos relevantes; histórico por cargo reúne alterações, permissões e atribuições na Auditoria.
+- Recompensas por tarefa são configuráveis pelo Mestre e começam em zero, sem valores presumidos.
