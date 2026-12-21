@@ -1,21 +1,22 @@
-# Changelog — v0.1.7
+# Hylex Verse RPG Manager — v0.1.8
 
-## Gestão de participantes
-- Mestre é participante com personagem próprio de Cena e Card, mantendo o papel administrativo.
-- Diretório mostra a conta do próprio Mestre, marca o perfil atual e apresenta os dois personagens.
-- Editor com abas Conta / Personagem de Cena / Personagem de Card.
-- Edição de dados do perfil e nomes de personagens.
-- Edição de atributos, barras, habilidades e inventário de Cena.
-- Edição de cards adquiridos, card ativo, nome personalizado, atributos, habilidades e itens de Card.
-- Ações destrutivas exigem confirmação e ficam auditadas.
+## Seletor de raças
+- Adicionado carrossel de seleção racial em estilo coverflow no cadastro do personagem de Cena e na edição pelo Mestre.
+- O card selecionado fica centralizado, maior, nítido e à frente; dois cards vizinhos aparecem menores, desfocados e ao fundo.
+- Navegação por setas, clique nos cards laterais, arraste/toque horizontal e teclado (setas, Home e End).
+- Catálogo inicial: Elfo, Elfo Negro, Gigante, Fera, Inseto, Humano, Anão, Construto, Espírito, Sobrenatural e Mítico.
+- Raça, Sub-raça/Linhagem, Tipo de existência e Categoria de poder são dados separados.
+- O seletor não concede atributos, habilidades ou poderes automaticamente.
 
-## Usabilidade
-- Diretório mais organizado, com busca e resumos.
-- Atalhos da área do Mestre para abrir sua própria ficha de Cena, coleção de Card ou editor completo.
-- Navegação lateral mantém Encontrar jogadores selecionado enquanto o editor está aberto.
+## Barra lateral
+- No desktop, minimizar remove a coluna e o painel de fundo, mantendo somente botões de ícones flutuantes.
+- Fechar esconde também os ícones; o botão no cabeçalho permite reabrir.
+- Os botões mantêm tooltip/título e continuam navegáveis.
 
-## Regras e integridade
-- Mestre incluído em novas temporadas da Arena; se uma temporada atual já existir sem ele, é incluído sem alterar as posições existentes.
-- Nome personalizado do card exibido na Arena e no diretório.
-- Preservação do estado do personagem ao editar outros campos.
-- Checagem de tabelas essenciais e colunas do schema no endpoint de status/configuração.
+## Banco de dados
+- Migration 0006 adiciona `sub_race`, `race_type` e `power_category` em `scene_characters`.
+- `/api/status` detecta a ausência das colunas e a tela de atualização do D1 oferece o SQL correspondente.
+
+## Compatibilidade
+- Não altera `wrangler.toml`.
+- Não altera atributos iniciais, fórmulas ou balanceamento.
