@@ -571,9 +571,9 @@ function setMode(mode) {
 }
 function renderShell() {
   const isMaster = state.user.role === 'master';
-  // Versioned keys intentionally reset the old floating-icon rail: the expanded sidebar is now the default layout.
-  const hidden = window.innerWidth > 760 && localStorage.getItem('hylex.sidebarHidden.v025') === 'true';
-  const collapsed = window.innerWidth > 760 && !hidden && localStorage.getItem('hylex.sidebarCollapsed.v025') === 'true';
+  // v0.2.9: isolated sidebar preferences from older, conflicting layout versions.
+  const hidden = window.innerWidth > 760 && localStorage.getItem('hylex.sidebarHidden.v029') === 'true';
+  const collapsed = window.innerWidth > 760 && !hidden && localStorage.getItem('hylex.sidebarCollapsed.v029') === 'true';
   const sidebarToggleTitle = (collapsed || hidden) ? 'Expandir barra lateral' : 'Minimizar barra lateral';
   const sidebarToggleIcon = (collapsed || hidden) ? 'panel' : 'menu';
   const collapseButtonTitle = collapsed ? 'Expandir menu' : 'Minimizar menu';
@@ -1211,17 +1211,17 @@ document.addEventListener('click', async event => {
   if (event.target.closest('#menu-toggle')) {
     const layout=$('#app-layout');
     if(window.innerWidth<=760){$('#sidebar')?.classList.toggle('open');}
-    else if(layout?.classList.contains('sidebar-hidden')){localStorage.setItem('hylex.sidebarHidden.v025','false');localStorage.setItem('hylex.sidebarCollapsed.v025','false');layout.classList.remove('sidebar-hidden','sidebar-collapsed');}
-    else {const next=!layout?.classList.contains('sidebar-collapsed');localStorage.setItem('hylex.sidebarCollapsed.v025',next?'true':'false');localStorage.setItem('hylex.sidebarHidden.v025','false');layout?.classList.remove('sidebar-hidden');layout?.classList.toggle('sidebar-collapsed',next);}
+    else if(layout?.classList.contains('sidebar-hidden')){localStorage.setItem('hylex.sidebarHidden.v029','false');localStorage.setItem('hylex.sidebarCollapsed.v029','false');layout.classList.remove('sidebar-hidden','sidebar-collapsed');}
+    else {const next=!layout?.classList.contains('sidebar-collapsed');localStorage.setItem('hylex.sidebarCollapsed.v029',next?'true':'false');localStorage.setItem('hylex.sidebarHidden.v029','false');layout?.classList.remove('sidebar-hidden');layout?.classList.toggle('sidebar-collapsed',next);}
     syncSidebarToggleState();
     return;
   }
-  if (event.target.closest('#sidebar-open')) { localStorage.setItem('hylex.sidebarHidden.v025','false'); localStorage.setItem('hylex.sidebarCollapsed.v025','false'); $('#app-layout')?.classList.remove('sidebar-hidden','sidebar-collapsed'); syncSidebarToggleState(); return; }
-  if (event.target.closest('#sidebar-hide')) { if(window.innerWidth<=760){ $('#sidebar')?.classList.remove('open'); return; } localStorage.setItem('hylex.sidebarHidden.v025','true'); localStorage.setItem('hylex.sidebarCollapsed.v025','false'); $('#app-layout')?.classList.add('sidebar-hidden'); $('#app-layout')?.classList.remove('sidebar-collapsed'); $('#sidebar')?.classList.remove('open'); syncSidebarToggleState(); return; }
+  if (event.target.closest('#sidebar-open')) { localStorage.setItem('hylex.sidebarHidden.v029','false'); localStorage.setItem('hylex.sidebarCollapsed.v029','false'); $('#app-layout')?.classList.remove('sidebar-hidden','sidebar-collapsed'); syncSidebarToggleState(); return; }
+  if (event.target.closest('#sidebar-hide')) { if(window.innerWidth<=760){ $('#sidebar')?.classList.remove('open'); return; } localStorage.setItem('hylex.sidebarHidden.v029','true'); localStorage.setItem('hylex.sidebarCollapsed.v029','false'); $('#app-layout')?.classList.add('sidebar-hidden'); $('#app-layout')?.classList.remove('sidebar-collapsed'); $('#sidebar')?.classList.remove('open'); syncSidebarToggleState(); return; }
   if(event.target.closest('#notifications-toggle')){$('#notifications-popover')?.toggleAttribute('hidden');return;}
   if(event.target.closest('#notifications-close')){$('#notifications-popover')?.setAttribute('hidden','');return;}
   if (event.target.closest('#copy-migration')) { const sql=$('#migration-sql')?.textContent||''; try { await navigator.clipboard.writeText(sql); toast('SQL da migration copiado.'); } catch { toast('Selecione e copie o SQL exibido.',true); } return; }
-  if (event.target.closest('#sidebar-collapse')) { const layout=$('#app-layout'); const willCollapse=!layout?.classList.contains('sidebar-collapsed'); localStorage.setItem('hylex.sidebarHidden.v025','false'); localStorage.setItem('hylex.sidebarCollapsed.v025',willCollapse?'true':'false'); layout?.classList.remove('sidebar-hidden'); layout?.classList.toggle('sidebar-collapsed',willCollapse); syncSidebarToggleState(); return; }
+  if (event.target.closest('#sidebar-collapse')) { const layout=$('#app-layout'); const willCollapse=!layout?.classList.contains('sidebar-collapsed'); localStorage.setItem('hylex.sidebarHidden.v029','false'); localStorage.setItem('hylex.sidebarCollapsed.v029',willCollapse?'true':'false'); layout?.classList.remove('sidebar-hidden'); layout?.classList.toggle('sidebar-collapsed',willCollapse); syncSidebarToggleState(); return; }
   const copyCharacter = event.target.closest('[data-copy-character]');
   if (copyCharacter) {
     const id=copyCharacter.dataset.copyCharacter; const ch=state.characters.find(c=>c.id===id);

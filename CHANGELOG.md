@@ -1,3 +1,8 @@
+## v0.2.9
+- Corrigida a identificação de versão dos arquivos CSS/JS para invalidar cache antigo do navegador.
+- Preferências da barra lateral isoladas das versões anteriores.
+- Reforçado o layout desktop: sidebar minimizada flutuante fora do fluxo; conteúdo principal permanece com largura integral.
+
 # Changelog — v0.2.5
 
 ## Modos Cena e Card separados

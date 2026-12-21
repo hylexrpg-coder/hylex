@@ -1348,3 +1348,23 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
     z-index:100!important;
   }
 }
+
+
+/* v0.2.9 — final desktop sidebar layout; main content never participates in sidebar sizing. */
+@media (min-width:761px){
+  html,body,#app{width:100%;min-width:0;min-height:100%;}
+  #app-layout.layout.sidebar-collapsed{display:block!important;position:relative!important;width:100%!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0!important;overflow:visible!important;}
+  #app-layout.layout.sidebar-collapsed>.main{display:block!important;position:relative!important;float:none!important;clear:both!important;width:100%!important;min-width:0!important;max-width:none!important;min-height:100vh!important;margin:0!important;padding:0!important;transform:none!important;zoom:1!important;flex:none!important;}
+  #app-layout.layout.sidebar-collapsed>.main>.topbar{width:100%!important;min-width:0!important;}
+  #app-layout.layout.sidebar-collapsed>.main>#page-content{width:100%!important;min-width:0!important;max-width:1450px;margin-left:auto!important;margin-right:auto!important;}
+  #app-layout.layout.sidebar-collapsed>#sidebar{display:flex!important;position:fixed!important;left:12px!important;right:auto!important;top:50%!important;bottom:auto!important;transform:translateY(-50%)!important;box-sizing:border-box!important;width:48px!important;min-width:48px!important;max-width:48px!important;height:auto!important;min-height:0!important;max-height:calc(100vh - 24px)!important;margin:0!important;padding:7px 4px!important;overflow-x:hidden!important;overflow-y:auto!important;z-index:1000!important;gap:7px!important;border:1px solid rgba(190,143,238,.32)!important;border-radius:16px!important;background:rgba(12,8,17,.94)!important;box-shadow:0 12px 34px rgba(0,0,0,.55)!important;backdrop-filter:blur(16px)!important;}
+  #app-layout.layout.sidebar-collapsed>#sidebar .side-brand-row{display:flex!important;flex:0 0 40px!important;width:100%!important;height:40px!important;min-height:40px!important;justify-content:center!important;align-items:center!important;padding:0!important;margin:0!important;}
+  #app-layout.layout.sidebar-collapsed>#sidebar .side-brand,#app-layout.layout.sidebar-collapsed>#sidebar .sidebar-mode-label,#app-layout.layout.sidebar-collapsed>#sidebar .side-section,#app-layout.layout.sidebar-collapsed>#sidebar .side-status,#app-layout.layout.sidebar-collapsed>#sidebar .side-bottom{display:none!important;}
+  #app-layout.layout.sidebar-collapsed>#sidebar .sidebar-head-actions{display:flex!important;flex-direction:column!important;align-items:center!important;gap:6px!important;width:100%!important;}
+  #app-layout.layout.sidebar-collapsed>#sidebar .sidebar-control{display:grid!important;place-items:center!important;flex:0 0 36px!important;width:36px!important;height:36px!important;padding:0!important;margin:0!important;}
+  #app-layout.layout.sidebar-collapsed>#sidebar .sidebar-navigation{display:flex!important;flex:0 1 auto!important;flex-direction:column!important;align-items:center!important;width:100%!important;min-height:0!important;max-height:calc(100vh - 130px)!important;overflow-x:hidden!important;overflow-y:auto!important;padding:0!important;margin:0!important;}
+  #app-layout.layout.sidebar-collapsed>#sidebar .sidebar-navigation .nav{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;width:100%!important;padding:0!important;margin:0!important;}
+  #app-layout.layout.sidebar-collapsed>#sidebar .sidebar-navigation .nav button{display:grid!important;place-items:center!important;position:relative!important;flex:0 0 38px!important;width:38px!important;height:38px!important;min-height:38px!important;padding:0!important;margin:0!important;gap:0!important;overflow:visible!important;border-radius:12px!important;}
+  #app-layout.layout.sidebar-collapsed>#sidebar .sidebar-navigation .nav button>*:not(svg){display:none!important;}
+  #app-layout.layout.sidebar-collapsed>#sidebar .sidebar-navigation .nav button .nav-icon{display:grid!important;place-items:center!important;width:22px!important;height:22px!important;}
+}
