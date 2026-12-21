@@ -1050,3 +1050,104 @@ body{
   .scene-profile-hero-content h2{font-size:18px}
   .scene-inventory-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+
+/* v0.2.4 — authoritative sidebar geometry and always-visible restore controls.
+   Overrides legacy v0.1.8-v0.2.3 rules that mixed sticky, fixed and centered positioning. */
+@media (min-width:761px){
+  .layout.sidebar-collapsed{grid-template-columns:66px minmax(0,1fr)!important}
+  .layout.sidebar-collapsed #sidebar{
+    position:fixed!important;
+    left:8px!important;right:auto!important;
+    top:84px!important;bottom:12px!important;
+    width:58px!important;height:auto!important;min-height:0!important;max-height:none!important;
+    transform:none!important;z-index:55!important;
+    display:flex!important;flex-direction:column!important;align-items:stretch!important;
+    justify-content:flex-start!important;gap:7px!important;
+    padding:8px 4px!important;margin:0!important;
+    overflow-x:hidden!important;overflow-y:auto!important;
+    overscroll-behavior:contain;scrollbar-width:thin;
+    border:1px solid rgba(179,132,220,.28)!important;border-radius:17px!important;
+    background:rgba(12,8,17,.94)!important;
+    box-shadow:0 12px 34px rgba(0,0,0,.48)!important;
+    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    pointer-events:auto!important;
+  }
+  .layout.sidebar-collapsed #sidebar .side-brand-row{
+    display:flex!important;flex:0 0 43px!important;align-items:center!important;
+    justify-content:center!important;width:100%!important;height:43px!important;
+    min-height:43px!important;padding:0!important;margin:0 0 2px!important;
+    border:0!important;background:transparent!important;box-shadow:none!important;
+  }
+  .layout.sidebar-collapsed #sidebar .side-brand{display:none!important}
+  .layout.sidebar-collapsed #sidebar .sidebar-control{
+    display:grid!important;place-items:center!important;flex:0 0 40px!important;
+    width:40px!important;height:40px!important;padding:0!important;
+    border:1px solid rgba(196,151,255,.48)!important;border-radius:13px!important;
+    color:#f1e5ff!important;background:linear-gradient(145deg,rgba(112,66,150,.85),rgba(35,21,49,.96))!important;
+    box-shadow:0 6px 17px rgba(0,0,0,.36)!important;
+  }
+  .layout.sidebar-collapsed #sidebar .sidebar-control .icon{transform:none!important}
+  .layout.sidebar-collapsed #sidebar .sidebar-mode-label,
+  .layout.sidebar-collapsed #sidebar .side-section,
+  .layout.sidebar-collapsed #sidebar .side-status,
+  .layout.sidebar-collapsed #sidebar .sidebar-quick-grid,
+  .layout.sidebar-collapsed #sidebar .sidebar-close-bar{display:none!important}
+  .layout.sidebar-collapsed #sidebar .sidebar-navigation{
+    display:flex!important;flex:1 1 auto!important;flex-direction:column!important;
+    align-items:stretch!important;justify-content:flex-start!important;
+    min-height:0!important;width:100%!important;gap:6px!important;
+    overflow:visible!important;padding:0!important;margin:0!important;
+  }
+  .layout.sidebar-collapsed #sidebar .sidebar-navigation .nav{
+    display:flex!important;flex:0 0 auto!important;flex-direction:column!important;
+    align-items:center!important;justify-content:flex-start!important;
+    width:100%!important;min-height:0!important;height:auto!important;
+    gap:6px!important;padding:0!important;margin:0!important;
+    overflow:visible!important;background:transparent!important;
+  }
+  .layout.sidebar-collapsed #sidebar .sidebar-navigation .nav button{
+    display:grid!important;place-items:center!important;flex:0 0 40px!important;
+    width:40px!important;height:40px!important;min-height:40px!important;
+    margin:0!important;padding:0!important;gap:0!important;
+    border:1px solid rgba(184,136,235,.30)!important;border-radius:12px!important;
+    background:rgba(26,17,37,.94)!important;color:#dfcef3!important;
+    overflow:visible!important;transform:none;
+  }
+  .layout.sidebar-collapsed #sidebar .sidebar-navigation .nav button.active{
+    color:#fff!important;border-color:#c49aff!important;
+    background:linear-gradient(145deg,rgba(119,73,163,.98),rgba(41,24,61,.98))!important;
+    box-shadow:0 0 0 2px rgba(164,102,229,.13),0 8px 19px rgba(0,0,0,.32)!important;
+  }
+  .layout.sidebar-collapsed #sidebar .sidebar-navigation .nav button .nav-icon{
+    display:grid!important;place-items:center!important;width:22px!important;height:22px!important;
+    flex:0 0 22px!important;color:inherit!important;
+  }
+  .layout.sidebar-collapsed #sidebar .sidebar-navigation .nav button .nav-label{display:none!important}
+  .layout.sidebar-collapsed #sidebar .side-bottom{
+    display:flex!important;flex:0 0 auto!important;justify-content:center!important;
+    align-items:center!important;margin-top:0!important;padding:2px 0 0!important;
+    border:0!important;background:transparent!important;
+  }
+  .layout.sidebar-collapsed #sidebar .logout-button{
+    display:grid!important;place-items:center!important;flex:0 0 40px!important;
+    width:40px!important;height:40px!important;padding:0!important;
+    border:1px solid rgba(184,136,235,.30)!important;border-radius:12px!important;
+    background:rgba(26,17,37,.94)!important;
+  }
+  .layout.sidebar-collapsed #sidebar .logout-button .nav-label{display:none!important}
+  .layout.sidebar-collapsed .character-dock{left:78px!important}
+  .layout.sidebar-hidden{grid-template-columns:minmax(0,1fr)!important}
+  .layout.sidebar-hidden #sidebar{display:none!important}
+  /* The header toggle remains visible in both collapsed and fully hidden states. */
+  .layout.sidebar-collapsed .topbar-menu-button,
+  .layout.sidebar-hidden .topbar-menu-button{
+    display:grid!important;place-items:center!important;
+    border-color:rgba(196,151,255,.48)!important;
+    color:#f1e5ff!important;background:rgba(65,39,86,.76)!important;
+  }
+}
+@media(max-width:760px){
+  .layout.sidebar-collapsed #sidebar .sidebar-control{display:none!important}
+  .layout.sidebar-hidden #sidebar{display:flex!important}
+}

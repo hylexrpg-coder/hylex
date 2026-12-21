@@ -1,4 +1,4 @@
-# Hylex Verse RPG Manager — v0.2.3
+# Hylex Verse RPG Manager — v0.2.4
 
 Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta central de jogador, painel do Mestre e infraestrutura Cloudflare Workers + D1 + R2. O projeto é preparado para atualização pelo navegador, sem CMD ou PowerShell.
 
@@ -19,7 +19,7 @@ Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta 
 - Bancos e extratos separados por modalidade.
 - Itens, pets, habilidades, receitas, crafting, bosses, missões, cenas e d100.
 - Diretório de jogadores, regras, times, eventos, Arena e painel administrativo/auditoria.
-- Barra lateral expandida com nomes dos módulos, atalhos rápidos e opção de recolher/fechar; o padrão agora segue a navegação imersiva da referência visual.
+- Barra lateral expandida com nomes dos módulos, atalhos rápidos e opção de recolher/fechar; no modo minimizado, fica ancorada à esquerda com botão permanente para expandir novamente.
 - Navegação otimizada: a estrutura principal permanece montada ao trocar páginas; busca rápida de módulos e central visual de notificações.
 - Preferências pessoais: temas violeta, azul, ciano, vermelho, dourado e verde; cor de destaque personalizada; zoom de 50% a 180% em passos de 5%.
 - Preferências de aparência salvas por conta e carregadas automaticamente em novos acessos.

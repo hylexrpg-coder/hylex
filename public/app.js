@@ -509,6 +509,10 @@ function renderShell() {
   // Versioned keys intentionally reset the old floating-icon rail: the expanded sidebar is now the default layout.
   const hidden = window.innerWidth > 760 && localStorage.getItem('hylex.sidebarHidden.v023') === 'true';
   const collapsed = window.innerWidth > 760 && !hidden && localStorage.getItem('hylex.sidebarCollapsed.v023') === 'true';
+  const sidebarToggleTitle = (collapsed || hidden) ? 'Expandir barra lateral' : 'Minimizar barra lateral';
+  const sidebarToggleIcon = (collapsed || hidden) ? 'panel' : 'menu';
+  const collapseButtonTitle = collapsed ? 'Expandir menu' : 'Minimizar menu';
+  const collapseButtonIcon = collapsed ? 'panel' : 'collapse';
   const groups = [...commonNav.slice(0,1), ...modeNav[state.mode], ...commonNav.slice(1)];
   const visibleSections = groups.map(section=>`<div class="side-section">${section.section}</div><nav class="nav">${section.items.filter(([key])=>key!=='audit'||isMaster).map(([key,label])=>{
     const iconName = key.startsWith('wallet') ? 'wallet' : key;
@@ -517,7 +521,7 @@ function renderShell() {
   const avatar=state.profile?.user?.avatar_url?`<img src="${esc(state.profile.user.avatar_url)}" alt="">`:esc(initials(state.user.display_name));
   app.innerHTML = `<div class="layout${collapsed?' sidebar-collapsed':''}${hidden?' sidebar-hidden':''}" id="app-layout">
     <aside class="sidebar" id="sidebar">
-      <div class="side-brand-row"><div class="side-brand"><div class="brand-mark-mini" aria-hidden="true"><span>✦</span></div><div class="brand-copy"><div class="brand">HYLEX<br>VERSE</div><div class="subbrand">RPG UNIVERSE</div></div></div><button class="sidebar-control" id="sidebar-collapse" title="Recolher menu" aria-label="Recolher menu">${icon('collapse',17)}</button></div>
+      <div class="side-brand-row"><div class="side-brand"><div class="brand-mark-mini" aria-hidden="true"><span>✦</span></div><div class="brand-copy"><div class="brand">HYLEX<br>VERSE</div><div class="subbrand">RPG UNIVERSE</div></div></div><button type="button" class="sidebar-control" id="sidebar-collapse" title="${collapseButtonTitle}" aria-label="${collapseButtonTitle}">${icon(collapseButtonIcon,17)}</button></div>
       <div class="sidebar-mode-label" id="sidebar-mode-label">${state.mode==='scene'?'MODO CENA':'MODO CARD'}</div>
       <div class="sidebar-navigation">${visibleSections}</div>
       <div class="side-bottom">
@@ -537,7 +541,7 @@ function renderShell() {
     <main class="main">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="topbar-menu-button" id="menu-toggle" aria-label="Alternar barra lateral" title="Menu">${icon('menu',21)}</button>
+          <button type="button" class="topbar-menu-button" id="menu-toggle" aria-label="${sidebarToggleTitle}" title="${sidebarToggleTitle}">${icon(sidebarToggleIcon,21)}</button>
           <div class="mode-switch" role="group" aria-label="Alternar modalidade"><button type="button" data-mode-switch="card" class="${state.mode==='card'?'active card-active':''}">${icon('cardMode',15)}<span>Card</span></button><button type="button" data-mode-switch="scene" class="${state.mode==='scene'?'active scene-active':''}">${icon('sceneMode',15)}<span>Cena</span></button></div>
         </div>
         <div class="global-search-wrap"><span class="global-search-icon">${icon('search',17)}</span><input id="global-search" type="search" placeholder="Buscar no Hylex Verse..." autocomplete="off" aria-label="Buscar páginas e módulos"><div class="global-search-results" id="global-search-results" hidden></div></div>
@@ -956,6 +960,27 @@ function pageProfile() {
     <div class="panel"><div class="panel-head"><h2>Dados da conta e contato</h2><span class="badge">Conta pessoal</span></div><form id="profile-form" class="form-grid" enctype="multipart/form-data">${imageUploadField('Foto de perfil','account_avatar','account-avatar',p.avatar_url||'','avatar_url')}${imageUploadField('Foto de capa','account_cover','account-cover',p.cover_url||'','cover_url')}${field('Nome de usuário (pode alterar)','username','text',p.username||'','required minlength="3" maxlength="40" autocomplete="username"')}${field('Nome de exibição','display_name','text',p.display_name||'')}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}<label class="inline" style="font-size:12px;color:#c1cadd;margin:10px 0"><input type="checkbox" name="whatsapp_visible" ${p.whatsapp_visible?'checked':''}> Permitir que outros jogadores vejam meu WhatsApp</label><p class="hint full">O nome de usuário deve ser único. O número é armazenado criptografado e só será compartilhado no diretório quando você autorizar.</p><div class="full"><button class="btn primary">Salvar perfil</button></div></form></div>`;
 }
 
+function syncSidebarToggleState(){
+  const layout=$('#app-layout');
+  if(!layout) return;
+  const collapsed=layout.classList.contains('sidebar-collapsed');
+  const hidden=layout.classList.contains('sidebar-hidden');
+  const title=(collapsed||hidden)?'Expandir barra lateral':'Minimizar barra lateral';
+  const headerButton=$('#menu-toggle');
+  if(headerButton){
+    headerButton.title=title;
+    headerButton.setAttribute('aria-label',title);
+    headerButton.innerHTML=icon((collapsed||hidden)?'panel':'menu',21);
+  }
+  const railButton=$('#sidebar-collapse');
+  if(railButton){
+    const railTitle=collapsed?'Expandir menu':'Minimizar menu';
+    railButton.title=railTitle;
+    railButton.setAttribute('aria-label',railTitle);
+    railButton.innerHTML=icon(collapsed?'panel':'collapse',17);
+  }
+}
+
 // Delegated interaction handlers keep the app lightweight and avoid inline script injection.
 document.addEventListener('click', async event => {
   const dockCard = event.target.closest('[data-dock-card]');
@@ -1036,14 +1061,15 @@ document.addEventListener('click', async event => {
     if(window.innerWidth<=760){$('#sidebar')?.classList.toggle('open');}
     else if(layout?.classList.contains('sidebar-hidden')){localStorage.setItem('hylex.sidebarHidden.v023','false');localStorage.setItem('hylex.sidebarCollapsed.v023','false');layout.classList.remove('sidebar-hidden','sidebar-collapsed');}
     else {const next=!layout?.classList.contains('sidebar-collapsed');localStorage.setItem('hylex.sidebarCollapsed.v023',next?'true':'false');localStorage.setItem('hylex.sidebarHidden.v023','false');layout?.classList.remove('sidebar-hidden');layout?.classList.toggle('sidebar-collapsed',next);}
+    syncSidebarToggleState();
     return;
   }
-  if (event.target.closest('#sidebar-open')) { localStorage.setItem('hylex.sidebarHidden.v023','false'); localStorage.setItem('hylex.sidebarCollapsed.v023','false'); $('#app-layout')?.classList.remove('sidebar-hidden','sidebar-collapsed'); return; }
-  if (event.target.closest('#sidebar-hide')) { if(window.innerWidth<=760){ $('#sidebar')?.classList.remove('open'); return; } localStorage.setItem('hylex.sidebarHidden.v023','true'); localStorage.setItem('hylex.sidebarCollapsed.v023','false'); $('#app-layout')?.classList.add('sidebar-hidden'); $('#app-layout')?.classList.remove('sidebar-collapsed'); $('#sidebar')?.classList.remove('open'); return; }
+  if (event.target.closest('#sidebar-open')) { localStorage.setItem('hylex.sidebarHidden.v023','false'); localStorage.setItem('hylex.sidebarCollapsed.v023','false'); $('#app-layout')?.classList.remove('sidebar-hidden','sidebar-collapsed'); syncSidebarToggleState(); return; }
+  if (event.target.closest('#sidebar-hide')) { if(window.innerWidth<=760){ $('#sidebar')?.classList.remove('open'); return; } localStorage.setItem('hylex.sidebarHidden.v023','true'); localStorage.setItem('hylex.sidebarCollapsed.v023','false'); $('#app-layout')?.classList.add('sidebar-hidden'); $('#app-layout')?.classList.remove('sidebar-collapsed'); $('#sidebar')?.classList.remove('open'); syncSidebarToggleState(); return; }
   if(event.target.closest('#notifications-toggle')){$('#notifications-popover')?.toggleAttribute('hidden');return;}
   if(event.target.closest('#notifications-close')){$('#notifications-popover')?.setAttribute('hidden','');return;}
   if (event.target.closest('#copy-migration')) { const sql=$('#migration-sql')?.textContent||''; try { await navigator.clipboard.writeText(sql); toast('SQL da migration copiado.'); } catch { toast('Selecione e copie o SQL exibido.',true); } return; }
-  if (event.target.closest('#sidebar-collapse')) { const layout=$('#app-layout'); const willCollapse=!layout?.classList.contains('sidebar-collapsed'); localStorage.setItem('hylex.sidebarHidden.v023','false'); localStorage.setItem('hylex.sidebarCollapsed.v023',willCollapse?'true':'false'); layout?.classList.remove('sidebar-hidden'); layout?.classList.toggle('sidebar-collapsed',willCollapse); return; }
+  if (event.target.closest('#sidebar-collapse')) { const layout=$('#app-layout'); const willCollapse=!layout?.classList.contains('sidebar-collapsed'); localStorage.setItem('hylex.sidebarHidden.v023','false'); localStorage.setItem('hylex.sidebarCollapsed.v023',willCollapse?'true':'false'); layout?.classList.remove('sidebar-hidden'); layout?.classList.toggle('sidebar-collapsed',willCollapse); syncSidebarToggleState(); return; }
   const copyCharacter = event.target.closest('[data-copy-character]');
   if (copyCharacter) {
     const id=copyCharacter.dataset.copyCharacter; const ch=state.characters.find(c=>c.id===id);

@@ -1,31 +1,20 @@
-# Atualizar Hylex Verse para v0.2.3 — GitHub + Cloudflare pelo navegador
+# Atualizar Hylex Verse para v0.2.4 — Correção da barra lateral
 
-Esta atualização é um redesenho da interface e da navegação. **Não há migration nova nem alteração nos bindings do Worker.**
+Esta versão corrige o posicionamento da barra minimizada e mantém os controles de reabertura visíveis. **Não há migration nova e não é necessário executar SQL.**
 
-## Antes de atualizar
-1. Faça backup do D1 como boa prática.
-2. Confirme que a v0.2.2 já está funcionando e que `0010_preferences_profile_covers.sql` foi aplicada, caso esteja usando fotos de perfil/capas e preferências.
-3. Não reaplique migrations que já foram executadas.
+## Atualização
+1. Baixe e extraia o ZIP `hylex-verse-rpg-manager-v0.2.4.zip`.
+2. No GitHub, substitua os arquivos do projeto pelo conteúdo da pasta `hylex-verse-v0.2.4`.
+3. Preserve o `wrangler.toml` da sua instalação, incluindo `database_id`, Worker, D1, R2 `MEDIA` e secrets.
+4. Faça commit na branch conectada à Cloudflare e confira o deploy em **Workers & Pages → Deployments**.
+5. Depois da publicação, recarregue o site com `Ctrl+F5` para evitar CSS/JavaScript antigos no cache.
 
-## Atualizar os arquivos
-1. Baixe e extraia o ZIP da v0.2.3.
-2. No GitHub, substitua os arquivos do projeto pelos arquivos da pasta `hylex-verse-v0.2.3`.
-3. **Preserve o `wrangler.toml` da sua instalação**, incluindo `database_id`, nome do Worker, binding D1, binding R2 `MEDIA` e secrets configurados na Cloudflare.
-4. Não substitua os IDs nem recrie o banco D1 ou o bucket `hylex`.
-5. Faça commit na branch conectada à Cloudflare.
-6. Confirme o deploy em **Workers & Pages → Deployments**.
+## O que testar
+- Clique no botão do menu no cabeçalho: a barra deve minimizar sem deslocar os ícones para fora da tela.
+- Na barra estreita, o botão superior com ícone de painel expande novamente o menu.
+- O botão do cabeçalho também expande o menu minimizado ou reabre o menu fechado.
+- Se houver muitos módulos para a altura da janela, somente o conteúdo da barra rola; o controle de expansão fica acessível.
+- Redimensione a janela e confirme que a barra continua ancorada à esquerda.
 
-## O que conferir após publicar
-- A barra lateral abre expandida, com ícones e nomes.
-- O botão de menu recolhe a barra; no próximo clique ou quando fechada, ela pode ser reaberta.
-- A busca do topo encontra páginas e módulos; `Ctrl+K` ou `Cmd+K` foca o campo.
-- O seletor Cena/Card continua funcionando.
-- O perfil de personagem mostra capa, retrato e painel lateral do inventário de acordo com as permissões existentes.
-- Tema, cor personalizada e zoom salvos na v0.2.2 continuam funcionando.
-- As imagens continuam sendo lidas/enviadas pelo Worker via R2 privado.
-
-A área de notificações nesta versão apresenta apenas o estado vazio. O backend de notificações ainda não foi criado, portanto ela não inventa avisos ou eventos.
-
-## Sem migration nova
-A v0.2.3 não altera o D1. Se você já está na v0.2.2 com a migration 0010 aplicada, não execute SQL adicional.
-
+## Banco
+Sem migration nova. Não execute novamente as migrations anteriores.

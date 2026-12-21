@@ -1,3 +1,21 @@
+# Changelog — v0.2.4
+
+## Correção definitiva da barra lateral
+- Removidas as regras efetivas conflitantes que alternavam a barra minimizada entre `sticky`, `fixed` e alinhamento vertical central.
+- No desktop, a barra minimizada fica ancorada à esquerda, abaixo do cabeçalho e até o limite inferior da janela, sem usar `top: 50%` nem `translateY(-50%)`.
+- A lista de ícones permanece em uma área com rolagem própria quando não cabe na altura disponível.
+- O botão de expandir permanece visível no topo da barra minimizada.
+- O botão do cabeçalho também permanece visível quando a barra está minimizada ou fechada.
+- Ícones, títulos e rótulos acessíveis dos controles são atualizados imediatamente após as ações.
+- Nenhuma migration D1 nova.
+
+## Verificações
+- `node --check` no frontend e no Worker.
+- CSS analisado e regras finais de posicionamento auditadas contra regras legadas conflitantes.
+- Não foi realizado deploy nem teste na conta Cloudflare real.
+
+---
+
 # Changelog — v0.2.3
 
 ## Interface inspirada na referência visual
