@@ -1,3 +1,10 @@
+## v0.6.3 — Cartografia procedural ilustrada
+
+- Textura cartográfica vetorial com papel, relevo, montanhas, florestas, rios e oceanos estilizados.
+- Camada de terreno recortada aos polígonos gerados, mantendo a geografia real do mundo e a reprodutibilidade por semente.
+- Melhor contraste de nomes e fronteiras sobre o mapa ilustrado.
+- Sem alterações no banco de dados.
+
 ## v0.6.2 — Geração geográfica sem sobreposição e escalas astronômicas
 - Substituída a colocação independente de massas territoriais por células Voronoi recortadas por uma fronteira comum, impedindo que regiões irmãs se sobreponham.
 - Divisões territoriais internas agora são calculadas dentro do polígono real da região-pai; removido o fallback que criava polígonos aleatórios fora dos limites.

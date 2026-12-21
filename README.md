@@ -1,4 +1,11 @@
-# Hylex Verse RPG Manager — v0.6.2
+# Hylex Verse RPG Manager — v0.6.3
+
+## v0.6.3 — Cartografia procedural ilustrada
+
+- Mapa vetorial com textura cartográfica de papel, relevo estilizado, cadeias de montanhas, florestas, rios, curvas topográficas e oceanos com linhas de corrente.
+- Detalhes gerados deterministicamente pela semente do mundo e recortados aos polígonos reais de continentes/territórios.
+- Fronteiras e biomas permanecem como camadas vetoriais independentes, com rótulos e marcadores sobrepostos.
+- Nenhuma migration D1 necessária.
 
 ## v0.6.2 — Geração geográfica sem sobreposição e escalas astronômicas
 - A geração usa partições Voronoi recortadas por uma fronteira comum para dividir o mapa em regiões irmãs sem sobreposição; territórios internos também são particionados dentro da área de cada região.

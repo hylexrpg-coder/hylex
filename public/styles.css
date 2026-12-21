@@ -1484,7 +1484,9 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .world-preview-summary>div{display:grid;gap:4px}.world-preview-summary strong{font-size:16px}.world-preview-summary small{color:var(--muted);font-size:11px}
 .world-vector-canvas{position:relative;overflow:hidden;border:1px solid rgba(130,178,196,.26);border-radius:14px;background:#0b1826;isolation:isolate}
 .world-map-svg{display:block;width:100%;height:auto;min-height:260px;max-height:680px}
-.world-map-svg text{fill:#fff;font-size:16px;font-weight:800;paint-order:stroke;stroke:rgba(13,20,29,.82);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.world-map-svg text{fill:#403b30;font-size:16px;font-weight:850;paint-order:stroke;stroke:rgba(244,232,202,.94);stroke-width:4px;stroke-linejoin:round;pointer-events:none;letter-spacing:.25px}
+.world-vector-canvas{background:#142a36}
+.world-vector-canvas.is-preview:after{content:'CARTOGRAFIA PROCEDURAL';position:absolute;right:13px;bottom:10px;color:rgba(239,224,190,.62);font:700 8px/1 sans-serif;letter-spacing:1.5px;pointer-events:none}
 .world-region-shape polygon{transition:filter .15s ease}.world-region-shape:hover polygon{filter:brightness(1.18)}
 .world-map-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
 .world-map-toolbar #world-zoom-label{min-width:45px;text-align:center;color:var(--muted);font-size:10px;font-weight:800;font-variant-numeric:tabular-nums}
