@@ -1,6 +1,15 @@
-# Hylex Verse RPG Manager — v0.2.8
+# Hylex Verse RPG Manager — v0.3.1
 
 Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta central de jogador, painel do Mestre e infraestrutura Cloudflare Workers + D1 + R2. O projeto é preparado para atualização pelo navegador, sem CMD ou PowerShell.
+
+
+## v0.3.1 — HAREX BANK: folha diária e extratos
+Execute `migrations/0015_harex_payroll_statements.sql` uma única vez depois da 0014. Esta atualização adiciona cargos remunerados do Card, atribuição de múltiplos cargos, folha diária idempotente às 20h de Brasília, fechamento congelado para a lista Portadores do Pataco e extratos diários/semanais/mensais com botão de cópia.
+
+**Ative o Cron Trigger:** Cloudflare usa UTC; configure `0 23 * * *` (23:00 UTC = 20:00 em Brasília). Instruções em `ATUALIZAR-HAREX-0015.md` e snippet `wrangler-harex-cron-snippet.toml`. Sem esse trigger, o Worker não executará o fechamento automático.
+
+## v0.3.0 — Árvores de Habilidades do Card
+Execute `migrations/0014_card_skill_trees.sql` uma única vez no Console do D1, depois de confirmar que as migrations 0011, 0012 e 0013 já foram aplicadas. A migration cria árvores, nós e conexões de pré-requisitos para o catálogo de habilidades do Modo Card. Não execute novamente se as tabelas já existirem.
 
 ## Stack
 - **Cloudflare Workers:** API, autenticação e entrega autorizada de imagens.
@@ -36,14 +45,15 @@ O bucket permanece privado. O frontend não usa endpoint S3 nem chaves de acesso
 Consulte `R2-CONFIGURACAO.md` e `wrangler-r2-binding-snippet.toml`. Preserve o `wrangler.toml` específico da sua conta, principalmente o nome do Worker e o `database_id` real do D1; não substitua esse arquivo pelo snippet.
 
 ## Atualização do banco D1
-As migrations `0010_preferences_profile_covers.sql`, `0011_theme_presets.sql`, `0012_card_skill_sheets.sql` e `0013_hylex_world_harex_bank.sql` compõem as atualizações de perfil, aparência e fichas-base de Card.
+As migrations `0010_preferences_profile_covers.sql`, `0011_theme_presets.sql`, `0012_card_skill_sheets.sql`, `0013_hylex_world_harex_bank.sql` e `0014_card_skill_trees.sql` compõem as atualizações de perfil, aparência e fichas-base de Card.
 
-Se 0010 ainda não foi aplicada, execute-a uma única vez depois de 0001–0009. Depois execute 0011, 0012 e 0013, nesta ordem, uma única vez cada. As novas estruturas incluem:
+Se 0010 ainda não foi aplicada, execute-a uma única vez depois de 0001–0009. Depois execute 0011, 0012, 0013, 0014 e 0015, nesta ordem, uma única vez cada. As novas estruturas incluem:
 - `users.avatar_url` e `users.cover_url`;
 - `scene_characters.cover_image_url`;
 - a tabela `user_preferences`, com tema, cor personalizada e zoom;
 - os temas Carmesim Abissal e Dark Grafite;
-- `card_skill_sheets` e `card_catalog_skill_sheets`, para manter fichas-base reutilizáveis no Modo Card e associá-las aos Cards.
+- `card_skill_sheets` e `card_catalog_skill_sheets`, para manter fichas-base reutilizáveis no Modo Card e associá-las aos Cards;
+- `card_skill_trees`, `card_skill_tree_nodes` e `card_skill_tree_edges`, para organizar categorias e dependências em árvores de habilidades.
 
 Não execute novamente uma migration se as colunas ou a tabela já existirem. Se o diagnóstico `/api/status` indicar outras tabelas pendentes, trate essas pendências antes de usar os módulos correspondentes. A tela de diagnóstico também mostra o SQL necessário quando reconhece uma ausência.
 
@@ -52,7 +62,7 @@ Não execute novamente uma migration se as colunas ou a tabela já existirem. Se
 2. No GitHub, atualize os arquivos do projeto com o conteúdo desta versão.
 3. Preserve o `wrangler.toml` já configurado na sua instalação. Não substitua o `database_id` nem os secrets.
 4. Confirme que o binding R2 `MEDIA` continua apontando para o bucket `hylex`.
-5. Se ainda não foram aplicadas, execute as migrations 0011 e 0012 na ordem indicada acima. Não as execute novamente depois de concluídas.
+5. Execute somente as migrations ainda pendentes, na ordem 0011 → 0012 → 0013 → 0014 → 0015. Não repita nenhuma migration já aplicada.
 6. Faça commit no GitHub e confirme a publicação em Workers & Pages → Deployments.
 7. Abra `/api/status` e confira `schemaReady: true`, `missingTables: []`, `missingColumns: []` e `mediaConfigured: true`.
 
@@ -61,7 +71,7 @@ O deploy real e o funcionamento do R2 dependem da configuração da conta Cloudf
 ## Testes feitos nesta entrega
 - `node --check` no Worker e no frontend.
 - CSS analisado sem erros de parsing.
-- Migrations 0001–0012 executadas em SQLite local; a associação de fichas-base a Cards, a estrutura do Hylex World, os bancos regionais, os empréstimos com cronograma de parcelas, o cálculo de patrimônio líquido e a verificação de chaves estrangeiras foram testados.
+- Migrations 0001–0014 executadas em SQLite local; a associação de fichas-base a Cards, a estrutura do Hylex World, os bancos regionais, os empréstimos com cronograma de parcelas, o cálculo de patrimônio líquido e a verificação de chaves estrangeiras foram testados.
 - Layout desktop verificado em Chromium: sidebar 204 px expandida, 68 px minimizada e conteúdo principal ocupando o espaço restante; ao ocultar, o conteúdo ocupa a largura total.
 - Não foi realizado deploy nem teste na conta Cloudflare real.
 
@@ -81,7 +91,7 @@ O deploy real e o funcionamento do R2 dependem da configuração da conta Cloudf
 - O HAREX BANK mantém a carteira Cena e a carteira Card separadas. Bancos regionais têm juros anuais, manutenção, tarifas, reputação e região de atendimento. O jogador escolhe sua instituição em cada modalidade.
 - A pontuação de crédito é explicável: patrimônio líquido gera 1 ponto por 100.000 CR, descontando dívidas ativas; os demais critérios e pesos são configurados pelo Mestre e aceitam ajustes positivos ou negativos com justificativa.
 - Aprovação, limite manual, empréstimos, juros proporcionais ao prazo, cronograma de parcelas, pagamentos e livro-razão auditável.
-- A migration 0013 é obrigatória nesta atualização.
+- A migration 0013 é necessária para Hylex World/HAREX BANK; a 0014 é necessária para as árvores de habilidades do Card.
 
 
 ## v0.2.8 — Navegação e formulários sob demanda

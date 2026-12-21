@@ -1,0 +1,4 @@
+# Adicione esta seção ao wrangler.toml existente; não substitua suas configurações.
+# Cloudflare Cron usa UTC: 23:00 UTC corresponde a 20:00 em Brasília (UTC-3).
+[triggers]
+crons = ["0 23 * * *"]

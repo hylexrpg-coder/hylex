@@ -1,3 +1,20 @@
+## v0.3.1 — HAREX BANK: folha e extratos
+- Cargos remunerados do Card, múltiplos vínculos por pessoa, hierarquia e regra de remuneração adicional configurável.
+- Folha diária automática às 20h de Brasília, com proteção contra pagamento duplicado em reexecuções.
+- Fechamento diário congelado e lista Portadores do Pataco copiável para WhatsApp, uma linha por pessoa.
+- Extratos diários (20h–20h), semanais e mensais, incluindo carteira e livro-razão de empréstimos, com saldo inicial/final e cópia individual.
+- Migration 0015 e instrução de Cron Trigger UTC.
+
+## v0.3.0
+- Adicionada a estrutura de Árvores de Habilidades exclusiva do Modo Card.
+- Criadas categorias/árvores independentes, como habilidades físicas, energéticas, mágicas e manipulações.
+- Cada árvore pode ser configurada para crescer para baixo, para cima, para a esquerda ou para a direita.
+- Fichas-base podem ser adicionadas a árvores e conectadas por relações de pré-requisito.
+- A API impede conexões entre habilidades que não pertencem à mesma árvore e bloqueia ciclos.
+- Incluída visualização adaptável com níveis, nós e lista explícita das conexões.
+- Adicionada migration 0014_card_skill_trees.sql.
+- A administração da árvore permanece protegida pela permissão Mestre existente nesta versão; a concessão de permissões ao cargo funcional Ficheiro depende da implementação do sistema de cargos.
+
 ## v0.2.9
 - Corrigida a identificação de versão dos arquivos CSS/JS para invalidar cache antigo do navegador.
 - Preferências da barra lateral isoladas das versões anteriores.
@@ -151,3 +168,8 @@
 - Dock do personagem limitado a Personagens e Fichas e Inventário.
 - Formulários de cadastro/gestão dos módulos listados iniciam ocultos e são acionados por botões.
 - Editor principal do Hylex World inicia recolhido.
+
+
+## v0.3.1 — HAREX BANK
+- Folha diária idempotente, cargos remunerados, fechamento oficial para WhatsApp e extratos por período com cópia.
+- Migration 0015 adiciona tabelas da folha, snapshots e chave de origem para ledger.

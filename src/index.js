@@ -229,6 +229,65 @@ async function decryptContact(value, env) {
   } catch { return ''; }
 }
 
+function saoPauloDateKey(date = new Date()) {
+  const local = new Date(date.getTime() - 3 * 60 * 60 * 1000);
+  return local.toISOString().slice(0, 10);
+}
+function saoPauloBoundaryUtc(dayOffset, hour = 20, now = new Date()) {
+  const local = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  const d = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + dayOffset, hour, 0, 0));
+  return new Date(d.getTime() + 3 * 60 * 60 * 1000);
+}
+function sqlUtc(date) { return date.toISOString().replace('T', ' ').slice(0, 19); }
+async function getPayRolesForUser(env, userId) {
+  const r = await env.DB.prepare(`SELECT r.id,r.name,r.section_name,r.hierarchy_order,r.daily_salary,r.stack_salary
+    FROM harex_user_pay_roles ur JOIN harex_pay_roles r ON r.id=ur.role_id
+    WHERE ur.user_id=? AND r.active=1 ORDER BY r.hierarchy_order ASC,r.daily_salary DESC,r.name`).bind(userId).all();
+  return r.results || [];
+}
+async function processDailyCardPayroll(env, at = new Date()) {
+  const periodKey = saoPauloDateKey(at);
+  const users = await env.DB.prepare("SELECT id FROM users WHERE status='active' ORDER BY id").all();
+  let paidUsers = 0;
+  for (const u of users.results || []) {
+    const roles = await getPayRolesForUser(env, u.id);
+    if (!roles.length) continue;
+    const highest = [...roles].sort((a,b) => Number(b.daily_salary)-Number(a.daily_salary) || Number(a.hierarchy_order)-Number(b.hierarchy_order))[0];
+    const amount = Math.max(0, Number(highest.daily_salary || 0) + roles.filter(r => r.id !== highest.id && Number(r.stack_salary) === 1).reduce((n,r) => n + Number(r.daily_salary || 0), 0));
+    if (!amount) continue;
+    const paymentId = `salary-${periodKey}-${u.id}`;
+    const details = JSON.stringify(roles.map(r => ({id:r.id,name:r.name,section:r.section_name,salary:Number(r.daily_salary||0),stack:Number(r.stack_salary||0)})));
+    await env.DB.batch([
+      env.DB.prepare(`INSERT OR IGNORE INTO harex_salary_payments(id,user_id,period_key,amount,roles_json) VALUES(?,?,?,?,?)`).bind(paymentId,u.id,periodKey,amount,details),
+      env.DB.prepare(`INSERT OR IGNORE INTO card_wallets(user_id,balance) VALUES(?,0)`).bind(u.id),
+      env.DB.prepare(`UPDATE card_wallets SET balance=balance+(SELECT amount FROM harex_salary_payments WHERE id=? AND applied=0),updated_at=datetime('now') WHERE user_id=? AND EXISTS(SELECT 1 FROM harex_salary_payments WHERE id=? AND applied=0)`).bind(paymentId,u.id,paymentId),
+      env.DB.prepare(`INSERT OR IGNORE INTO wallet_transactions(id,user_id,mode,delta,balance_after,reason,created_by,source_key)
+        SELECT ?,p.user_id,'card',p.amount,w.balance,'Salário diário · '||p.period_key,NULL,'salary:'||p.id
+        FROM harex_salary_payments p JOIN card_wallets w ON w.user_id=p.user_id WHERE p.id=? AND p.applied=0`).bind(uid(),paymentId),
+      env.DB.prepare(`UPDATE harex_salary_payments SET applied=1 WHERE id=? AND applied=0`).bind(paymentId)
+    ]);
+    const paid = await env.DB.prepare('SELECT applied FROM harex_salary_payments WHERE id=?').bind(paymentId).first();
+    if (paid?.applied) paidUsers++;
+  }
+  return {periodKey, paidUsers};
+}
+async function createDailyCardClosing(env, at = new Date()) {
+  const periodKey = saoPauloDateKey(at);
+  const start = saoPauloBoundaryUtc(-1,20,at), end = saoPauloBoundaryUtc(0,20,at);
+  const closingId = `card-close-${periodKey}`;
+  await env.DB.prepare(`INSERT OR IGNORE INTO harex_bank_closings(id,mode,period_key,period_start,period_end) VALUES(?,'card',?,?,?)`)
+    .bind(closingId,periodKey,sqlUtc(start),sqlUtc(end)).run();
+  const users = await env.DB.prepare("SELECT id,username,display_name FROM users WHERE status='active' ORDER BY display_name").all();
+  for (const u of users.results || []) {
+    const roles = await getPayRolesForUser(env,u.id);
+    const primary = roles[0] || {name:'Membro',section_name:'Membros',hierarchy_order:999};
+    const wallet = await env.DB.prepare('SELECT balance FROM card_wallets WHERE user_id=?').bind(u.id).first();
+    await env.DB.prepare(`INSERT OR IGNORE INTO harex_bank_closing_rows(id,closing_id,user_id,display_name,username,section_name,display_role,hierarchy_order,balance,roles_json)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(uid(),closingId,u.id,u.display_name,u.username,primary.section_name||'Membros',primary.name||'Membro',Number(primary.hierarchy_order||999),Number(wallet?.balance||0),JSON.stringify(roles)).run();
+  }
+  return {closingId,periodKey,periodStart:sqlUtc(start),periodEnd:sqlUtc(end)};
+}
+
 async function api(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/$/, '') || '/';
@@ -236,7 +295,7 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     // Report only the presence of required tables; never expose credentials or secret values.
-    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','card_skill_sheets','card_catalog_skill_sheets','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger'];
+    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows'];
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -262,6 +321,10 @@ async function api(request, env) {
     if (presentTables.has('card_ownership')) {
       try { await env.DB.prepare('SELECT purchase_price,refunded_at,refund_amount FROM card_ownership LIMIT 0').all(); }
       catch { missingColumns.push('card_ownership.purchase_price / refund fields'); }
+    }
+    if (presentTables.has('wallet_transactions')) {
+      try { await env.DB.prepare('SELECT source_key FROM wallet_transactions LIMIT 0').all(); }
+      catch { missingColumns.push('wallet_transactions.source_key (migration 0015)'); }
     }
     if (presentTables.has('scene_inventory')) {
       try { await env.DB.prepare('SELECT is_public FROM scene_inventory LIMIT 0').all(); }
@@ -318,7 +381,7 @@ async function api(request, env) {
     }));
     logSetup('attempt_started');
     try {
-      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','card_skill_sheets','card_catalog_skill_sheets','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger'];
+      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows'];
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -1099,6 +1162,71 @@ async function api(request, env) {
     await env.DB.prepare('INSERT INTO world_map_markers(id,map_id,name,category,x,y,description) VALUES(?,?,?,?,?,?,?)').bind(id,mapId,name,safeText(d.category,40)||'poi',clamp(Number(d.x)||0.5,0,1),clamp(Number(d.y)||0.5,0,1),safeText(d.description,1500)).run();return json({ok:true,id},201);
   }
 
+  // HAREX BANK — daily Card payroll, immutable closing list and personal statements.
+  if(path==='/api/harex/payroll'&&method==='GET'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const roles=await env.DB.prepare('SELECT * FROM harex_pay_roles ORDER BY hierarchy_order,name').all();
+    const assignments=await env.DB.prepare(`SELECT ur.id,ur.user_id,ur.role_id,u.display_name,u.username,r.name AS role_name,r.section_name,r.daily_salary,r.stack_salary,r.hierarchy_order
+      FROM harex_user_pay_roles ur JOIN users u ON u.id=ur.user_id JOIN harex_pay_roles r ON r.id=ur.role_id
+      ORDER BY r.hierarchy_order,u.display_name`).all();
+    const players=await env.DB.prepare("SELECT id,username,display_name FROM users WHERE status='active' ORDER BY display_name").all();
+    const closing=await env.DB.prepare("SELECT * FROM harex_bank_closings WHERE mode='card' ORDER BY closed_at DESC LIMIT 1").first();
+    return json({roles:roles.results||[],assignments:assignments.results||[],players:players.results||[],closing:closing||null});
+  }
+  if(path==='/api/harex/payroll/roles'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};
+    const id=safeText(d.id,80)||uid(),name=safeText(d.name,80),section=safeText(d.section_name,80)||'Membros';
+    if(!name)return fail('Informe o nome do cargo.');
+    await env.DB.prepare(`INSERT INTO harex_pay_roles(id,name,section_name,hierarchy_order,daily_salary,stack_salary,active) VALUES(?,?,?,?,?,?,1)
+      ON CONFLICT(id) DO UPDATE SET name=excluded.name,section_name=excluded.section_name,hierarchy_order=excluded.hierarchy_order,daily_salary=excluded.daily_salary,stack_salary=excluded.stack_salary,active=1,updated_at=datetime('now')`)
+      .bind(id,name,section,clamp(asInt(d.hierarchy_order,999),0,9999),clamp(asInt(d.daily_salary),0,2147483647),d.stack_salary?1:0).run();
+    await audit(env,user,'harex_pay_role',id,'pay_role_saved',{name,section,dailySalary:asInt(d.daily_salary)});return json({ok:true,id});
+  }
+  if(path==='/api/harex/payroll/assignments'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const userId=safeText(d.user_id,80),roleId=safeText(d.role_id,80);
+    if(!await env.DB.prepare('SELECT id FROM users WHERE id=? AND status=\'active\'').bind(userId).first()||!await env.DB.prepare('SELECT id FROM harex_pay_roles WHERE id=? AND active=1').bind(roleId).first())return fail('Jogador ou cargo não encontrado.',404);
+    const id=uid();await env.DB.prepare('INSERT OR IGNORE INTO harex_user_pay_roles(id,user_id,role_id,granted_by) VALUES(?,?,?,?)').bind(id,userId,roleId,user.id).run();return json({ok:true});
+  }
+  const payRoleDelete=path.match(/^\/api\/harex\/payroll\/assignments\/([^/]+)$/);
+  if(payRoleDelete&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;await env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE id=?').bind(decodeURIComponent(payRoleDelete[1])).run();return json({ok:true});
+  }
+  if(path==='/api/harex/whatsapp-list'&&method==='GET'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const closing=await env.DB.prepare("SELECT * FROM harex_bank_closings WHERE mode='card' ORDER BY closed_at DESC LIMIT 1").first();
+    if(!closing)return json({closing:null,rows:[]});
+    const rows=await env.DB.prepare('SELECT * FROM harex_bank_closing_rows WHERE closing_id=? ORDER BY hierarchy_order,display_name').bind(closing.id).all();
+    return json({closing,rows:rows.results||[]});
+  }
+  if(path==='/api/harex/statement'&&method==='GET'){
+    const authError=requireRole(user);if(authError)return authError;const mode=url.searchParams.get('mode')==='scene'?'scene':'card';
+    const targetId=user.role==='master'&&url.searchParams.get('user_id')?safeText(url.searchParams.get('user_id'),80):user.id;
+    if(targetId!==user.id&&user.role!=='master')return fail('Sem permissão.',403);
+    const period=['daily','weekly','monthly'].includes(url.searchParams.get('period'))?url.searchParams.get('period'):'daily';
+    const now=new Date();let start,end;
+    if(period==='daily'){
+      const local=new Date(now.getTime()-3*3600000);const before20=local.getUTCHours()<20;
+      start=saoPauloBoundaryUtc(before20?-1:0,20,now);end=saoPauloBoundaryUtc(before20?0:1,20,now);
+    }else{end=now;start=new Date(now.getTime()-(period==='weekly'?7:30)*86400000);}
+    const from=sqlUtc(start),to=sqlUtc(end);
+    const target=await env.DB.prepare('SELECT id,username,display_name FROM users WHERE id=?').bind(targetId).first();if(!target)return fail('Jogador não encontrado.',404);
+    const walletTable=mode==='scene'?'scene_wallets':'card_wallets';
+    const wallet=await env.DB.prepare(`SELECT balance,updated_at FROM ${walletTable} WHERE user_id=?`).bind(targetId).first();
+    const tx=await env.DB.prepare(`SELECT * FROM (
+      SELECT wt.delta,wt.balance_after,wt.reason,wt.created_at,actor.display_name AS created_by_name,'wallet' AS source
+      FROM wallet_transactions wt LEFT JOIN users actor ON actor.id=wt.created_by WHERE wt.user_id=? AND wt.mode=?
+      UNION ALL
+      SELECT hl.amount AS delta,hl.balance_after,hl.description AS reason,hl.created_at,actor.display_name AS created_by_name,'credit' AS source
+      FROM harex_ledger hl LEFT JOIN users actor ON actor.id=hl.created_by WHERE hl.user_id=? AND hl.mode=?
+    ) ORDER BY created_at DESC LIMIT 2000`).bind(targetId,mode,targetId,mode).all();
+    const all=tx.results||[];const transactions=all.filter(t=>t.created_at>=from&&t.created_at<to);
+    const prior=all.find(t=>t.created_at<from);const sumAfter=all.filter(t=>t.created_at>=from).reduce((n,t)=>n+Number(t.delta||0),0);
+    const currentBalance=Number(wallet?.balance||0);const openingBalance=prior?Number(prior.balance_after):currentBalance-sumAfter;
+    const closingBalance=openingBalance+transactions.reduce((n,t)=>n+Number(t.delta||0),0);
+    const latest=await env.DB.prepare('SELECT closed_at FROM harex_bank_closings WHERE mode=? ORDER BY closed_at DESC LIMIT 1').bind(mode).first();
+    return json({mode,period,from,to,user:target,balance:currentBalance,openingBalance,closingBalance,transactions,lastBankUpdate:latest?.closed_at||wallet?.updated_at||null});
+  }
+
   // HAREX BANK — independent Cena/Card accounts and Master-controlled credit policy.
   if(path==='/api/harex'&&method==='GET'){
     const authError=requireRole(user);if(authError)return authError;const mode=url.searchParams.get('mode')==='card'?'card':'scene';const admin=user.role==='master';const requestedTarget=safeText(url.searchParams.get('user_id'),80);const targetId=admin&&requestedTarget?requestedTarget:user.id;if(targetId!==user.id&&!admin)return fail('Sem permissão.',403);
@@ -1407,6 +1535,60 @@ async function api(request, env) {
       VALUES (?,?,?,?,?,?,?)`).bind(id,name,safeText(data.category,50)||'Habilidade',safeText(data.description,2000),safeText(data.effects_text,4000),safeText(data.restrictions_text,4000),user.id).run();
     await audit(env,user,'card_skill_sheet',id,'card_skill_sheet_created',{name,category:safeText(data.category,50)||'Habilidade'});
     return json({ok:true,id},201);
+  }
+
+  if (path === '/api/card-skill-trees' && method === 'GET') {
+    const authError = requireRole(user); if (authError) return authError;
+    const [trees,nodes,edges] = await Promise.all([
+      env.DB.prepare('SELECT id,name,description,direction,sort_order FROM card_skill_trees WHERE is_active=1 ORDER BY sort_order,name').all(),
+      env.DB.prepare(`SELECT n.tree_id,n.skill_sheet_id,n.sort_order,n.position_x,n.position_y,s.name,s.category,s.description,s.effects_text,s.restrictions_text
+        FROM card_skill_tree_nodes n JOIN card_skill_sheets s ON s.id=n.skill_sheet_id WHERE s.is_active=1 ORDER BY n.tree_id,n.sort_order,s.name`).all(),
+      env.DB.prepare('SELECT id,tree_id,parent_skill_id,child_skill_id FROM card_skill_tree_edges ORDER BY created_at,id').all()
+    ]);
+    return json({trees:trees.results||[],nodes:nodes.results||[],edges:edges.results||[]});
+  }
+  if (path === '/api/admin/card-skill-trees' && method === 'POST') {
+    const authError = requireRole(user,'master'); if (authError) return authError;
+    const data = await bodyJson(request)||{}; const name=safeText(data.name,100);
+    const direction=['down','up','left','right'].includes(data.direction)?data.direction:'down';
+    if(!name) return fail('Informe o nome da árvore.');
+    const id=uid();
+    await env.DB.prepare(`INSERT INTO card_skill_trees (id,name,description,direction,sort_order,created_by) VALUES (?,?,?,?,?,?)`)
+      .bind(id,name,safeText(data.description,1000),direction,asInt(data.sort_order,0),user.id).run();
+    await audit(env,user,'card_skill_tree',id,'card_skill_tree_created',{name,direction});
+    return json({ok:true,id},201);
+  }
+  if (path.startsWith('/api/admin/card-skill-trees/') && method === 'PATCH') {
+    const authError = requireRole(user,'master'); if (authError) return authError;
+    const treeId=path.split('/').pop(); const data=await bodyJson(request)||{};
+    const direction=['down','up','left','right'].includes(data.direction)?data.direction:'';
+    if(!direction) return fail('Direção inválida.');
+    const result=await env.DB.prepare("UPDATE card_skill_trees SET direction=?,updated_at=datetime('now') WHERE id=? AND is_active=1").bind(direction,treeId).run();
+    if(!result.meta?.changes) return fail('Árvore não encontrada.',404);
+    return json({ok:true});
+  }
+  if (path === '/api/admin/card-skill-tree-nodes' && method === 'POST') {
+    const authError = requireRole(user,'master'); if (authError) return authError;
+    const data=await bodyJson(request)||{}; const treeId=safeText(data.tree_id,80); const skillId=safeText(data.skill_sheet_id,80);
+    if(!treeId||!skillId) return fail('Selecione a árvore e a habilidade.');
+    const [tree,skill]=await Promise.all([env.DB.prepare('SELECT id FROM card_skill_trees WHERE id=? AND is_active=1').bind(treeId).first(),env.DB.prepare('SELECT id FROM card_skill_sheets WHERE id=? AND is_active=1').bind(skillId).first()]);
+    if(!tree||!skill) return fail('Árvore ou habilidade não encontrada.');
+    await env.DB.prepare('INSERT OR IGNORE INTO card_skill_tree_nodes (tree_id,skill_sheet_id,sort_order) VALUES (?,?,?)').bind(treeId,skillId,asInt(data.sort_order,0)).run();
+    return json({ok:true});
+  }
+  if (path === '/api/admin/card-skill-tree-edges' && method === 'POST') {
+    const authError = requireRole(user,'master'); if (authError) return authError;
+    const data=await bodyJson(request)||{}; const treeId=safeText(data.tree_id,80); const parent=safeText(data.parent_skill_id,80); const child=safeText(data.child_skill_id,80);
+    if(!treeId||!parent||!child||parent===child) return fail('Selecione duas habilidades diferentes.');
+    const nodes=await env.DB.prepare('SELECT skill_sheet_id FROM card_skill_tree_nodes WHERE tree_id=? AND skill_sheet_id IN (?,?)').bind(treeId,parent,child).all();
+    if((nodes.results||[]).length!==2) return fail('As duas habilidades precisam pertencer à mesma árvore.');
+    const existing=await env.DB.prepare('SELECT parent_skill_id,child_skill_id FROM card_skill_tree_edges WHERE tree_id=?').bind(treeId).all();
+    const graph=new Map(); for(const e of (existing.results||[])){const a=graph.get(e.parent_skill_id)||[];a.push(e.child_skill_id);graph.set(e.parent_skill_id,a);}
+    const stack=[child],seen=new Set(); let cycle=false; while(stack.length){const current=stack.pop();if(current===parent){cycle=true;break;}if(seen.has(current))continue;seen.add(current);stack.push(...(graph.get(current)||[]));}
+    if(cycle) return fail('Essa conexão criaria um ciclo na árvore.');
+    const id=uid(); await env.DB.prepare('INSERT OR IGNORE INTO card_skill_tree_edges (id,tree_id,parent_skill_id,child_skill_id) VALUES (?,?,?,?)').bind(id,treeId,parent,child).run();
+    await audit(env,user,'card_skill_tree_edge',id,'card_skill_tree_edge_created',{treeId,parent,child});
+    return json({ok:true},201);
   }
 
   if (path === '/api/cards' && method === 'GET') {
@@ -2022,6 +2204,14 @@ async function api(request, env) {
 }
 
 export default {
+  async scheduled(event, env, ctx) {
+    const at = new Date(event.scheduledTime || Date.now());
+    ctx.waitUntil((async()=>{
+      const payroll = await processDailyCardPayroll(env, at);
+      const closing = await createDailyCardClosing(env, at);
+      console.log(JSON.stringify({component:'harex-daily-close',periodKey:payroll.periodKey,paidUsers:payroll.paidUsers,closingId:closing.closingId}));
+    })());
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
