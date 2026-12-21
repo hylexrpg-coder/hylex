@@ -1310,3 +1310,41 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
   .layout.sidebar-collapsed #sidebar .sidebar-head-actions{display:flex!important;flex-direction:column!important;gap:7px!important;}
   .layout.sidebar-collapsed #sidebar .sidebar-exit-control{display:grid!important;}
 }
+
+
+/* v0.2.8 hotfix — collapsed sidebar is fixed/removed from document flow; main stays full width. */
+@media (min-width:761px){
+  #app-layout.layout.sidebar-collapsed{
+    display:block!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:none!important;
+    grid-template-columns:none!important;
+    overflow:visible!important;
+  }
+  #app-layout.layout.sidebar-collapsed>.main{
+    display:block!important;
+    position:relative!important;
+    flex:none!important;
+    grid-column:auto!important;
+    grid-row:auto!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:none!important;
+    margin:0!important;
+    transform:none!important;
+    zoom:1!important;
+  }
+  #app-layout.layout.sidebar-collapsed>#sidebar{
+    position:fixed!important;
+    inset:50% auto auto 12px!important;
+    transform:translateY(-50%)!important;
+    flex:none!important;
+    width:48px!important;
+    min-width:0!important;
+    max-width:48px!important;
+    height:auto!important;
+    max-height:calc(100vh - 28px)!important;
+    z-index:100!important;
+  }
+}

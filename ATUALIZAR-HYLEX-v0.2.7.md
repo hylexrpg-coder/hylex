@@ -1,4 +1,4 @@
-# Atualização Hylex Verse v0.2.7 — interface
+# Atualização Hylex Verse v0.2.8 — interface
 
 1. Faça backup do D1 e do bucket R2.
 2. Substitua os arquivos do projeto pelos arquivos deste pacote no GitHub.
