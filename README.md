@@ -1,51 +1,61 @@
-# Hylex Verse RPG Manager — v0.2.1
+# Hylex Verse RPG Manager — v0.2.2
 
-Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta central de jogador, painel do Mestre, Cloudflare Worker, D1 e R2.
+Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta central de jogador, painel do Mestre e infraestrutura Cloudflare Workers + D1 + R2. O projeto é preparado para atualização pelo navegador, sem CMD ou PowerShell.
 
 ## Stack
-- Cloudflare Workers: API e entrega controlada de imagens.
-- Cloudflare D1: jogadores, personagens, fichas, bancos, inventário, conteúdo e auditoria.
-- Cloudflare R2: arquivos de imagem enviados pelo site.
-- Frontend estático: HTML, CSS e JavaScript sem build de frontend.
+- **Cloudflare Workers:** API, autenticação e entrega autorizada de imagens.
+- **Cloudflare D1:** jogadores, personagens, fichas, bancos, inventário, conteúdo e auditoria.
+- **Cloudflare R2:** imagens de perfil, personagens e catálogo, com bucket privado.
+- **Frontend:** HTML, CSS e JavaScript sem etapa de build.
 
-## Recursos principais já presentes
+## Recursos principais
 - Autenticação com senha provisória e troca obrigatória no primeiro acesso.
-- Conta Mestre também é uma conta de jogador, com personagem Cena e perfil/coleção Card.
-- Modos Cena e Card separados; carteiras independentes.
-- Cadastro de personagem com escolha de raça e sub-raça por cards.
-- Categoria inicial F-; a classe é controlada pelo Mestre.
-- Perfil de Cena com imagem, privacidade por seção, inventário oculto/visível/selecionado e descoberta progressiva de informações pelo mundo.
-- Perfil Card com personagem ativo, coleção, gastos, saldo, histórico de troca e regra de reembolso.
-- Galeria inferior de personagens: personagem de Cena no modo Cena e cards adquiridos no modo Card.
-- Inventário do Mestre por seleção de personagem, com cadastro de item dentro do inventário.
-- Itens, pets e habilidades com registros próprios.
-- Bancos separados e extratos por modalidade.
-- Cenas, d100, crafting, bosses, missões, pets, times, eventos, Arena e biblioteca de regras.
-- Interface dark fantasy/futurista com roxo/violeta como identidade, acentos temáticos, contraste e estados de interação.
-- Barra lateral em três estados: aberta, minimizada com ícones flutuantes e totalmente fechada.
+- Conta Mestre também participa como jogador, com personagem Cena e perfil/coleção Card.
+- Modos Cena e Card separados, com carteiras independentes.
+- Cadastro de personagem com escolha de raça e sub-raça; categoria inicial F-.
+- Perfil de Cena com privacidade por seção, inventário configurável e descoberta progressiva de informações.
+- Perfis de conta com foto de perfil e capa; perfis de personagem de Cena com retrato e capa.
+- Galeria inferior de personagens e cards vinculada ao modo atual.
+- Bancos e extratos separados por modalidade.
+- Itens, pets, habilidades, receitas, crafting, bosses, missões, cenas e d100.
+- Diretório de jogadores, regras, times, eventos, Arena e painel administrativo/auditoria.
+- Barra lateral minimizável com ícones, corrigida para permanecer dentro da área visível.
+- Navegação otimizada: a estrutura principal permanece montada ao trocar entre páginas do mesmo modo.
+- Preferências pessoais: temas violeta, azul, ciano, vermelho, dourado e verde; cor de destaque personalizada; zoom de 50% a 180% em passos de 5%.
+- Preferências de aparência salvas por conta e carregadas automaticamente em novos acessos.
+- Diagnóstico do D1 com geração de SQL para tabelas/colunas pendentes, incluindo estruturas de Cena e personalização.
 
-## R2 já existente
-Bucket: `hylex`
-Binding esperado no Worker: `MEDIA`
+## R2 existente
+Bucket: `hylex`  
+Binding do Worker: `MEDIA`
 
-O endpoint S3 informado pelo proprietário não é a URL pública das imagens. O Worker usa o binding R2 `env.MEDIA`, sem chaves S3 no frontend e sem necessidade de tornar o bucket público.
+O bucket permanece privado. O frontend não usa endpoint S3 nem chaves de acesso. O Worker utiliza `env.MEDIA` para uploads e leituras autenticadas.
 
-Consulte:
-- `R2-CONFIGURACAO.md`
-- `wrangler-r2-binding-snippet.toml`
-- `ATUALIZAR-PELO-GITHUB-E-CLOUDFLARE.md`
+Consulte `R2-CONFIGURACAO.md` e `wrangler-r2-binding-snippet.toml`. Preserve o `wrangler.toml` específico da sua conta, principalmente o nome do Worker e o `database_id` real do D1; não substitua esse arquivo pelo snippet.
 
-## Instalação / atualização
-Siga `ATUALIZAR-PELO-GITHUB-E-CLOUDFLARE.md`. O guia foi escrito para fazer tudo pelo site do GitHub e pelo painel Cloudflare, sem CMD ou PowerShell.
+## Atualização do banco D1
+A v0.2.2 adiciona a migration `migrations/0010_preferences_profile_covers.sql`.
 
-Preserve o `wrangler.toml` que já possui o nome do Worker e o `database_id` real do D1. Acrescente nele apenas o bloco de R2 mostrado no guia.
+Aplique-a **uma única vez**, depois das migrations anteriores (0001–0009), no Console do banco D1. Ela adiciona:
+- `users.avatar_url` e `users.cover_url`;
+- `scene_characters.cover_image_url`;
+- a tabela `user_preferences`, com tema, cor personalizada e zoom.
 
-## Regras de banco
-Esta versão parte da sequência de migrations 0001 a 0008 já aplicada. A nova migration é `0009_progressive_world_knowledge.sql` e deve ser aplicada uma única vez.
+Não execute novamente uma migration se as colunas ou a tabela já existirem. Se o diagnóstico `/api/status` indicar outras tabelas pendentes, trate essas pendências antes de usar os módulos correspondentes. A tela de diagnóstico também mostra o SQL necessário quando reconhece uma ausência.
 
-## Testes locais realizados nesta entrega
-- Sintaxe do Worker e do frontend verificada com `node --check`.
-- Migrations 0001 a 0009 aplicadas em SQLite em sequência.
-- Migration 0009 testada com exemplos de perfis privados em diferentes tempos de criação e perfil público.
+## Publicar pelo GitHub / Cloudflare
+1. Faça backup do D1 antes da atualização.
+2. No GitHub, atualize os arquivos do projeto com o conteúdo desta versão.
+3. Preserve o `wrangler.toml` já configurado na sua instalação. Não substitua o `database_id` nem os secrets.
+4. Confirme que o binding R2 `MEDIA` continua apontando para o bucket `hylex`.
+5. Aplique a migration 0010 no D1 antes de abrir a versão nova.
+6. Faça commit no GitHub e confirme a publicação em Workers & Pages → Deployments.
+7. Abra `/api/status` e confira `schemaReady: true`, `missingTables: []`, `missingColumns: []` e `mediaConfigured: true`.
 
-A publicação real no Worker e o binding do R2 precisam ser confirmados na conta Cloudflare do proprietário.
+O deploy real e o funcionamento do R2 dependem da configuração da conta Cloudflare do proprietário; o pacote não afirma que essa publicação foi realizada.
+
+## Testes feitos nesta entrega
+- `node --check` no Worker e no frontend.
+- Migrations 0001 a 0010 executadas em sequência em SQLite local de teste.
+- Conferência das colunas de foto/capa e da tabela `user_preferences` após a sequência.
+- O pacote mantém a configuração D1/R2 específica da instalação fora de qualquer arquivo de segredo.

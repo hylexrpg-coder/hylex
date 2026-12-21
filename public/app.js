@@ -1,32 +1,56 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
-const state = { user: null, profile: null, page: 'dashboard', mode: localStorage.getItem('hylex.mode') === 'card' ? 'card' : 'scene', inventoryTargetCharacter: '', walletStatementUser: '', academyUrl: '', bootstrapConfigured: false, mediaConfigured: false, schemaReady: null, missingTables: [], missingColumns: [], cardDetails: null, ruleFocus: null, players: [], characters: [], characterAbilities: [], inventoryItems: [], sceneList: [], rules: [], createdPlayerCredential: null, selectedPlayerId: '', playerDetailTab: 'profile', playerCardOwnershipId: '', playerDetail: null, raceSubraces: [], sceneProfileId: '', sceneProfileTab: 'profile', sceneItemDetailsId: '', inventoryItemDetailsId: '', showInventoryForm: false, petDetailsId: '' };
+const state = { user: null, profile: null, preferences: {theme_key:'violet',accent_color:'',ui_zoom:100}, page: 'dashboard', mode: localStorage.getItem('hylex.mode') === 'card' ? 'card' : 'scene', inventoryTargetCharacter: '', walletStatementUser: '', academyUrl: '', bootstrapConfigured: false, mediaConfigured: false, schemaReady: null, missingTables: [], missingColumns: [], cardDetails: null, ruleFocus: null, players: [], characters: [], characterAbilities: [], inventoryItems: [], sceneList: [], rules: [], createdPlayerCredential: null, selectedPlayerId: '', playerDetailTab: 'profile', playerCardOwnershipId: '', playerDetail: null, raceSubraces: [], sceneProfileId: '', sceneProfileTab: 'profile', sceneItemDetailsId: '', inventoryItemDetailsId: '', showInventoryForm: false, petDetailsId: '' };
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate = value => value ? new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', {dateStyle:'short',timeStyle:'short'}) : '—';
 const fmtMoney = value => new Intl.NumberFormat('pt-BR').format(Number(value || 0));
 const initials = value => String(value || 'H').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 
+const API_GET_CACHE = new Map();
+const API_GET_FLIGHTS = new Map();
+const API_CACHE_TTL = 7000;
+function invalidateApiCache() { API_GET_CACHE.clear(); API_GET_FLIGHTS.clear(); }
 async function api(path, options = {}) {
-  const opts = { credentials: 'same-origin', ...options, headers: { ...(options.headers || {}) } };
-  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
-  if (options.body && typeof options.body !== 'string' && !isFormData) {
-    opts.headers['content-type'] = 'application/json';
-    opts.body = JSON.stringify(options.body);
-  }
-  const response = await fetch(path, opts);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(data.error || `Erro ${response.status}`);
-    error.status = response.status;
-    error.diagnosticId = data.diagnosticId || '';
-    error.code = data.code || '';
-    throw error;
-  }
-  return data;
+  const method = String(options.method || 'GET').toUpperCase();
+  const cacheable = method === 'GET' && !['/api/status','/api/me'].includes(path);
+  const cached = cacheable ? API_GET_CACHE.get(path) : null;
+  if (cached && Date.now() - cached.at < API_CACHE_TTL) return structuredClone(cached.data);
+  if (cacheable && API_GET_FLIGHTS.has(path)) return structuredClone(await API_GET_FLIGHTS.get(path));
+  const request = (async () => {
+    const opts = { credentials: 'same-origin', ...options, headers: { ...(options.headers || {}) } };
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    if (options.body && typeof options.body !== 'string' && !isFormData) {
+      opts.headers['content-type'] = 'application/json';
+      opts.body = JSON.stringify(options.body);
+    }
+    const response = await fetch(path, opts);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(data.error || `Erro ${response.status}`);
+      error.status = response.status;
+      error.diagnosticId = data.diagnosticId || '';
+      error.code = data.code || '';
+      throw error;
+    }
+    if (cacheable) API_GET_CACHE.set(path,{at:Date.now(),data:structuredClone(data)});
+    else if (method !== 'GET') invalidateApiCache();
+    return data;
+  })();
+  if (cacheable) API_GET_FLIGHTS.set(path,request);
+  try { return await request; }
+  finally { if (cacheable && API_GET_FLIGHTS.get(path) === request) API_GET_FLIGHTS.delete(path); }
 }
-function imageUploadField(label, name='image_file', kind='scene-profile', existing='') {
-  return `<div class="field image-upload-field"><label for="${esc(name)}">${esc(label)}</label><input type="hidden" name="image_url" value="${esc(existing)}"><input id="${esc(name)}" name="${esc(name)}" type="file" accept="image/jpeg,image/png,image/webp,image/avif" data-upload-kind="${esc(kind)}" data-target-field="image_url"><small>JPG, PNG, WebP ou AVIF · até 5 MB${existing?' · Uma nova imagem substitui a atual.':''}</small>${existing?`<img class="upload-preview" src="${esc(existing)}" alt="Imagem atual" onerror="this.remove()">`:''}</div>`;
+const THEME_ACCENTS = {violet:'#9569ed',blue:'#438ee8',cyan:'#22b8c8',red:'#de5864',gold:'#c6a15b',green:'#35a979'};
+function hexRgb(hex) { const h=String(hex||'').replace('#',''); if(!/^[0-9a-f]{6}$/i.test(h)) return '149,105,237'; return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16)).join(','); }
+function applyPreferences(preferences=state.preferences) {
+  state.preferences={theme_key:preferences.theme_key||'violet',accent_color:preferences.accent_color||'',ui_zoom:Number(preferences.ui_zoom)||100};
+  const root=document.documentElement; const accent=state.preferences.accent_color||THEME_ACCENTS[state.preferences.theme_key]||THEME_ACCENTS.violet;
+  root.dataset.theme=state.preferences.theme_key; root.style.setProperty('--hylex-accent',accent); root.style.setProperty('--hylex-accent-rgb',hexRgb(accent)); root.style.setProperty('--ui-zoom',String(state.preferences.ui_zoom/100));
+}
+
+function imageUploadField(label, name='image_file', kind='scene-profile', existing='', targetField='image_url') {
+  return `<div class="field image-upload-field"><label for="${esc(name)}">${esc(label)}</label><input type="hidden" name="${esc(targetField)}" value="${esc(existing)}"><input id="${esc(name)}" name="${esc(name)}" type="file" accept="image/jpeg,image/png,image/webp,image/avif" data-upload-kind="${esc(kind)}" data-target-field="${esc(targetField)}"><small>JPG, PNG, WebP ou AVIF · até 5 MB${existing?' · Uma nova imagem substitui a atual.':''}</small>${existing?`<img class="upload-preview" src="${esc(existing)}" alt="Imagem atual" loading="lazy" onerror="this.remove()">`:''}</div>`;
 }
 async function uploadImagesFromForm(form, values, ownerId='') {
   const inputs=[...form.querySelectorAll('input[type="file"][data-upload-kind]')];
@@ -77,6 +101,7 @@ function icon(name, size = 18) {
     rules:'<path d="M5 3h11l3 3v15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M15 3v4h4M8 11h8M8 15h8"/>',
     audit:'<path d="M3 3v5h5M3.5 8A9 9 0 1 1 3 14"/><path d="M12 7v5l3 2"/>',
     profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.8 3.12-.08-.02a1.7 1.7 0 0 0-1.8.3l-.06.05h-3.6l-.05-.07a1.7 1.7 0 0 0-1.8-.3l-.08.02-1.8-3.12.06-.06A1.7 1.7 0 0 0 9.1 15l-.08-.05v-3.6l.08-.05a1.7 1.7 0 0 0-.34-1.88L8.7 9.36l1.8-3.12.08.02a1.7 1.7 0 0 0 1.8-.3l.05-.05h3.6l.06.07a1.7 1.7 0 0 0 1.8.3l.08-.02 1.8 3.12-.06.06A1.7 1.7 0 0 0 19.4 11l.08.05v3.6z"/>', 
     menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
     collapse:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 8l-3 4 3 4"/>',
     logout:'<path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
@@ -281,7 +306,7 @@ async function boot() {
     if (state.missingColumns.length || state.missingTables.length) return renderMigrationRequired();
     try {
       const me = await api('/api/me');
-      state.user = me.user; state.profile = me; if (me.mustChangePassword) return renderForcePasswordChange(); return renderShell();
+      state.user = me.user; state.profile = me; applyPreferences(me.preferences); if (me.mustChangePassword) return renderForcePasswordChange(); return renderShell();
     } catch { return renderLogin(); }
   } catch (error) {
     app.innerHTML = `<div class="auth-wrap"><div class="auth-card"><div class="brand">HYLEX VERSE</div><h1>Não foi possível conectar.</h1><p class="muted">${esc(error.message)}</p><p class="hint">Verifique se as migrations do D1 foram aplicadas e se o Worker está ativo.</p></div></div>`;
@@ -300,6 +325,55 @@ function renderSetup() {
 }
 function renderMigrationRequired() {
   const statements = [];
+  if (state.missingColumns.includes('users.avatar_url (migration 0010)')) statements.push("ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT '';");
+  if (state.missingColumns.includes('users.cover_url (migration 0010)')) statements.push("ALTER TABLE users ADD COLUMN cover_url TEXT NOT NULL DEFAULT '';");
+  if (state.missingColumns.includes('scene_characters.cover_image_url (migration 0010)')) statements.push("ALTER TABLE scene_characters ADD COLUMN cover_image_url TEXT NOT NULL DEFAULT '';");
+  if (state.missingTables.includes('user_preferences')) statements.push(`CREATE TABLE IF NOT EXISTS user_preferences (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  theme_key TEXT NOT NULL DEFAULT 'violet' CHECK (theme_key IN ('violet','blue','cyan','red','gold','green')),
+  accent_color TEXT NOT NULL DEFAULT '',
+  ui_zoom INTEGER NOT NULL DEFAULT 100 CHECK (ui_zoom BETWEEN 50 AND 180),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);`);
+  if (state.missingTables.includes('recipes')) statements.push(`CREATE TABLE IF NOT EXISTS recipes (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, description TEXT NOT NULL DEFAULT '',
+  tool_required TEXT NOT NULL DEFAULT '', result_item_name TEXT NOT NULL,
+  result_category TEXT NOT NULL DEFAULT 'Item', result_quantity INTEGER NOT NULL DEFAULT 1 CHECK (result_quantity > 0),
+  result_description TEXT NOT NULL DEFAULT '', created_by TEXT REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);`);
+  if (state.missingTables.includes('recipe_ingredients')) statements.push(`CREATE TABLE IF NOT EXISTS recipe_ingredients (
+  recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE, item_name TEXT NOT NULL,
+  quantity INTEGER NOT NULL CHECK (quantity > 0), PRIMARY KEY(recipe_id,item_name)
+);`);
+  if (state.missingTables.includes('unlocked_recipes')) statements.push(`CREATE TABLE IF NOT EXISTS unlocked_recipes (
+  character_id TEXT NOT NULL REFERENCES scene_characters(id) ON DELETE CASCADE,
+  recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  unlocked_by TEXT REFERENCES users(id), unlocked_at TEXT NOT NULL DEFAULT (datetime('now')),
+  note TEXT NOT NULL DEFAULT '', PRIMARY KEY(character_id,recipe_id)
+);`);
+  if (state.missingTables.includes('crafting_history')) statements.push(`CREATE TABLE IF NOT EXISTS crafting_history (
+  id TEXT PRIMARY KEY, character_id TEXT NOT NULL REFERENCES scene_characters(id) ON DELETE CASCADE,
+  recipe_id TEXT NOT NULL REFERENCES recipes(id), result_item_name TEXT NOT NULL, result_quantity INTEGER NOT NULL,
+  crafted_by TEXT REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);`);
+  if (state.missingTables.includes('creatures')) statements.push(`CREATE TABLE IF NOT EXISTS creatures (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, creature_type TEXT NOT NULL DEFAULT 'monster' CHECK (creature_type IN ('monster','boss')),
+  description TEXT NOT NULL DEFAULT '', hp INTEGER, stats_json TEXT NOT NULL DEFAULT '{}', abilities_text TEXT NOT NULL DEFAULT '',
+  resistances_text TEXT NOT NULL DEFAULT '', weaknesses_text TEXT NOT NULL DEFAULT '', drops_text TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'discovered' CHECK (status IN ('hidden','discovered','defeated')),
+  created_by TEXT REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_creatures_type ON creatures(creature_type,status);`);
+  if (state.missingTables.includes('missions')) statements.push(`CREATE TABLE IF NOT EXISTS missions (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', mission_type TEXT NOT NULL DEFAULT 'secondary',
+  difficulty TEXT NOT NULL DEFAULT '', objectives_json TEXT NOT NULL DEFAULT '[]', requirements TEXT NOT NULL DEFAULT '',
+  rewards_text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('hidden','available','active','completed','failed','cancelled')),
+  created_by TEXT REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);`);
+  if (state.missingTables.includes('mission_participants')) statements.push(`CREATE TABLE IF NOT EXISTS mission_participants (
+  mission_id TEXT NOT NULL REFERENCES missions(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'active', joined_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(mission_id,user_id)
+);`);
   if (state.missingColumns.includes('users.must_change_password')) statements.push('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1));');
   if (state.missingColumns.includes('users.temporary_password_used')) statements.push('ALTER TABLE users ADD COLUMN temporary_password_used INTEGER NOT NULL DEFAULT 0 CHECK (temporary_password_used IN (0,1));');
   if (state.missingColumns.includes('card_ownership.custom_name')) statements.push("ALTER TABLE card_ownership ADD COLUMN custom_name TEXT NOT NULL DEFAULT '';");
@@ -364,6 +438,7 @@ function renderForcePasswordChange() {
 const commonNav = [
   {section:'INÍCIO',items:[['dashboard','Visão geral']]},
   {section:'COMUNIDADE',items:[['players','Encontrar jogadores'],['rules','Regras e instruções']]},
+  {section:'PREFERÊNCIAS',items:[['settings','Configurações']]},
   {section:'ADMINISTRAÇÃO',items:[['audit','Auditoria']]}
 ];
 const modeNav = {
@@ -371,7 +446,7 @@ const modeNav = {
   card:[{section:'CARD · COLEÇÃO',items:[['cards','Coleção e fichas'],['wallet-card','Banco e extrato'],['arcade','Arcade'],['arena','Arena semanal'],['teams','Times'],['events','Eventos']]}]
 };
 const pageModes = {'scene-public-profile':'scene',character:'scene','wallet-scene':'scene',inventory:'scene',crafting:'scene',bosses:'scene',missions:'scene',pets:'scene',scenes:'scene',cards:'card','wallet-card':'card',arcade:'card',arena:'card',teams:'card',events:'card'};
-const titles = {dashboard:'Visão geral',character:'Personagem de Cena',crafting:'Crafting e receitas',bosses:'Bosses e monstros',missions:'Missões',pets:'Pets','wallet-scene':'Banco de Cena', 'wallet-card':'Banco de Card',inventory:'Inventário',scenes:'Cenas',cards:'Coleção e fichas',arcade:'Arcade',arena:'Arena semanal',teams:'Times',events:'Eventos',players:'Encontrar jogadores',rules:'Regras e instruções',audit:'Auditoria',profile:'Meu perfil','player-detail':'Editar participante','scene-public-profile':'Perfil do personagem'};
+const titles = {dashboard:'Visão geral',character:'Personagem de Cena',crafting:'Crafting e receitas',bosses:'Bosses e monstros',missions:'Missões',pets:'Pets','wallet-scene':'Banco de Cena', 'wallet-card':'Banco de Card',inventory:'Inventário',scenes:'Cenas',cards:'Coleção e fichas',arcade:'Arcade',arena:'Arena semanal',teams:'Times',events:'Eventos',players:'Encontrar jogadores',rules:'Regras e instruções',audit:'Auditoria',profile:'Meu perfil','player-detail':'Editar participante','scene-public-profile':'Perfil do personagem',settings:'Configurações'};
 async function refreshCharacterDock() {
   const dock = $('#character-dock');
   if (!dock || !state.user) return;
@@ -412,14 +487,16 @@ function renderShell() {
   app.innerHTML = `<div class="layout${collapsed?' sidebar-collapsed':''}${hidden?' sidebar-hidden':''}" id="app-layout"><aside class="sidebar" id="sidebar"><div class="side-brand-row"><div class="side-brand"><div class="brand-mark-mini">H</div><div class="brand-copy"><div class="brand">HYLEX VERSE</div><div class="subbrand">RPG MANAGEMENT SYSTEM</div></div></div><div class="sidebar-controls"><button class="sidebar-control" id="sidebar-collapse" title="Minimizar / expandir barra lateral" aria-label="Minimizar / expandir barra lateral">${icon('collapse',17)}</button><button class="sidebar-control close" id="sidebar-hide" title="Fechar barra lateral" aria-label="Fechar barra lateral">${icon('close',17)}</button></div></div>
     <div class="sidebar-mode-label">${state.mode==='scene'?'MODO CENA':'MODO CARD'}</div>${visibleSections}
     <div class="side-bottom"><div class="side-status"><strong>${isMaster?'MESTRE · JOGADOR':'MODO JOGADOR'}</strong><span>${esc(state.user.display_name)} • Conta protegida</span></div><button class="btn ghost small block logout-button" id="logout" title="Sair">${icon('logout',16)}<span class="nav-label">Sair</span></button></div>
-    </aside><main class="main"><header class="topbar"><div class="topbar-left"><button class="btn ghost small mobile-menu" id="menu-toggle" aria-label="Abrir menu">${icon('menu',18)}</button><button class="btn ghost small sidebar-open" id="sidebar-open" aria-label="Expandir barra lateral" title="Expandir barra lateral">${icon('panel',18)}</button><div class="topbar-heading"><span class="topbar-kicker">HYLEX VERSE</span><h1>${esc(titles[state.page] || 'Hylex Verse')}</h1></div></div><div class="top-meta"><div class="mode-switch" role="group" aria-label="Alternar modalidade"><button type="button" data-mode-switch="card" class="${state.mode==='card'?'active card-active':''}">${icon('cardMode',15)}<span>Card</span></button><button type="button" data-mode-switch="scene" class="${state.mode==='scene'?'active scene-active':''}">${icon('sceneMode',15)}<span>Cena</span></button></div><button class="profile-avatar-button" data-nav="profile" title="Meu perfil" aria-label="Abrir meu perfil"><span class="avatar">${esc(initials(state.user.display_name))}</span><span class="profile-online"></span></button></div></header><section class="content" id="page-content"><div class="empty">Carregando...</div></section></main><nav class="character-dock" id="character-dock" aria-label="Personagens disponíveis"></nav></div>`;
+    </aside><main class="main"><header class="topbar"><div class="topbar-left"><button class="btn ghost small mobile-menu" id="menu-toggle" aria-label="Abrir menu">${icon('menu',18)}</button><button class="btn ghost small sidebar-open" id="sidebar-open" aria-label="Expandir barra lateral" title="Expandir barra lateral">${icon('panel',18)}</button><div class="topbar-heading"><span class="topbar-kicker">HYLEX VERSE</span><h1>${esc(titles[state.page] || 'Hylex Verse')}</h1></div></div><div class="top-meta"><div class="mode-switch" role="group" aria-label="Alternar modalidade"><button type="button" data-mode-switch="card" class="${state.mode==='card'?'active card-active':''}">${icon('cardMode',15)}<span>Card</span></button><button type="button" data-mode-switch="scene" class="${state.mode==='scene'?'active scene-active':''}">${icon('sceneMode',15)}<span>Cena</span></button></div><button class="profile-avatar-button" data-nav="profile" title="Meu perfil" aria-label="Abrir meu perfil"><span class="avatar">${state.profile?.user?.avatar_url?`<img src="${esc(state.profile.user.avatar_url)}" alt="">`:esc(initials(state.user.display_name))}</span><span class="profile-online"></span></button></div></header><section class="content" id="page-content"><div class="empty">Carregando...</div></section></main><nav class="character-dock" id="character-dock" aria-label="Personagens disponíveis"></nav></div>`;
   loadPage();
   refreshCharacterDock();
 }
 
+let pageLoadSequence=0;
 async function loadPage() {
+  const sequence=++pageLoadSequence;
   const target = $('#page-content');
-  target.innerHTML = `<div class="empty">Carregando informações...</div>`;
+  if (!target.innerHTML.trim()) target.innerHTML = `<div class="empty">Carregando informações...</div>`;
   try {
     let html = '';
     switch (state.page) {
@@ -444,8 +521,10 @@ async function loadPage() {
       case 'rules': html = await pageRules(); break;
       case 'audit': html = await pageAudit(); break;
       case 'profile': html = pageProfile(); break;
+      case 'settings': html = pageSettings(); break;
       default: html = pageDashboard();
     }
+    if(sequence!==pageLoadSequence) return;
     target.innerHTML = html;
     initRacePickers(target);
     refreshCharacterDock();
@@ -454,6 +533,7 @@ async function loadPage() {
     if(state.user?.role==='master'){
       try { const diag=await api('/api/admin/module-diagnostics'); diagnostics=`<div class="module-diagnostic-grid">${diag.modules.map(m=>`<div class="module-diagnostic ${m.ok?'ok':'bad'}"><strong>${esc(m.module)}</strong><span>${m.ok?'OK':'Falha'}</span><small>${esc(m.message||'Consulta executada.')}</small></div>`).join('')}</div>`; } catch {}
     }
+    if(sequence!==pageLoadSequence) return;
     target.innerHTML = `<div class="error-panel"><span class="eyebrow">FALHA AO CARREGAR MÓDULO</span><h2>${esc(titles[state.page]||state.page)}</h2><div class="notice">${esc(error.message)}${error.status?` (HTTP ${error.status})`:''}${error.diagnosticId?`<br><strong>Diagnóstico:</strong> ${esc(error.diagnosticId)}`:''}</div>${diagnostics}<div class="inline" style="margin-top:14px"><button class="btn primary" data-retry-page>Recarregar módulo</button><button class="btn ghost" data-nav="dashboard">Voltar ao início</button></div></div>`;
   }
   document.querySelectorAll('[data-nav]').forEach(button => button.classList.toggle('active', button.dataset.nav === state.page || (state.page === 'player-detail' && button.dataset.nav === 'players')));
@@ -501,6 +581,7 @@ async function pageCharacter() {
     const ownerProfile=`<details class="profile-settings-details"><summary>${icon('shield',15)} Configurar privacidade do perfil</summary>
       <form id="scene-profile-settings-form" class="form-grid compact-form" enctype="multipart/form-data"><input type="hidden" name="character_id" value="${esc(ch.id)}"><input type="hidden" name="owner_user_id" value="${esc(ch.user_id)}">
       ${imageUploadField('Foto principal','profile_image','scene-profile',ch.image_url||'')}
+      ${imageUploadField('Capa do personagem','scene_cover_image','scene-cover',ch.cover_image_url||'','cover_image_url')}
       ${field('Idade aproximada','approximate_age','text',ch.approximate_age||'','maxlength="60" placeholder="Ex.: jovem adulto"')}
       ${field('Fama / reputação conhecida','fame','text',ch.fame||'','maxlength="500"')}
       ${field('Estilo de luta preferido','preferred_fighting_style','text',ch.preferred_fighting_style||'','maxlength="300"')}
@@ -536,6 +617,7 @@ async function pageScenePublicProfile(){
     <div class="scene-private-card"><div class="private-emblem">${icon('shield',42)}</div><span class="eyebrow">INFORMAÇÕES NÃO REVELADAS</span><h2>Este personagem mantém sua identidade reservada.</h2><p>${esc(data.message||'O mundo ainda não conhece detalhes sobre esta existência.')}</p><blockquote>${esc(data.rumorText||'Tome cuidado com o inesperado.')}</blockquote><button class="btn ghost" data-nav="players">Voltar para jogadores</button></div>`;
   const rumor=data.access==='rumor';
   const image=c.image_url?`<img class="scene-profile-hero-image" src="${esc(c.image_url)}" alt="${esc(c.name||'Personagem')}" onerror="this.style.display='none'">`:`<div class="scene-profile-hero-image scene-art-placeholder">${icon('character',58)}</div>`;
+  const sceneCover=!rumor&&c.cover_image_url?`<div class="scene-profile-cover" style="background-image:linear-gradient(90deg,rgba(7,10,18,.88),rgba(7,10,18,.25)),url('${esc(c.cover_image_url)}')"></div>`:'';
   const tabs=`<div class="scene-profile-tabs"><button class="${state.sceneProfileTab==='profile'?'active':''}" data-scene-profile-tab="profile">${icon('profile',15)} Perfil</button><button class="${state.sceneProfileTab==='inventory'?'active':''}" data-scene-profile-tab="inventory">${icon('inventory',15)} Inventário</button></div>`;
   const details=rumor?`<div class="scene-rumor-banner">${icon('eye',16)} ${esc(data.rumorText||'O mundo conhece alguns fragmentos desta história.')}</div><div class="scene-profile-facts">${[['Idade aproximada',c.approximate_age],['Aparência',c.appearance],['Raça',c.race],['Sub-raça',c.sub_race],['Fama',c.fame],['Estilo de luta',c.preferred_fighting_style]].filter(x=>x[1]).map(([k,v])=>`<div><small>${esc(k)}</small><strong>${esc(v)}</strong></div>`).join('')}</div>`:`<div class="scene-profile-facts">${[['Raça',c.race],['Sub-raça',c.sub_race],['Tipo',c.race_type],['Categoria',c.power_category],['Classe',c.character_class||'Ainda não definida'],['Idade aproximada',c.approximate_age||'Não informada'],['Fama',c.fame||'Desconhecida'],['Estilo de luta',c.preferred_fighting_style||'Não identificado']].map(([k,v])=>`<div><small>${esc(k)}</small><strong>${esc(v||'—')}</strong></div>`).join('')}</div>`;
   let body='';
@@ -556,7 +638,7 @@ async function pageScenePublicProfile(){
   const profileOwnerActions=data.access==='full'?`<div class="scene-profile-owner-note"><span>${icon('shield',15)} Você está vendo a ficha completa como proprietário ou Mestre.</span><button class="btn ghost small" data-nav="character">Editar ficha e privacidade</button></div>`:'';
   const detailPanel=state.sceneItemDetailsId&&state.sceneProfileTab==='profile'?'':'';
   return `${pageHeader('MODO CENA','Perfil do personagem',rumor?'Informações que circulam pelo mundo.':`Registro de ${c.name||'personagem'} no universo.`)}
-    <div class="scene-profile-shell"><div class="scene-profile-hero">${image}<div class="scene-profile-hero-content"><span class="eyebrow">${rumor?'RUMORES E REGISTROS':'REGISTRO DE PERSONAGEM'}</span><h2>${esc(c.name||'Identidade não confirmada')}</h2><p>${[c.race,c.sub_race,c.race_type,c.power_category].filter(Boolean).map(esc).join(' · ')}</p>${!rumor&&c.character_class?`<span class="badge gold">${esc(c.character_class)}</span>`:''}</div></div>
+    <div class="scene-profile-shell"><div class="scene-profile-hero">${sceneCover}${image}<div class="scene-profile-hero-content"><span class="eyebrow">${rumor?'RUMORES E REGISTROS':'REGISTRO DE PERSONAGEM'}</span><h2>${esc(c.name||'Identidade não confirmada')}</h2><p>${[c.race,c.sub_race,c.race_type,c.power_category].filter(Boolean).map(esc).join(' · ')}</p>${!rumor&&c.character_class?`<span class="badge gold">${esc(c.character_class)}</span>`:''}</div></div>
     ${tabs}<div class="scene-profile-content">${profileOwnerActions}${body}</div></div>`;
 }
 
@@ -564,7 +646,7 @@ function miniStat(label,value){return `<div style="padding:9px;background:#0c142
 
 async function pageWallet(mode){
   const d=await api('/api/wallets');const isScene=mode==='scene';const balance=isScene?d.scene:d.card;const other=isScene?d.card:d.scene;const admin=state.user.role==='master';
-  const players=admin?await api('/api/admin/players'):null;const allWallets=admin?await api(`/api/admin/wallets?mode=${mode}`):null;
+  const [players,allWallets]=admin?await Promise.all([api('/api/admin/players'),api(`/api/admin/wallets?mode=${mode}`)]):[null,null];
   let statement={transactions:d.transactions.filter(x=>x.mode===mode),user:null};
   if(admin&&players.players.length){if(!players.players.some(p=>p.id===state.walletStatementUser))state.walletStatementUser=players.players[0].id;if(state.walletStatementUser)statement=await api(`/api/admin/wallet-transactions?mode=${mode}&user_id=${encodeURIComponent(state.walletStatementUser)}&limit=250`);}
   const rows=statement.transactions||[];const accountId=admin&&statement.user?statement.user.id:state.user.id;
@@ -703,7 +785,7 @@ function playerRow(p){
   const roleLabel=p.role==='master'?'MESTRE · JOGADOR':'JOGADOR';
   const isMe=p.id===state.user.id;
   return `<article class="list-row player-row" data-search="${esc([p.display_name,p.username,p.scene_name,p.card_name,p.team_name,p.role].join(' ').toLowerCase())}">
-    <div class="player-row-main"><div class="player-row-avatar">${esc(initials(p.display_name))}</div><div class="row-main"><div class="player-name-line"><strong>${esc(p.display_name)}</strong><span class="badge ${p.role==='master'?'gold':'green'}">${roleLabel}</span>${isMe?'<span class="badge purple">VOCÊ</span>':''}${p.status!=='active'?`<span class="badge">${esc(p.status)}</span>`:''}</div>
+    <div class="player-row-main"><div class="player-row-avatar">${p.avatar_url?`<img src="${esc(p.avatar_url)}" alt="" loading="lazy">`:esc(initials(p.display_name))}</div><div class="row-main"><div class="player-name-line"><strong>${esc(p.display_name)}</strong><span class="badge ${p.role==='master'?'gold':'green'}">${roleLabel}</span>${isMe?'<span class="badge purple">VOCÊ</span>':''}${p.status!=='active'?`<span class="badge">${esc(p.status)}</span>`:''}</div>
       <small>@${esc(p.username)}${isMe?' • Sua conta':''}</small><div class="player-character-chips"><span>${icon('sceneMode',12)} Cena: <b>${esc(p.scene_name||'Não criado')}</b></span><span>${icon('cardMode',12)} Card: <b>${esc(p.card_name||'Não escolhido')}</b></span>${p.team_name?`<span>${icon('teams',12)} ${esc(p.team_name)}</span>`:''}</div></div></div>
     <div class="inline player-row-actions">${p.whatsapp&&phone?`<a class="btn secondary small" href="https://wa.me/${phone}" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>`:'<span class="badge">Contato privado</span>'}
       ${p.scene_character_id?`<button class="btn ghost small" data-open-scene-profile="${esc(p.scene_character_id)}">${icon('sceneMode',14)} Ver Perfil de Cena</button>`:''}${state.user.role==='master'?`<button class="btn primary small" data-edit-player="${esc(p.id)}">${icon('profile',14)} Editar Perfil</button>${p.role==='player'?`<button class="btn ghost small" data-reset-temp="${esc(p.id)}" title="Gerar nova senha provisória">Nova senha</button>`:''}`:''}</div>
@@ -722,13 +804,13 @@ async function pagePlayerDetail(){
   let body='';
   if(tab==='profile'){
     body=`<div class="panel player-editor-panel"><div class="panel-head"><div><span class="eyebrow">CONTA DO JOGADOR</span><h2>Dados do perfil</h2></div><span class="badge ${p.role==='master'?'gold':'green'}">${p.role==='master'?'MESTRE · JOGADOR':'JOGADOR'}</span></div>
-      <form id="player-admin-profile-form" class="form-grid">${field('Nome de exibição','display_name','text',p.display_name,'required maxlength="80"')}${field('Nome de usuário','username','text',p.username,'required minlength="3" maxlength="40"')}${selectField('Situação da conta','status',[{value:'active',label:'Ativa'},{value:'suspended',label:'Suspensa'},{value:'archived',label:'Arquivada'}],p.status)}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}
+      <form id="player-admin-profile-form" class="form-grid" enctype="multipart/form-data"><input type="hidden" name="owner_user_id" value="${esc(p.id)}">${imageUploadField('Foto de perfil da conta','player_avatar','account-avatar',p.avatar_url||'','avatar_url')}${imageUploadField('Capa do perfil da conta','player_cover','account-cover',p.cover_url||'','cover_url')}${field('Nome de exibição','display_name','text',p.display_name,'required maxlength="80"')}${field('Nome de usuário','username','text',p.username,'required minlength="3" maxlength="40"')}${selectField('Situação da conta','status',[{value:'active',label:'Ativa'},{value:'suspended',label:'Suspensa'},{value:'archived',label:'Arquivada'}],p.status)}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}
       <div class="field check-field"><label><input type="checkbox" name="whatsapp_visible" ${p.whatsapp_visible?'checked':''}> Permitir que jogadores vejam o WhatsApp</label></div><div class="full"><button class="btn primary" type="submit">Salvar dados do perfil</button></div></form>
       <p class="hint">A função da conta (${p.role==='master'?'Mestre':'Jogador'}) não é alterada por esta tela. A conta do Mestre também possui seus próprios personagens nos dois modos.</p>
       <div class="profile-summary-grid"><div><small>Nome de usuário</small><strong>@${esc(p.username)}</strong></div><div><small>Criada em</small><strong>${fmtDate(p.created_at)}</strong></div><div><small>Senha provisória</small><strong>${p.must_change_password?'Troca pendente':'Não'}</strong></div></div></div>`;
   } else if(tab==='scene'){
     body=`<div class="panel player-editor-panel"><div class="panel-head"><div><span class="eyebrow">MODO CENA</span><h2>${scene?'Editar ficha de Cena':'Criar personagem de Cena'}</h2></div><span class="badge">${scene?'Ficha existente':'Ainda não criado'}</span></div>
-      <form id="player-scene-form" class="form-grid" enctype="multipart/form-data">${field('Nome do personagem','name','text',scene?.name||'','required maxlength="100"')}${racePickerMarkup(scene?.race||'Humano',scene||{},state.raceSubraces)}${field('Classe (definida pelo Mestre)','character_class','text',scene?.character_class||'')}${selectField('Categoria atual','power_category',POWER_CATEGORIES.map(v=>({value:v,label:v})),scene?.power_category||'F-')}${field('Estado do personagem','state','text',scene?.state||'active','maxlength="40"')}${imageUploadField('Foto principal do personagem','scene_photo','scene-profile',scene?.image_url||'')}${field('Idade aproximada','approximate_age','text',scene?.approximate_age||'','maxlength="60"')}${field('Fama / reputação','fame','text',scene?.fame||'','maxlength="500"')}${field('Estilo de luta preferido','preferred_fighting_style','text',scene?.preferred_fighting_style||'','maxlength="300"')}${selectField('Visibilidade do perfil','profile_visibility',[{value:'private',label:'Reservado — o mundo descobre aos poucos'},{value:'public',label:'Público'}],scene?.profile_visibility||'private')}${selectField('Visibilidade do inventário','inventory_visibility',[{value:'hidden',label:'Oculto'},{value:'selected',label:'Somente itens selecionados'},{value:'all',label:'Todos os itens'}],scene?.inventory_visibility||'hidden')}<div class="full">${textarea('Aparência','appearance',scene?.appearance||'')}${textarea('História / descrição','backstory',scene?.backstory||'')}</div><div class="full profile-privacy-checks"><label><input type="checkbox" name="show_attributes_public" ${scene?.show_attributes_public?'checked':''}> Mostrar atributos no perfil público</label><label><input type="checkbox" name="show_abilities_public" ${scene?.show_abilities_public?'checked':''}> Mostrar habilidades públicas</label><label><input type="checkbox" name="show_pets_public" ${scene?.show_pets_public?'checked':''}> Mostrar pets públicos</label></div><div class="full"><button class="btn primary">${scene?'Salvar ficha do personagem':'Criar personagem de Cena'}</button></div></form></div>
+      <form id="player-scene-form" class="form-grid" enctype="multipart/form-data">${field('Nome do personagem','name','text',scene?.name||'','required maxlength="100"')}${racePickerMarkup(scene?.race||'Humano',scene||{},state.raceSubraces)}${field('Classe (definida pelo Mestre)','character_class','text',scene?.character_class||'')}${selectField('Categoria atual','power_category',POWER_CATEGORIES.map(v=>({value:v,label:v})),scene?.power_category||'F-')}${field('Estado do personagem','state','text',scene?.state||'active','maxlength="40"')}${imageUploadField('Foto principal do personagem','scene_photo','scene-profile',scene?.image_url||'')}${imageUploadField('Capa do personagem','scene_cover','scene-cover',scene?.cover_image_url||'','cover_image_url')}${field('Idade aproximada','approximate_age','text',scene?.approximate_age||'','maxlength="60"')}${field('Fama / reputação','fame','text',scene?.fame||'','maxlength="500"')}${field('Estilo de luta preferido','preferred_fighting_style','text',scene?.preferred_fighting_style||'','maxlength="300"')}${selectField('Visibilidade do perfil','profile_visibility',[{value:'private',label:'Reservado — o mundo descobre aos poucos'},{value:'public',label:'Público'}],scene?.profile_visibility||'private')}${selectField('Visibilidade do inventário','inventory_visibility',[{value:'hidden',label:'Oculto'},{value:'selected',label:'Somente itens selecionados'},{value:'all',label:'Todos os itens'}],scene?.inventory_visibility||'hidden')}<div class="full">${textarea('Aparência','appearance',scene?.appearance||'')}${textarea('História / descrição','backstory',scene?.backstory||'')}</div><div class="full profile-privacy-checks"><label><input type="checkbox" name="show_attributes_public" ${scene?.show_attributes_public?'checked':''}> Mostrar atributos no perfil público</label><label><input type="checkbox" name="show_abilities_public" ${scene?.show_abilities_public?'checked':''}> Mostrar habilidades públicas</label><label><input type="checkbox" name="show_pets_public" ${scene?.show_pets_public?'checked':''}> Mostrar pets públicos</label></div><div class="full"><button class="btn primary">${scene?'Salvar ficha do personagem':'Criar personagem de Cena'}</button></div></form></div>
       ${scene?`<div class="panel player-editor-panel"><div class="panel-head"><div><span class="eyebrow">ATRIBUTOS E BARRAS</span><h2>Editar valores da ficha</h2></div><span class="badge">${esc(scene.name)}</span></div>
         <form id="player-scene-attributes-form" class="form-grid"><input type="hidden" name="character_id" value="${esc(scene.id)}">${field('HP atual','hp','number',scene.hp,'min="0"')}${field('HP máximo','hp_max','number',scene.hp_max,'min="1"')}${field('Força','strength','number',scene.strength,'min="0"')}${field('Resistência física','physical_resistance','number',scene.physical_resistance,'min="0"')}${field('Vigor','vigor','number',scene.vigor,'min="0" max="100"')}${field('Inteligência','intelligence','number',scene.intelligence,'min="0"')}${field('Percepção','perception','number',scene.perception,'min="0"')}${field('Fome','hunger','number',scene.hunger,'min="0" max="100"')}${field('Sede','thirst','number',scene.thirst,'min="0" max="100"')}${field('Sono','sleep','number',scene.sleep,'min="0" max="100"')}<div class="full"><button class="btn primary">Salvar atributos e barras</button></div></form>
         <p class="hint">Use o formulário acima para definir valores exatos. Para somar ou diminuir pontos sem substituir o total, use o ajuste rápido abaixo. Todas as mudanças ficam na auditoria.</p></div>
@@ -759,7 +841,7 @@ async function pagePlayerDetail(){
       </div>`:''}`;
   }
   return `${pageHeader('PAINEL DO MESTRE · COMUNIDADE','Gerenciar perfil e personagens','Escolha uma aba para editar a conta, a ficha de Cena ou o personagem de Card. As alterações são registradas na auditoria.')}
-    <div class="player-editor-toolbar"><button type="button" class="btn ghost" data-player-back>${icon('chevron',15)} Voltar para Encontrar Jogadores</button><div class="player-editor-identity"><span class="avatar">${esc(initials(p.display_name))}</span><div><strong>${esc(p.display_name)} ${p.id===state.user.id?'<span class="badge purple">VOCÊ</span>':''}</strong><small>@${esc(p.username)} • ${p.role==='master'?'Conta Mestre com personagens próprios':'Conta de jogador'}</small></div></div></div>
+    <div class="player-editor-toolbar"><button type="button" class="btn ghost" data-player-back>${icon('chevron',15)} Voltar para Encontrar Jogadores</button><div class="player-editor-identity"><span class="avatar">${p.avatar_url?`<img src="${esc(p.avatar_url)}" alt="">`:esc(initials(p.display_name))}</span><div><strong>${esc(p.display_name)} ${p.id===state.user.id?'<span class="badge purple">VOCÊ</span>':''}</strong><small>@${esc(p.username)} • ${p.role==='master'?'Conta Mestre com personagens próprios':'Conta de jogador'}</small></div></div></div>
     <div class="player-editor-summary"><div><span>${icon('sceneMode',15)} PERSONAGEM DE CENA</span><strong>${esc(scene?.name||'Ainda não criado')}</strong><small>${scene?`${esc(scene.race||'Raça não definida')} • ${esc(scene.character_class||'Classe não definida')}`:'Pode ser criado na aba Cena.'}</small></div><div><span>${icon('cardMode',15)} CARD ATIVO</span><strong>${esc(activeCard?.display_name||'Nenhum card ativo')}</strong><small>${activeCard?`${esc(activeCard.franchise||activeCard.rarity||'Card da coleção')} • ${d.ownedCards.length} na coleção`:`${d.ownedCards.length} cards na coleção; configure na aba Card.`}</small></div></div>
     ${tabs}${body}`;
 }
@@ -770,6 +852,21 @@ async function pageRules() {
   return `${pageHeader('BIBLIOTECA','Regras e instruções','Central de documentação do Hylex Verse. Requisitos de cards podem apontar diretamente para estas páginas.')}
     ${state.user.role==='master'?`<div class="panel"><h2>Publicar regra / instrução</h2><form id="rule-form" class="form-grid">${field('Título','title','text','','required')}${field('Categoria','category','text','Geral')}${field('Versão','version','text','1.0')}<div class="full">${textarea('Conteúdo','content','','required')}</div><div class="full"><button class="btn primary">Salvar página</button></div></form></div>`:''}
     ${state.ruleFocus?'<button class="btn ghost small" data-clear-rule>← Ver todas as regras</button>':''}<div class="grid two" style="margin-top:15px">${visibleRules.length?visibleRules.map(r=>`<article class="panel"><div class="panel-head"><span class="badge gold">${esc(r.category)}</span><small class="muted">v${esc(r.version)}</small></div><h2>${esc(r.title)}</h2><p class="hint" style="white-space:pre-wrap">${esc(r.content)}</p><small class="muted">Atualizado: ${fmtDate(r.updated_at)}</small></article>`).join(''):empty(state.ruleFocus?'Regra não encontrada ou sem permissão.':'Nenhuma regra publicada.')}</div>`;
+}
+
+function pageSettings() {
+  const pref=state.preferences||{theme_key:'violet',accent_color:'',ui_zoom:100};
+  const choices=[['violet','Violeta'],['blue','Azul'],['cyan','Ciano'],['red','Vermelho'],['gold','Dourado'],['green','Verde']];
+  const accent=pref.accent_color||THEME_ACCENTS[pref.theme_key]||THEME_ACCENTS.violet;
+  return `${pageHeader('PREFERÊNCIAS','Configurações de aparência','Personalize as cores e a escala da interface. Suas escolhas ficam vinculadas à sua conta e acompanham seus acessos.')}
+    <div class="settings-layout"><section class="panel settings-panel"><div class="panel-head"><div><span class="eyebrow">IDENTIDADE VISUAL</span><h2>Tema e cores</h2></div><span class="badge">Pessoal</span></div>
+      <div class="settings-field"><label for="preference-theme">Tema principal</label><select id="preference-theme" name="theme_key">${choices.map(([v,l])=>`<option value="${v}" ${pref.theme_key===v?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="settings-field"><label for="preference-accent">Cor de destaque personalizada</label><div class="settings-color-row"><input type="color" id="preference-accent" value="${esc(accent)}"><span>Substitui a cor de destaque do tema sem alterar os fundos e contrastes do sistema.</span></div></div>
+      <div class="divider"></div><div class="panel-head"><div><span class="eyebrow">ESCALA DA INTERFACE</span><h2>Zoom</h2></div><strong class="settings-zoom-value" id="settings-zoom-value">${pref.ui_zoom}%</strong></div>
+      <input class="settings-zoom-range" type="range" id="preference-zoom" min="50" max="180" step="5" value="${pref.ui_zoom}"><div class="settings-range-labels"><span>50% · Compacto</span><span>100% · Padrão</span><span>180% · Ampliado</span></div>
+      <div class="inline settings-actions"><button class="btn primary" type="button" id="save-appearance">Salvar preferências</button><button class="btn ghost" type="button" id="reset-appearance">Restaurar padrão</button></div>
+      <p class="hint">O zoom altera a escala da interface sem modificar o zoom do navegador. Recomendamos 100% como padrão.</p>
+    </section><aside class="panel settings-preview"><span class="eyebrow">PRÉVIA</span><h3>Seu Hylex Verse</h3><div class="settings-preview-card"><div class="settings-preview-top"><span class="settings-preview-mark">H</span><span>HYLEX VERSE</span><i></i></div><div class="settings-preview-content"><div class="settings-preview-pill">MODO CENA</div><strong>Exploração do mundo</strong><p>Uma interface com sua identidade visual.</p><button type="button" class="btn primary small" tabindex="-1">Ação principal</button></div></div><p class="hint">A prévia acompanha a cor selecionada. O zoom é aplicado à interface inteira.</p></aside></div>`;
 }
 
 async function pageAudit() {
@@ -783,10 +880,12 @@ function pageProfile() {
   const p=state.profile?.user||{};
   const scene=state.profile?.sceneCharacter;
   const card=state.profile?.activeCard;
-  return `${pageHeader('CONTA','Meu perfil','Gerencie seu nome de usuário, identificação e informações de contato.')}
-    <div class="profile-overview panel"><div class="profile-avatar-large">${esc(initials(p.display_name||p.username))}</div><div class="profile-overview-main"><span class="badge ${p.role==='master'?'gold':'green'}">${p.role==='master'?'MESTRE · JOGADOR':'JOGADOR'}</span><h2>${esc(p.display_name||'Jogador')}</h2><p class="muted">@${esc(p.username||'')}</p><small class="muted">Membro desde ${fmtDate(p.created_at)}</small></div></div>
+  const cover=p.cover_url?`<img src="${esc(p.cover_url)}" alt="Capa do perfil" loading="lazy">`:'';
+  const avatar=p.avatar_url?`<img src="${esc(p.avatar_url)}" alt="Foto de perfil" loading="lazy">`:esc(initials(p.display_name||p.username));
+  return `${pageHeader('CONTA','Meu perfil','Gerencie sua identidade visual, seus dados pessoais e as informações de contato.')}
+    <div class="account-profile-banner">${cover}<div class="account-profile-banner-shade"></div><div class="account-profile-identity"><div class="account-avatar-large">${avatar}</div><div><span class="badge ${p.role==='master'?'gold':'green'}">${p.role==='master'?'MESTRE · JOGADOR':'JOGADOR'}</span><h2>${esc(p.display_name||'Jogador')}</h2><p>@${esc(p.username||'')} · Membro desde ${fmtDate(p.created_at)}</p></div></div></div>
     <div class="grid two profile-characters"><div class="panel"><span class="eyebrow">MODO CENA</span><h3>${esc(scene?.name||'Personagem não criado')}</h3><p class="hint">${scene?`${esc(scene.race||'Raça não definida')} • ${esc(scene.character_class||'Classe não definida')}`:'Seu personagem criado por você aparecerá aqui.'}</p></div><div class="panel"><span class="eyebrow">MODO CARD</span><h3>${esc(card?.player_card_name||card?.name||'Nenhum card ativo')}</h3><p class="hint">${card?esc(card.franchise||'Personagem da ficção'):'Seu card ativo aparecerá aqui.'}</p></div></div>
-    <div class="panel"><div class="panel-head"><h2>Dados da conta e contato</h2><span class="badge">Conta pessoal</span></div><form id="profile-form">${field('Nome de usuário (pode alterar)','username','text',p.username||'','required minlength="3" maxlength="40" autocomplete="username"')}${field('Nome de exibição','display_name','text',p.display_name||'')}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}<label class="inline" style="font-size:12px;color:#c1cadd;margin:10px 0"><input type="checkbox" name="whatsapp_visible" ${p.whatsapp_visible?'checked':''}> Permitir que outros jogadores vejam meu WhatsApp</label><p class="hint">O nome de usuário deve ser único. O número é armazenado criptografado e só será compartilhado no diretório quando você autorizar.</p><button class="btn primary">Salvar perfil</button></form></div>`;
+    <div class="panel"><div class="panel-head"><h2>Dados da conta e contato</h2><span class="badge">Conta pessoal</span></div><form id="profile-form" class="form-grid" enctype="multipart/form-data">${imageUploadField('Foto de perfil','account_avatar','account-avatar',p.avatar_url||'','avatar_url')}${imageUploadField('Foto de capa','account_cover','account-cover',p.cover_url||'','cover_url')}${field('Nome de usuário (pode alterar)','username','text',p.username||'','required minlength="3" maxlength="40" autocomplete="username"')}${field('Nome de exibição','display_name','text',p.display_name||'')}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}<label class="inline" style="font-size:12px;color:#c1cadd;margin:10px 0"><input type="checkbox" name="whatsapp_visible" ${p.whatsapp_visible?'checked':''}> Permitir que outros jogadores vejam meu WhatsApp</label><p class="hint full">O nome de usuário deve ser único. O número é armazenado criptografado e só será compartilhado no diretório quando você autorizar.</p><div class="full"><button class="btn primary">Salvar perfil</button></div></form></div>`;
 }
 
 // Delegated interaction handlers keep the app lightweight and avoid inline script injection.
@@ -830,10 +929,19 @@ document.addEventListener('click', async event => {
   const petVisibility=event.target.closest('[data-pet-visibility]');
   if(petVisibility){try{const next=petVisibility.dataset.public!=='true';await api(`/api/scene-pets/${encodeURIComponent(petVisibility.dataset.petVisibility)}/visibility`,{method:'PATCH',body:{is_public:next,character_id:petVisibility.dataset.characterId}});toast(next?'Pet visível no perfil.':'Pet ocultado no perfil.');loadPage();}catch(e){toast(e.message,true);}return;}
   if(event.target.closest('[data-retry-page]')){loadPage();return;}
+  if(event.target.closest('#reset-appearance')) { const defaults={theme_key:'violet',accent_color:'',ui_zoom:100}; applyPreferences(defaults); if($('#preference-theme'))$('#preference-theme').value='violet'; if($('#preference-accent'))$('#preference-accent').value=THEME_ACCENTS.violet; if($('#preference-zoom'))$('#preference-zoom').value='100'; if($('#settings-zoom-value'))$('#settings-zoom-value').textContent='100%'; state.pendingPreferences=defaults; toast('Padrão restaurado na prévia. Clique em Salvar preferências para confirmar.'); return; }
+  if(event.target.closest('#save-appearance')) { const theme_key=$('#preference-theme')?.value||'violet'; const accent_color=$('#preference-accent')?.value||''; const ui_zoom=Number($('#preference-zoom')?.value||100); try { const saved=await api('/api/preferences',{method:'PATCH',body:{theme_key,accent_color,ui_zoom}}); state.preferences=saved.preferences||{theme_key,accent_color,ui_zoom}; applyPreferences(state.preferences); toast('Preferências salvas na sua conta.'); } catch(error) { toast(error.message,true); } return; }
   const modeButton = event.target.closest('[data-mode-switch]');
   if (modeButton) { setMode(modeButton.dataset.modeSwitch); return; }
   const nav = event.target.closest('[data-nav]');
-  if (nav) { state.page=nav.dataset.nav; state.cardDetails=null; $('#sidebar')?.classList.remove('open'); if(pageModes[state.page]) { state.mode=pageModes[state.page]; localStorage.setItem('hylex.mode',state.mode); } renderShell(); return; }
+  if (nav) {
+    const nextPage=nav.dataset.nav; const previousMode=state.mode; state.page=nextPage; state.cardDetails=null; $('#sidebar')?.classList.remove('open');
+    if(pageModes[state.page]) { state.mode=pageModes[state.page]; localStorage.setItem('hylex.mode',state.mode); }
+    if(previousMode!==state.mode){renderShell();return;}
+    const title=$('.topbar-heading h1'); if(title) title.textContent=titles[state.page]||'Hylex Verse';
+    document.querySelectorAll('[data-nav]').forEach(button=>button.classList.toggle('active',button.dataset.nav===state.page||(state.page==='player-detail'&&button.dataset.nav==='players')));
+    loadPage(); return;
+  }
   const editPlayer=event.target.closest('[data-edit-player]');
   if(editPlayer){state.selectedPlayerId=editPlayer.dataset.editPlayer;state.playerDetailTab='profile';state.playerCardOwnershipId='';state.page='player-detail';renderShell();return;}
   if(event.target.closest('[data-player-back]')){state.page='players';state.playerDetail=null;renderShell();return;}
@@ -916,16 +1024,16 @@ document.addEventListener('submit', async event => {
   const submit= form.querySelector('button[type="submit"],button:not([type])');
   if(submit){submit.disabled=true;submit.textContent='Salvando...';}
   try {
-    if(form.querySelector('input[type="file"][data-upload-kind]')) { const uploadOwner=form.id==='player-scene-form'?state.selectedPlayerId:(values.owner_user_id||values.user_id||''); await uploadImagesFromForm(form,values,uploadOwner); }
+    if(form.querySelector('input[type="file"][data-upload-kind]')) { const uploadOwner=['player-scene-form','player-admin-profile-form'].includes(form.id)?state.selectedPlayerId:(values.owner_user_id||values.user_id||''); await uploadImagesFromForm(form,values,uploadOwner); }
     if(form.id==='setup-form'){
       await api('/api/setup',{method:'POST',body:values});toast('Conta de Mestre criada. Faça login.');renderLogin();return;
     }
     if(form.id==='login-form'){
-      const result=await api('/api/auth/login',{method:'POST',body:values});state.user=result.user;const me=await api('/api/me');state.profile=me;if(me.mustChangePassword||result.mustChangePassword){renderForcePasswordChange();return;}state.page='dashboard';renderShell();return;
+      const result=await api('/api/auth/login',{method:'POST',body:values});state.user=result.user;const me=await api('/api/me');state.profile=me;applyPreferences(me.preferences);if(me.mustChangePassword||result.mustChangePassword){renderForcePasswordChange();return;}state.page='dashboard';renderShell();return;
     }
     if(form.id==='force-password-form'){
       if(values.new_password!==values.confirm_password) throw new Error('A confirmação da nova senha não corresponde.');
-      await api('/api/auth/change-password',{method:'POST',body:values});const me=await api('/api/me');state.user=me.user;state.profile=me;state.page='dashboard';toast('Senha atualizada. Bem-vindo ao Hylex Verse!');renderShell();return;
+      await api('/api/auth/change-password',{method:'POST',body:values});const me=await api('/api/me');state.user=me.user;state.profile=me;applyPreferences(me.preferences);state.page='dashboard';toast('Senha atualizada. Bem-vindo ao Hylex Verse!');renderShell();return;
     }
     if(form.id==='scene-character-form'){
       if(!values.sub_race)throw new Error('Escolha uma sub-raça para continuar.');
@@ -946,7 +1054,7 @@ document.addEventListener('submit', async event => {
     if(form.id==='player-admin-profile-form'){
       values.whatsapp_visible=form.elements.whatsapp_visible.checked;
       await api(`/api/admin/players/${encodeURIComponent(state.selectedPlayerId)}/profile`,{method:'PATCH',body:values});
-      if(state.selectedPlayerId===state.user.id){const me=await api('/api/me');state.profile=me;state.user=me.user;renderShell();}
+      if(state.selectedPlayerId===state.user.id){const me=await api('/api/me');state.profile=me;state.user=me.user;applyPreferences(me.preferences);renderShell();}
       else loadPage();
       toast('Perfil da conta atualizado.');return;
     }
@@ -1067,7 +1175,7 @@ document.addEventListener('submit', async event => {
     }
     if(form.id==='profile-form'){
       values.whatsapp_visible=form.elements.whatsapp_visible.checked;
-      await api('/api/profile',{method:'PATCH',body:values});state.profile=await api('/api/me');state.user=state.profile.user;toast('Perfil atualizado.');renderShell();return;
+      await api('/api/profile',{method:'PATCH',body:values});state.profile=await api('/api/me');state.user=state.profile.user;applyPreferences(state.profile.preferences);toast('Perfil atualizado.');renderShell();return;
     }
   } catch(error){
     if(form.id==='setup-form'){const box=$('#setup-error');if(box)box.innerHTML=`<div class="notice" role="alert"><strong>Não foi possível criar a conta.</strong><br>${esc(error.message)}<br><small>Confira também o estado de BOOTSTRAP_SECRET mostrado acima.</small></div>`;}
@@ -1076,10 +1184,14 @@ document.addEventListener('submit', async event => {
 });
 
 document.addEventListener('change', event => {
+  if(event.target.id==='preference-theme'){const key=event.target.value;const accent=THEME_ACCENTS[key]||THEME_ACCENTS.violet;if($('#preference-accent'))$('#preference-accent').value=accent;applyPreferences({...state.preferences,theme_key:key,accent_color:accent});}
+  if(event.target.id==='preference-accent'){applyPreferences({...state.preferences,theme_key:$('#preference-theme')?.value||'violet',accent_color:event.target.value});}
   if(event.target.name==='wallet_extract_user') { state.walletStatementUser=event.target.value; loadPage(); }
 });
 
 document.addEventListener('input', event => {
+  if(event.target.id==='preference-zoom'){const value=Number(event.target.value);applyPreferences({...state.preferences,ui_zoom:value});if($('#settings-zoom-value'))$('#settings-zoom-value').textContent=`${value}%`; }
+  if(event.target.id==='preference-accent'){applyPreferences({...state.preferences,theme_key:$('#preference-theme')?.value||'violet',accent_color:event.target.value});}
   if(event.target.id==='player-search'){
     const term=event.target.value.trim().toLowerCase();
     document.querySelectorAll('.player-row').forEach(row=>row.style.display=row.dataset.search.includes(term)?'flex':'none');

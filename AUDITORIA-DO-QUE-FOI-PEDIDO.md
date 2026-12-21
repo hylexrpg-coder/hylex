@@ -28,3 +28,13 @@
 - Se Missões, Bosses ou Crafting continuarem retornando erro interno, são necessários o novo log do Worker e o status/diagnóstico do módulo; não é correto afirmar que o deploy real já foi validado sem esses dados.
 - As imagens iniciais de sub-raças são imagens representativas do catálogo; há linhagens que compartilham uma arte de grupo. Imagens definitivas individuais podem ser enviadas pelo Mestre depois.
 - O pacote mantém SVGs internos; ainda não foi importada a biblioteca Solar Icons do Figma.
+
+## v0.2.2 — Experiência e personalização
+- Barra lateral minimizada ancorada entre margens fixas da janela, com rolagem própria para impedir que os ícones desapareçam.
+- Navegação entre páginas do mesmo modo sem reconstruir a estrutura inteira; proteção contra respostas fora de ordem.
+- Cache curto e deduplicação de consultas GET; operações de gravação invalidam o cache.
+- Preferências individuais de tema, cor de destaque e zoom (50%–180%, padrão 100%), persistidas em D1.
+- Foto e capa do perfil de conta; capa do perfil de personagem de Cena, integradas ao R2 privado.
+- Diagnóstico do Worker passou a reconhecer as novas colunas/tabela e gerar SQL para estruturas pendentes de crafting/missões.
+- Migration nova: `0010_preferences_profile_covers.sql`.
+- Testes locais: sintaxe JavaScript, parsing CSS e execução sequencial das migrations 0001–0010 em SQLite. A implantação Cloudflare real continua dependendo de publicação e configuração do proprietário.

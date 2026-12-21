@@ -1,40 +1,35 @@
-# Atualizar Hylex Verse para v0.2.1 — GitHub + Cloudflare pelo navegador
+# Atualizar Hylex Verse para v0.2.2 — GitHub + Cloudflare pelo navegador
 
-Esta atualização inclui o conjunto de migrations 0001 a 0009, mas você NÃO deve executar todas de novo. A sequência instalada depende da versão que já está no seu D1. O bucket R2 existente tem nome `hylex`. Não use CMD ou PowerShell.
+Esta versão adiciona preferências de aparência, fotos/capas de conta e personagem, correções na navegação e uma otimização de consultas. Não use CMD ou PowerShell.
 
-## 1. Conferir e aplicar migrations que ainda faltam
+## 1. Antes de atualizar
+
+1. Faça backup do banco D1 usado pelo Hylex Verse.
+2. Confirme que o projeto instalado é a linha v0.2.1 e que as migrations 0001–0009 foram aplicadas.
+3. Abra o endpoint `/api/status` da instalação atual. Resolva tabelas pendentes já reportadas (incluindo `recipes`, `recipe_ingredients` e `unlocked_recipes`, se ainda aparecerem) antes de prosseguir.
+
+Não reaplique migrations antigas. A tela nova de diagnóstico também gera SQL quando reconhece tabelas ou colunas ausentes.
+
+## 2. Aplicar a migration 0010
 
 No painel Cloudflare:
 1. Abra **Storage & Databases → D1 SQL Database**.
-2. Selecione o banco D1 usado pelo Hylex Verse.
+2. Escolha o banco usado pelo Hylex Verse.
 3. Abra **Console**.
-4. Consulte o histórico de migrations, se estiver disponível, ou confira se as colunas/tabelas criadas pelas migrations 0007 e 0008 já existem.
-5. A instalação v0.1.8 normalmente já tem as migrations 0001 a 0006. Se esse for o seu caso, execute nesta ordem, uma por vez: `0007_profiles_r2_card_economy.sql`, `0008_subrace_gallery_images.sql` e `0009_progressive_world_knowledge.sql`.
-6. Se você já aplicou 0007 e 0008 na atualização anterior v0.2.0, execute somente `0009_progressive_world_knowledge.sql`.
-7. Se alguma coluna/tabela acusar que já existe, PARE e não repita a migration. Confira o estado do banco antes de continuar.
+4. No GitHub, abra `migrations/0010_preferences_profile_covers.sql`, clique em **Raw** e copie o conteúdo inteiro.
+5. Cole no Console do D1 e execute uma única vez.
 
-`No data returned` é normal em comandos `ALTER TABLE`, `CREATE TABLE` e `UPDATE`. Cada migration deve ser executada uma única vez. Nunca reaplique 0001–0006.
+A migration adiciona `avatar_url` e `cover_url` à tabela `users`, `cover_image_url` à tabela `scene_characters` e cria `user_preferences`.
 
-A migration organiza a descoberta gradual de informações de perfis privados:
-- aproximadamente 30 dias: nome e raça;
-- aproximadamente 60 dias: sub-raça, idade aproximada e aparência;
-- aproximadamente 90 dias: fama, estilo de luta e imagem;
-- mudanças posteriores em informações ocultas levam cerca de 30 dias para se espalhar.
+Não execute essa migration novamente se as colunas/tabela já existirem. Se o comando acusar que uma coluna já existe, pare e confira `/api/status` antes de executar qualquer outra coisa.
 
-Perfis públicos continuam visíveis conforme as opções de privacidade. O proprietário e o Mestre continuam vendo a ficha completa.
+## 3. Atualizar os arquivos no GitHub
 
-## 2. Vincular o bucket R2 existente
+Substitua o conteúdo do projeto pelos arquivos desta versão. O pacote inclui `src/`, `public/`, `migrations/`, documentação e arquivos auxiliares.
 
-O bucket não precisa ser recriado. O nome correto é **`hylex`**.
+**Preserve o `wrangler.toml` que já está no seu repositório.** Ele contém o `database_id` específico do seu D1. Não substitua também os secrets configurados no painel Cloudflare.
 
-O endereço que você enviou é o endpoint compatível com S3, e não uma URL pública de imagem. Não ative `r2.dev` só para o Hylex Verse funcionar. O Worker utiliza o binding nativo de R2 e mantém o bucket privado.
-
-### Configurar no GitHub (recomendado para Workers Builds)
-
-1. No GitHub, abra seu `wrangler.toml`.
-2. Clique no lápis **Edit**.
-3. Preserve o conteúdo existente, especialmente `name`, `main`, o bloco `[[d1_databases]]` e o `database_id` real.
-4. Acrescente ao FINAL do arquivo:
+Confira que o bloco R2 continua configurado no `wrangler.toml`:
 
 ```toml
 [[r2_buckets]]
@@ -42,74 +37,34 @@ binding = "MEDIA"
 bucket_name = "hylex"
 ```
 
-5. Clique em **Commit changes**.
+Se esse bloco já existir e estiver correto, não o duplique.
 
-O nome do binding precisa ser exatamente `MEDIA`, pois o código utiliza `env.MEDIA`.
+Faça commit na branch conectada à Cloudflare e confira o deploy em **Workers & Pages → Deployments**.
 
-### Ou conferir pelo painel Cloudflare
+## 4. Conferir após publicar
 
-1. Abra **Workers & Pages → hylex → Settings → Bindings**.
-2. Confira se existe um binding do tipo **R2 bucket**.
-3. Variable name: `MEDIA`.
-4. Bucket: `hylex`.
+Abra `/api/status` no endereço do Worker e confira:
+- `schemaReady: true`;
+- `missingTables: []`;
+- `missingColumns: []`;
+- `mediaConfigured: true`.
 
-Se já existir corretamente, não crie outro binding duplicado. Mantenha o bloco no `wrangler.toml` versionado para que os próximos deploys do GitHub preservem essa configuração.
+Se `mediaConfigured` for `false`, confira o binding `MEDIA` em **Workers & Pages → Settings → Bindings** e confirme que aponta para o bucket `hylex`.
 
-Não coloque o endpoint S3, Access Key ID ou Secret Access Key no JavaScript/HTML público. Não precisamos dessas chaves para binding Worker-R2.
+## 5. Testar as mudanças
 
-## 3. Atualizar arquivos pelo GitHub
-
-Substitua o conteúdo destes quatro arquivos:
-- `src/index.js`
-- `public/app.js`
-- `public/styles.css`
-- `public/index.html`
-
-Adicione:
-- `migrations/0009_progressive_world_knowledge.sql`
-- `wrangler-r2-binding-snippet.toml` (é só uma referência; o trecho deve ser acrescentado ao `wrangler.toml` existente)
-- arquivos existentes de `public/race-art/` se ainda não estiverem no repositório.
-
-Preserve `package.json`, lockfile e todos os arquivos de configuração que não estão nesta lista. Não substitua seu `wrangler.toml` inteiro.
-
-Faça **Commit changes** e aguarde o Workers Build.
-
-## 4. O que verificar depois do deploy
-
-Abra `https://SEU-WORKER.workers.dev/api/status`.
-
-Confirme:
-- `schemaReady: true`
-- `missingTables: []`
-- `missingColumns: []`
-- `mediaConfigured: true`
-
-Se `mediaConfigured` for `false`, o binding R2 não está ligado ao Worker que foi publicado.
-
-## 5. Testes de funcionamento
-
-### Cena
-1. Abra o modo Cena e confirme se o personagem próprio aparece na galeria inferior.
-2. Abra o perfil e teste a visibilidade pública/privada.
-3. Confira a descoberta gradual de informações do mundo (para registros novos, as etapas começam após 30, 60 e 90 dias; não é necessário esperar para testar o restante da interface).
-4. Envie uma imagem de perfil para testar o R2.
-5. Abra Inventários e confira se o Mestre pode selecionar personagens e acessar inventários ocultos.
-
-### Card
-1. Abra o modo Card.
-2. Confira os Cards adquiridos na galeria inferior.
-3. Selecione outro Card para testar a regra de troca e o histórico.
-
-### Mestre
-1. Confira a barra lateral minimizada: deve restar apenas a coluna de ícones flutuantes.
-2. Confira o botão de fechar, que esconde também os ícones, e o botão superior para reabrir.
-3. Abra Dashboard, Banco, Inventários, Crafting, Bosses, Missões e Pets.
-4. Se algum módulo falhar, consulte os Logs do Worker e o painel de diagnóstico.
+- Minimize a barra lateral e confira se todos os ícones permanecem visíveis; quando necessário, role a própria faixa.
+- Troque entre páginas dentro de Cena e dentro de Card.
+- Abra **Configurações** e teste temas, cor personalizada, zoom e salvamento; atualize a página para confirmar que as preferências continuam aplicadas.
+- Em **Meu perfil**, envie foto e capa da conta.
+- Em **Personagem de Cena → Configurar privacidade do perfil**, envie a capa do personagem.
+- Como Mestre, abra **Encontrar jogadores → Editar Perfil** e confira se consegue administrar foto/capa da conta e capa do personagem.
+- Confira se fotos privadas de personagens não ficam visíveis para outros jogadores.
 
 ## Importante
-- Não execute migrations 0001 a 0008 novamente.
-- A migration 0009 é aplicada uma única vez.
 - Não recrie o bucket `hylex`.
-- Não torne o bucket público apenas para carregar imagens.
-- Não exponha credenciais S3.
-- Preserve seu `wrangler.toml` e apenas acrescente o bloco `[[r2_buckets]]`.
+- Não torne o bucket público para carregar imagens.
+- Não coloque chaves S3 no frontend.
+- Preserve o `wrangler.toml`, o `database_id` do D1 e os secrets já configurados.
+- A migration 0010 deve ser aplicada uma única vez.
+- Este pacote não realiza o deploy na sua conta Cloudflare; a publicação deve ser feita pelo fluxo GitHub/Cloudflare já conectado.

@@ -1,32 +1,33 @@
-# Changelog — v0.2.1
+# Changelog — v0.2.2
 
-## R2 — bucket hylex
-- Atualizada a documentação para usar o bucket existente `hylex`.
-- Binding esperado: `MEDIA`.
-- Adicionado trecho TOML append-only para o `wrangler.toml` existente.
-- Reforçado que o endpoint S3 do R2 não deve ser usado como URL de imagem nem colocado no frontend.
-- Mantido o bucket privado; o Worker continua responsável por uploads e leituras autorizados.
+## Navegação e desempenho
+- Corrigido o trilho de ícones da barra lateral minimizada: posicionamento ancorado, altura disponível da janela e rolagem interna estável.
+- Troca de páginas no mesmo modo preserva a estrutura principal e atualiza apenas o conteúdo.
+- Adicionada proteção contra respostas assíncronas antigas substituírem a página selecionada mais recentemente.
+- Cache de curta duração e deduplicação de GETs para reduzir requisições repetidas; mutações invalidam o cache.
+- Consultas independentes do módulo de banco administrativo passam a ser executadas em paralelo.
 
-## Perfis privados e conhecimento progressivo
-- Adicionado `world_known_stage` (migration 0009).
-- Etapa 1 (~30 dias): nome e raça.
-- Etapa 2 (~60 dias): sub-raça, idade aproximada e aparência.
-- Etapa 3 (~90 dias): fama, estilo de luta e imagem.
-- Alterações de informações ocultas reiniciam o prazo de circulação em cerca de 30 dias.
-- Proprietário e Mestre continuam com acesso integral à própria ficha / fichas administradas.
+## Personalização
+- Nova página Configurações.
+- Temas de destaque: violeta, azul, ciano, vermelho, dourado e verde.
+- Cor de destaque personalizada em hexadecimal.
+- Zoom configurável de 50% a 180%, em passos de 5%, com 100% como padrão.
+- Preferências persistidas por usuário em D1 e aplicadas no acesso seguinte.
 
-## Navegação e identidade visual
-- Incluída uma galeria inferior de personagens persistente, ligada ao modo atual.
-- Modo Cena: acesso rápido ao personagem de Cena do usuário.
-- Modo Card: cards adquiridos e troca de card ativo.
-- A troca pela galeria continua passando pelo endpoint de servidor, respeitando a regra de 30 dias e reembolso já existente.
-- Colapsado da barra lateral corrigido: apenas ícones flutuantes, sem faixa de painel e sem ocupar uma coluna fixa.
-- Aplicada uma camada global de identidade visual dark fantasy/futurista em roxo/violeta, com acentos semânticos e foco em contraste.
-- Mantida a navegação por SVG embutidos, sem downloads de fontes ou pacotes de ícones externos.
+## Perfis e imagens
+- Foto de perfil e capa da conta do jogador.
+- Capa para o perfil do personagem de Cena, além da imagem principal já existente.
+- Uploads integrados ao R2 privado pelo binding `MEDIA`.
+- Imagens de conta exibidas no avatar do topo e no diretório de jogadores.
+- A capa do personagem não é retornada em perfis de rumor/reserva; respeita a visibilidade do perfil.
+- Mestre pode administrar as imagens dos perfis de jogadores.
 
-## Limites conhecidos / itens a validar após o deploy
-- A galeria inferior e o tema global precisam de conferência visual no Worker real, em desktop e celular.
-- As imagens de sub-raças existentes são representativas e algumas linhagens compartilham arte; o Mestre pode enviar imagens próprias para o R2.
-- O pacote não inclui uma importação do conjunto Solar Icons do Figma; mantém o sistema SVG embutido atual.
-- As telas e APIs de Missões, Bosses e Crafting já existem, mas erros que persistirem após o deploy devem ser avaliados pelo log do Worker e pelo diagnóstico de módulos da instalação real.
-- O binding R2 deve ser acrescentado ao `wrangler.toml` da instalação, preservando o `database_id` real do D1.
+## Banco e diagnóstico
+- Nova migration `0010_preferences_profile_covers.sql`.
+- Diagnóstico do D1 detecta separadamente as colunas de avatar e capa, a capa de Cena e a tabela de preferências.
+- Tela de diagnóstico gera SQL para as novas estruturas e também para as sete tabelas de crafting/creatures/missions, quando estiverem ausentes.
+
+## Verificações realizadas
+- Sintaxe do Worker e do frontend validada com `node --check`.
+- Migrations 0001–0010 executadas em sequência em SQLite local de teste; as colunas e a tabela novas foram verificadas.
+- Não foi realizado deploy nem teste na conta Cloudflare real nesta entrega.

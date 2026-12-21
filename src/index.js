@@ -236,7 +236,7 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     // Report only the presence of required tables; never expose credentials or secret values.
-    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations'];
+    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences'];
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -244,6 +244,10 @@ async function api(request, env) {
     if (presentTables.has('users')) {
       try { await env.DB.prepare('SELECT must_change_password, temporary_password_used FROM users LIMIT 0').all(); }
       catch { missingColumns.push('users.must_change_password', 'users.temporary_password_used'); }
+      for (const column of ['avatar_url','cover_url']) {
+        try { await env.DB.prepare(`SELECT ${column} FROM users LIMIT 0`).all(); }
+        catch { missingColumns.push(`users.${column} (migration 0010)`); }
+      }
     }
     if (presentTables.has('card_ownership')) {
       try { await env.DB.prepare('SELECT custom_name FROM card_ownership LIMIT 0').all(); }
@@ -252,6 +256,8 @@ async function api(request, env) {
     if (presentTables.has('scene_characters')) {
       try { await env.DB.prepare('SELECT profile_visibility,world_known_json,world_known_stage,world_known_next_at,inventory_visibility,approximate_age,appearance,fame,preferred_fighting_style FROM scene_characters LIMIT 0').all(); }
       catch { missingColumns.push('scene_characters.profile_visibility / progressive world knowledge / profile fields (migration 0009)'); }
+      try { await env.DB.prepare('SELECT cover_image_url FROM scene_characters LIMIT 0').all(); }
+      catch { missingColumns.push('scene_characters.cover_image_url (migration 0010)'); }
     }
     if (presentTables.has('card_ownership')) {
       try { await env.DB.prepare('SELECT purchase_price,refunded_at,refund_amount FROM card_ownership LIMIT 0').all(); }
@@ -312,7 +318,7 @@ async function api(request, env) {
     }));
     logSetup('attempt_started');
     try {
-      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations'];
+      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences'];
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -481,20 +487,28 @@ async function api(request, env) {
     const form = await request.formData();
     const file = form.get('file');
     const kind = safeText(form.get('kind'),40) || 'scene-profile';
-    const allowedKinds = new Set(['scene-profile','item','pet','race-subrace','card']);
-    if (!allowedKinds.has(kind)) return fail('Categoria de imagem inválida.');
+    const accountImageKinds = new Set(['account-avatar','account-cover']);
+    const characterImageKinds = new Set(['scene-profile','scene-cover']);
+    const catalogKinds = new Set(['item','pet','race-subrace','card']);
+    if (!accountImageKinds.has(kind) && !characterImageKinds.has(kind) && !catalogKinds.has(kind)) return fail('Categoria de imagem inválida.');
     if (!file || typeof file.arrayBuffer !== 'function') return fail('Selecione uma imagem.');
     if (Number(file.size || 0) < 1 || Number(file.size || 0) > 5 * 1024 * 1024) return fail('A imagem deve ter até 5 MB.');
-    if (kind !== 'scene-profile' && user.role !== 'master') return fail('Somente o Mestre pode enviar imagens de catálogo.',403);
-    const ownerId = kind === 'scene-profile' && user.role === 'master' && form.get('owner_user_id') ? safeText(form.get('owner_user_id'),80) : user.id;
-    if (kind === 'scene-profile' && user.role === 'master' && ownerId !== user.id) {
+    if (catalogKinds.has(kind) && user.role !== 'master') return fail('Somente o Mestre pode enviar imagens de catálogo.',403);
+    const isOwnedProfileImage = accountImageKinds.has(kind) || characterImageKinds.has(kind);
+    const ownerId = isOwnedProfileImage && user.role === 'master' && form.get('owner_user_id') ? safeText(form.get('owner_user_id'),80) : user.id;
+    if (isOwnedProfileImage && ownerId !== user.id) {
+      if (user.role !== 'master') return fail('Você só pode enviar imagens para seus próprios perfis.',403);
       const owner = await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(ownerId).first();
       if (!owner) return fail('Conta de destino não encontrada.',404);
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     const detected = validImageBytes(bytes);
     if (!detected) return fail('Formato não reconhecido. Envie JPEG, PNG, WebP ou AVIF.');
-    const prefix = kind === 'scene-profile' ? `scene-profile/${ownerId}` : `catalog/${kind}/${user.id}`;
+    const prefix = kind === 'scene-profile' ? `scene-profile/${ownerId}`
+      : kind === 'scene-cover' ? `scene-profile/${ownerId}/cover`
+      : kind === 'account-avatar' ? `account-profile/${ownerId}/avatar`
+      : kind === 'account-cover' ? `account-profile/${ownerId}/cover`
+      : `catalog/${kind}/${user.id}`;
     const key = `${prefix}/${uid()}.${detected.ext}`;
     await env.MEDIA.put(key, bytes, { httpMetadata:{ contentType:detected.mime, cacheControl:'private, max-age=3600' }, customMetadata:{ ownerId, kind } });
     await audit(env,user,'media',key,'image_uploaded',{kind,ownerId,size:bytes.length,mime:detected.mime});
@@ -509,11 +523,17 @@ async function api(request, env) {
     if (key.startsWith('scene-profile/')) {
       const imagePath = `/api/media/${key.split('/').map(encodeURIComponent).join('/')}`;
       const owner = key.split('/')[1];
-      const character = await env.DB.prepare('SELECT user_id,profile_visibility,world_known_json FROM scene_characters WHERE user_id=? AND image_url=?').bind(owner,imagePath).first();
+      const character = await env.DB.prepare('SELECT user_id,profile_visibility,world_known_json,image_url,cover_image_url FROM scene_characters WHERE user_id=? AND (image_url=? OR cover_image_url=?)').bind(owner,imagePath,imagePath).first();
       if (!character) return fail('Imagem não encontrada.',404);
       let knownImage = '';
       try { knownImage = JSON.parse(character.world_known_json || '{}').image_url || ''; } catch {}
       if (user.role !== 'master' && character.user_id !== user.id && character.profile_visibility !== 'public' && knownImage !== imagePath) return fail('Imagem privada.',403);
+    }
+    if (key.startsWith('account-profile/')) {
+      const imagePath = `/api/media/${key.split('/').map(encodeURIComponent).join('/')}`;
+      const owner = key.split('/')[1];
+      const profile = await env.DB.prepare('SELECT id FROM users WHERE id=? AND (avatar_url=? OR cover_url=?)').bind(owner,imagePath,imagePath).first();
+      if (!profile) return fail('Imagem não encontrada.',404);
     }
     const object = await env.MEDIA.get(key);
     if (!object) return fail('Imagem não encontrada.',404);
@@ -547,11 +567,13 @@ async function api(request, env) {
 
   if (path === '/api/me' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
-    const profile = await env.DB.prepare('SELECT id,username,display_name,role,status,whatsapp,whatsapp_visible,created_at FROM users WHERE id=?').bind(user.id).first();
+    const profile = await env.DB.prepare('SELECT id,username,display_name,role,status,whatsapp,whatsapp_visible,avatar_url,cover_url,created_at FROM users WHERE id=?').bind(user.id).first();
     if (profile.whatsapp) profile.whatsapp = await decryptContact(profile.whatsapp, env);
     const scene = await env.DB.prepare('SELECT * FROM scene_characters WHERE user_id=?').bind(user.id).first();
     const card = await env.DB.prepare(`SELECT c.*,COALESCE(NULLIF(o.custom_name,''),c.name) AS player_card_name FROM active_cards a JOIN card_catalog c ON c.id=a.card_id LEFT JOIN card_ownership o ON o.user_id=a.user_id AND o.card_id=a.card_id WHERE a.user_id=?`).bind(user.id).first();
-    return json({ user: profile, sceneCharacter: scene, activeCard: card, mustChangePassword: Boolean(user.must_change_password) });
+    await env.DB.prepare("INSERT OR IGNORE INTO user_preferences (user_id) VALUES (?)").bind(user.id).run();
+    const preferences = await env.DB.prepare('SELECT theme_key,accent_color,ui_zoom FROM user_preferences WHERE user_id=?').bind(user.id).first();
+    return json({ user: profile, sceneCharacter: scene, activeCard: card, preferences: preferences || {theme_key:'violet',accent_color:'',ui_zoom:100}, mustChangePassword: Boolean(user.must_change_password) });
   }
 
   if (path === '/api/profile' && method === 'PATCH') {
@@ -561,6 +583,10 @@ async function api(request, env) {
     const displayName = safeText(data?.display_name, 80);
     const phone = safeText(data?.whatsapp, 30).replace(/[^+0-9]/g, '');
     const visible = data?.whatsapp_visible === true ? 1 : 0;
+    const avatarUrl = Object.prototype.hasOwnProperty.call(data || {}, 'avatar_url') ? safeImageUrl(data.avatar_url) : null;
+    const coverUrl = Object.prototype.hasOwnProperty.call(data || {}, 'cover_url') ? safeImageUrl(data.cover_url) : null;
+    if (avatarUrl?.startsWith('/api/media/account-profile/') && !avatarUrl.startsWith(`/api/media/account-profile/${user.id}/avatar/`)) return fail('A foto de perfil não pertence a esta conta.',403);
+    if (coverUrl?.startsWith('/api/media/account-profile/') && !coverUrl.startsWith(`/api/media/account-profile/${user.id}/cover/`)) return fail('A capa do perfil não pertence a esta conta.',403);
     if (username && !/^[a-zA-Z0-9_.-]{3,40}$/.test(username)) return fail('Nome de usuário inválido. Use de 3 a 40 caracteres: letras sem acento, números, ponto, _ ou hífen.');
     if (username) {
       const duplicate = await env.DB.prepare('SELECT id FROM users WHERE username=? COLLATE NOCASE AND id<>?').bind(username, user.id).first();
@@ -571,14 +597,30 @@ async function api(request, env) {
       try { encrypted = await encryptContact(phone, env); } catch (e) { return fail(e.message, 503); }
     }
     try {
-      await env.DB.prepare('UPDATE users SET username=?, display_name=?, whatsapp=?, whatsapp_visible=? WHERE id=?')
-        .bind(username || user.username, displayName || user.display_name, encrypted, visible, user.id).run();
+      await env.DB.prepare(`UPDATE users SET username=?, display_name=?, whatsapp=?, whatsapp_visible=?,avatar_url=COALESCE(?,avatar_url),cover_url=COALESCE(?,cover_url) WHERE id=?`)
+        .bind(username || user.username, displayName || user.display_name, encrypted, visible, avatarUrl, coverUrl, user.id).run();
     } catch (e) {
       if (/UNIQUE|constraint/i.test(String(e?.message || ''))) return fail('Este nome de usuário já está em uso. Escolha outro.', 409);
       throw e;
     }
     await audit(env, user, 'user', user.id, 'profile_updated', { username: username || user.username, display_name: displayName, whatsapp_visible: !!visible });
     return json({ ok: true });
+  }
+
+  if (path === '/api/preferences' && method === 'PATCH') {
+    const authError = requireRole(user); if (authError) return authError;
+    const data = await bodyJson(request) || {};
+    const themes = new Set(['violet','blue','cyan','red','gold','green']);
+    const theme = themes.has(String(data.theme_key || '')) ? String(data.theme_key) : 'violet';
+    const accent = safeText(data.accent_color,7);
+    if (accent && !/^#[0-9a-fA-F]{6}$/.test(accent)) return fail('A cor personalizada precisa estar no formato hexadecimal #RRGGBB.');
+    const zoom = asInt(data.ui_zoom,100);
+    if (zoom < 50 || zoom > 180 || zoom % 5 !== 0) return fail('O zoom deve ficar entre 50% e 180%, em intervalos de 5%.');
+    await env.DB.prepare(`INSERT INTO user_preferences (user_id,theme_key,accent_color,ui_zoom,updated_at) VALUES (?,?,?,?,datetime('now'))
+      ON CONFLICT(user_id) DO UPDATE SET theme_key=excluded.theme_key,accent_color=excluded.accent_color,ui_zoom=excluded.ui_zoom,updated_at=datetime('now')`)
+      .bind(user.id,theme,accent,zoom).run();
+    await audit(env,user,'user',user.id,'appearance_preferences_updated',{theme_key:theme,ui_zoom:zoom,custom_accent:Boolean(accent)});
+    return json({ok:true,preferences:{theme_key:theme,accent_color:accent,ui_zoom:zoom}});
   }
 
   if (path === '/api/dashboard' && method === 'GET') {
@@ -599,7 +641,7 @@ async function api(request, env) {
 
   if (path === '/api/players' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
-    const rows = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,u.role,u.status,u.whatsapp,u.whatsapp_visible,
+    const rows = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,u.role,u.status,u.whatsapp,u.whatsapp_visible,u.avatar_url,u.cover_url,
       sc.id AS scene_character_id,sc.name AS scene_name,sc.race AS scene_race,sc.sub_race AS scene_sub_race,sc.profile_visibility AS scene_profile_visibility, COALESCE(NULLIF(co.custom_name,''),cc.name) AS card_name, t.name AS team_name
       FROM users u LEFT JOIN scene_characters sc ON sc.user_id=u.id
       LEFT JOIN active_cards ac ON ac.user_id=u.id LEFT JOIN card_catalog cc ON cc.id=ac.card_id LEFT JOIN card_ownership co ON co.user_id=u.id AND co.card_id=ac.card_id
@@ -626,7 +668,7 @@ async function api(request, env) {
   if (adminPlayerMatch && method === 'GET') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
     const playerId = decodeURIComponent(adminPlayerMatch[1]);
-    const target = await env.DB.prepare(`SELECT id,username,display_name,role,status,whatsapp,whatsapp_visible,created_at,must_change_password FROM users WHERE id=?`).bind(playerId).first();
+    const target = await env.DB.prepare(`SELECT id,username,display_name,role,status,whatsapp,whatsapp_visible,avatar_url,cover_url,created_at,must_change_password FROM users WHERE id=?`).bind(playerId).first();
     if (!target) return fail('Conta não encontrada.', 404);
     if (target.whatsapp) target.whatsapp = await decryptContact(target.whatsapp, env);
     const scene = await env.DB.prepare(`SELECT sc.*,sa.hp,sa.hp_max,sa.strength,sa.physical_resistance,sa.vigor,sa.intelligence,sa.perception,sb.hunger,sb.thirst,sb.sleep
@@ -667,6 +709,10 @@ async function api(request, env) {
     const username = safeText(data.username, 40);
     const displayName = safeText(data.display_name, 80);
     const status = safeText(data.status, 20) || target.status;
+    const avatarUrl = Object.prototype.hasOwnProperty.call(data, 'avatar_url') ? safeImageUrl(data.avatar_url) : null;
+    const coverUrl = Object.prototype.hasOwnProperty.call(data, 'cover_url') ? safeImageUrl(data.cover_url) : null;
+    if (avatarUrl?.startsWith('/api/media/account-profile/') && !avatarUrl.startsWith(`/api/media/account-profile/${playerId}/avatar/`)) return fail('A foto de perfil não pertence a esta conta.',403);
+    if (coverUrl?.startsWith('/api/media/account-profile/') && !coverUrl.startsWith(`/api/media/account-profile/${playerId}/cover/`)) return fail('A capa do perfil não pertence a esta conta.',403);
     if (username && !/^[a-zA-Z0-9_.-]{3,40}$/.test(username)) return fail('Nome de usuário inválido. Use de 3 a 40 caracteres: letras sem acento, números, ponto, _ ou hífen.');
     if (displayName.length < 2) return fail('O nome de exibição precisa ter pelo menos 2 caracteres.');
     if (!['active','suspended','archived'].includes(status)) return fail('Estado da conta inválido.');
@@ -686,6 +732,8 @@ async function api(request, env) {
     if (Object.prototype.hasOwnProperty.call(data, 'whatsapp_visible')) {
       updates.push('whatsapp_visible=?'); values.push(data.whatsapp_visible === true ? 1 : 0);
     }
+    if (avatarUrl !== null) { updates.push('avatar_url=?'); values.push(avatarUrl); }
+    if (coverUrl !== null) { updates.push('cover_url=?'); values.push(coverUrl); }
     values.push(playerId);
     try {
       await env.DB.prepare(`UPDATE users SET ${updates.join(',')} WHERE id=?`).bind(...values).run();
@@ -718,16 +766,18 @@ async function api(request, env) {
     if (existing) {
       const visibility=data.profile_visibility==='public'?'public':'private';
       const inventoryVisibility=['hidden','all','selected'].includes(data.inventory_visibility)?data.inventory_visibility:'hidden';
-      await env.DB.prepare(`UPDATE scene_characters SET name=?,race=?,sub_race=?,race_type=?,power_category=?,character_class=?,backstory=?,image_url=?,state=?,approximate_age=?,appearance=?,fame=?,preferred_fighting_style=?,profile_visibility=?,show_attributes_public=?,show_abilities_public=?,show_pets_public=?,inventory_visibility=?,world_known_next_at=CASE WHEN ?='public' THEN NULL ELSE datetime('now','+30 days') END,updated_at=datetime('now') WHERE id=?`)
-        .bind(name, race, subRace, raceType, category, safeText(data.character_class,80), safeText(data.backstory,5000), safeImageUrl(data.image_url), safeText(data.state,40) || existing.state || 'active', safeText(data.approximate_age,60), safeText(data.appearance,1200), safeText(data.fame,500), safeText(data.preferred_fighting_style,300), visibility, data.show_attributes_public===true?1:0, data.show_abilities_public===true?1:0, data.show_pets_public===true?1:0, inventoryVisibility, visibility, existing.id).run();
+      const coverImageUrl = Object.prototype.hasOwnProperty.call(data,'cover_image_url') ? safeImageUrl(data.cover_image_url) : null;
+      if (coverImageUrl?.startsWith('/api/media/scene-profile/') && !coverImageUrl.startsWith(`/api/media/scene-profile/${playerId}/cover/`)) return fail('A capa do personagem não pertence a esta conta.',403);
+      await env.DB.prepare(`UPDATE scene_characters SET name=?,race=?,sub_race=?,race_type=?,power_category=?,character_class=?,backstory=?,image_url=?,cover_image_url=COALESCE(?,cover_image_url),state=?,approximate_age=?,appearance=?,fame=?,preferred_fighting_style=?,profile_visibility=?,show_attributes_public=?,show_abilities_public=?,show_pets_public=?,inventory_visibility=?,world_known_next_at=CASE WHEN ?='public' THEN NULL ELSE datetime('now','+30 days') END,updated_at=datetime('now') WHERE id=?`)
+        .bind(name, race, subRace, raceType, category, safeText(data.character_class,80), safeText(data.backstory,5000), safeImageUrl(data.image_url), coverImageUrl, safeText(data.state,40) || existing.state || 'active', safeText(data.approximate_age,60), safeText(data.appearance,1200), safeText(data.fame,500), safeText(data.preferred_fighting_style,300), visibility, data.show_attributes_public===true?1:0, data.show_abilities_public===true?1:0, data.show_pets_public===true?1:0, inventoryVisibility, visibility, existing.id).run();
       await audit(env, user, 'scene_character', existing.id, 'admin_scene_profile_updated', { playerId, name, race, subRace, raceType, category, visibility, inventoryVisibility });
       return json({ ok:true, id:existing.id, created:false });
     }
     if (!race || !subRace) return fail('Informe a raça e a sub-raça do personagem.');
     const characterId = uid();
     await env.DB.batch([
-      env.DB.prepare(`INSERT INTO scene_characters (id,user_id,name,race,sub_race,race_type,power_category,character_class,backstory,image_url,state,world_known_next_at) VALUES (?,?,?,?,?,?, 'F-',?,?,?,?,datetime('now','+30 days'))`)
-        .bind(characterId, playerId, name, race, subRace, raceType, safeText(data.character_class,80), safeText(data.backstory,5000), safeImageUrl(data.image_url), safeText(data.state,40) || 'active'),
+      env.DB.prepare(`INSERT INTO scene_characters (id,user_id,name,race,sub_race,race_type,power_category,character_class,backstory,image_url,cover_image_url,state,world_known_next_at) VALUES (?,?,?,?,?,?, 'F-',?,?,?,?,?,datetime('now','+30 days'))`)
+        .bind(characterId, playerId, name, race, subRace, raceType, safeText(data.character_class,80), safeText(data.backstory,5000), safeImageUrl(data.image_url), safeImageUrl(data.cover_image_url), safeText(data.state,40) || 'active'),
       env.DB.prepare('INSERT INTO scene_attributes (character_id) VALUES (?)').bind(characterId),
       env.DB.prepare('INSERT INTO survival_bars (character_id) VALUES (?)').bind(characterId)
     ]);
@@ -826,7 +876,7 @@ async function api(request, env) {
     if(access==='hidden') return json({access,character:null,attributes:[],abilities:[],pets:[],inventory:[],rumorText:phrases[(Date.now()>>>4)%phrases.length],message:'Este personagem mantém sua identidade reservada. Ainda não existem informações suficientes conhecidas pelo mundo.'});
     let character;
     if(access==='rumor') character={name:rumor.name,approximate_age:rumor.approximate_age,appearance:rumor.appearance,race:rumor.race,sub_race:rumor.sub_race,fame:rumor.fame,preferred_fighting_style:rumor.preferred_fighting_style,image_url:rumor.image_url||''};
-    else character={id:scene.id,name:scene.name,race:scene.race,sub_race:scene.sub_race,race_type:scene.race_type,power_category:scene.power_category,character_class:scene.character_class,approximate_age:scene.approximate_age,appearance:scene.appearance,fame:scene.fame,preferred_fighting_style:scene.preferred_fighting_style,backstory:scene.backstory,image_url:scene.image_url,profile_visibility:scene.profile_visibility,inventory_visibility:scene.inventory_visibility,show_attributes_public:!!scene.show_attributes_public,show_abilities_public:!!scene.show_abilities_public,show_pets_public:!!scene.show_pets_public};
+    else character={id:scene.id,name:scene.name,race:scene.race,sub_race:scene.sub_race,race_type:scene.race_type,power_category:scene.power_category,character_class:scene.character_class,approximate_age:scene.approximate_age,appearance:scene.appearance,fame:scene.fame,preferred_fighting_style:scene.preferred_fighting_style,backstory:scene.backstory,image_url:scene.image_url,cover_image_url:scene.cover_image_url,profile_visibility:scene.profile_visibility,inventory_visibility:scene.inventory_visibility,show_attributes_public:!!scene.show_attributes_public,show_abilities_public:!!scene.show_abilities_public,show_pets_public:!!scene.show_pets_public};
     let attributes=[],abilities=[],pets=[],inventory=[];
     if(ownerOrMaster || (access==='public'&&scene.show_attributes_public)){
       const row=await env.DB.prepare('SELECT hp,hp_max,strength,physical_resistance,vigor,intelligence,perception FROM scene_attributes WHERE character_id=?').bind(id).first();
@@ -867,10 +917,12 @@ async function api(request, env) {
     const visibility=data.profile_visibility==='public'?'public':'private';
     const inventoryVisibility=['hidden','all','selected'].includes(data.inventory_visibility)?data.inventory_visibility:'hidden';
     const imageUrl=safeImageUrl(data.image_url);
+    const coverImageUrl=Object.prototype.hasOwnProperty.call(data,'cover_image_url')?safeImageUrl(data.cover_image_url):null;
     if(imageUrl.startsWith('/api/media/scene-profile/')&&!imageUrl.startsWith(`/api/media/scene-profile/${scene.user_id}/`))return fail('A imagem enviada não pertence a esta conta.',403);
+    if(coverImageUrl?.startsWith('/api/media/scene-profile/')&&!coverImageUrl.startsWith(`/api/media/scene-profile/${scene.user_id}/cover/`))return fail('A capa do personagem não pertence a esta conta.',403);
     const fields={approximate_age:safeText(data.approximate_age,60),appearance:safeText(data.appearance,1200),fame:safeText(data.fame,500),preferred_fighting_style:safeText(data.preferred_fighting_style,300),backstory:safeText(data.backstory,5000)};
-    await env.DB.prepare(`UPDATE scene_characters SET approximate_age=?,appearance=?,fame=?,preferred_fighting_style=?,backstory=?,image_url=?,profile_visibility=?,show_attributes_public=?,show_abilities_public=?,show_pets_public=?,inventory_visibility=?,world_known_next_at=CASE WHEN ?='public' THEN NULL ELSE datetime('now','+30 days') END,updated_at=datetime('now') WHERE id=?`)
-      .bind(fields.approximate_age,fields.appearance,fields.fame,fields.preferred_fighting_style,fields.backstory,imageUrl,visibility,data.show_attributes_public===true?1:0,data.show_abilities_public===true?1:0,data.show_pets_public===true?1:0,inventoryVisibility,visibility,id).run();
+    await env.DB.prepare(`UPDATE scene_characters SET approximate_age=?,appearance=?,fame=?,preferred_fighting_style=?,backstory=?,image_url=?,cover_image_url=COALESCE(?,cover_image_url),profile_visibility=?,show_attributes_public=?,show_abilities_public=?,show_pets_public=?,inventory_visibility=?,world_known_next_at=CASE WHEN ?='public' THEN NULL ELSE datetime('now','+30 days') END,updated_at=datetime('now') WHERE id=?`)
+      .bind(fields.approximate_age,fields.appearance,fields.fame,fields.preferred_fighting_style,fields.backstory,imageUrl,coverImageUrl,visibility,data.show_attributes_public===true?1:0,data.show_abilities_public===true?1:0,data.show_pets_public===true?1:0,inventoryVisibility,visibility,id).run();
     await audit(env,user,'scene_character',id,'scene_public_profile_updated',{visibility,inventoryVisibility});
     return json({ok:true});
   }
