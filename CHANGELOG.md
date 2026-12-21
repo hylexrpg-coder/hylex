@@ -1,3 +1,37 @@
+# Changelog — v0.2.5
+
+## Modos Cena e Card separados
+- O alternador superior leva imediatamente à página inicial do modo selecionado e atualiza menu, atalhos e destaque da navegação.
+- Cena possui diretório de personagens, fichas narrativas, habilidades de Cena, inventário, crafting, missões, pets e banco próprios.
+- Card possui catálogo/coleção, banco próprio, Arena/Times/Eventos e biblioteca independente de fichas-base de habilidades.
+- Cards podem ser criados a partir de uma ou mais fichas-base reutilizáveis; isso não compartilha registros com as habilidades das fichas de Cena.
+
+## Personagens e formulários
+- “Personagens e fichas de Cena” abre primeiro o diretório de personagens cadastrados.
+- Cadastro de personagem e cadastros auxiliares ficam recolhidos até o usuário acionar os botões correspondentes.
+- O acesso ao inventário a partir de um personagem navega diretamente para o inventário, sem redefinir a página para a raiz do modo.
+
+## Sidebar e layout
+- Layout desktop passa a usar trilhos Flex explícitos: 204 px expandida e 68 px minimizada.
+- O conteúdo principal mantém a largura restante e não sofre escala ou compressão indevida ao recolher a sidebar.
+- Barra totalmente oculta libera a largura completa; o botão do cabeçalho continua disponível para restaurar a barra.
+- A lista de ícones possui rolagem própria em alturas reduzidas; no celular permanece como gaveta lateral.
+
+## Tema e acessibilidade visual
+- Carmesim Abissal é o tema padrão, com preto, carmesim e violeta; Dark Grafite oferece uma alternativa neutra.
+- Texto e campos usam cores claras sobre superfícies escuras.
+- Botões principais calculam o melhor foreground e ajustam a superfície em cores de destaque intermediárias para buscar contraste mínimo de 4.5:1.
+- Migrations 0011 atualiza o catálogo de temas e 0012 cria as fichas-base Card.
+
+## Verificações
+- Sintaxe JavaScript do frontend e Worker.
+- Parsing CSS sem erros.
+- Migrations 0001–0012 executadas em SQLite local; relações Card/fichas e `PRAGMA foreign_key_check` verificadas.
+- Geometria desktop conferida no Chromium com sidebar expandida, minimizada e oculta.
+- Não houve publicação na Cloudflare nem teste na conta real.
+
+---
+
 # Changelog — v0.2.4
 
 ## Correção definitiva da barra lateral
@@ -80,3 +114,20 @@
 - Sintaxe do Worker e do frontend validada com `node --check`.
 - Migrations 0001–0010 executadas em sequência em SQLite local de teste; as colunas e a tabela novas foram verificadas.
 - Não foi realizado deploy nem teste na conta Cloudflare real nesta entrega.
+
+
+## v0.2.5
+- Sidebar minimizada permanece dentro da primeira coluna do Grid; não usa posicionamento fixo no desktop e não reduz a área principal.
+- Alternância Card/Cena atualiza o menu inteiro, os atalhos e a tela inicial específica do modo.
+- Personagens e fichas de Cena passam a abrir como diretório; formulários são acionados separadamente.
+- Temas Carmesim Abissal e Dark Grafite com contraste explícito.
+- Migration 0011 amplia os temas suportados no D1.
+
+
+## v0.2.5 — Experiência, modos separados e fichas-base Card
+- Barra lateral desktop reestruturada em Flex para impedir que a área principal encolha ao minimizar.
+- Navegação Card/Cena atualizada imediatamente, com controle de respostas antigas de carregamento.
+- Tema Carmesim Abissal e Dark Grafite com contraste para superfícies escuras.
+- Diretório de personagens de Cena e formulários acionados por botões.
+- Biblioteca Card de fichas de habilidade; Cards podem ser vinculados a várias fichas-base.
+- Migration 0011 (temas) e 0012 (fichas-base Card).

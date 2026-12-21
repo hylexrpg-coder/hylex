@@ -1,20 +1,19 @@
-# Atualizar Hylex Verse para v0.2.4 — Correção da barra lateral
+# Atualização Hylex Verse v0.2.5
 
-Esta versão corrige o posicionamento da barra minimizada e mantém os controles de reabertura visíveis. **Não há migration nova e não é necessário executar SQL.**
+## O que muda
+- Correção da geometria da barra lateral: no desktop, a navegação usa uma coluna Flex real com largura de 204 px expandida e 68 px minimizada. O conteúdo principal ocupa todo o espaço restante, sem transformações ou redução de escala. O botão do cabeçalho continua acessível quando a barra é recolhida ou fechada.
+- Card e Cena são modos distintos no mesmo site, com navegação e atalhos próprios. O alternador atualiza o menu imediatamente, direciona à tela inicial do modo e mostra o estado de carregamento correspondente; respostas antigas não podem sobrescrever o modo recém-selecionado.
+- Personagem e ficha de Cena é um diretório; formulários de criação/sub-raça/observação só aparecem quando acionados. O inventário abre diretamente no personagem escolhido.
+- Temas Carmesim Abissal e Dark Grafite, com texto claro em superfícies escuras e campos escuros. A migration 0011 converte preferências antigas Violeta/Vermelho para Carmesim, preservando zoom e cor personalizada. A migration 0012 cria a biblioteca Card de fichas-base de habilidades e a associação de várias fichas a um Card.
 
-## Atualização
-1. Baixe e extraia o ZIP `hylex-verse-rpg-manager-v0.2.4.zip`.
-2. No GitHub, substitua os arquivos do projeto pelo conteúdo da pasta `hylex-verse-v0.2.4`.
-3. Preserve o `wrangler.toml` da sua instalação, incluindo `database_id`, Worker, D1, R2 `MEDIA` e secrets.
-4. Faça commit na branch conectada à Cloudflare e confira o deploy em **Workers & Pages → Deployments**.
-5. Depois da publicação, recarregue o site com `Ctrl+F5` para evitar CSS/JavaScript antigos no cache.
+## Etapas
+1. Faça backup do D1.
+2. No Console do D1 execute, nesta ordem, uma única vez `migrations/0011_theme_presets.sql` e depois `migrations/0012_card_skill_sheets.sql`, após confirmar que 0010 já foi aplicada.
+3. Atualize os arquivos do projeto pelo GitHub usando o conteúdo deste ZIP.
+4. Preserve seu `wrangler.toml`, `database_id`, secrets e binding R2 `MEDIA`.
+5. Aguarde a publicação automática e abra o site com Ctrl+F5.
 
-## O que testar
-- Clique no botão do menu no cabeçalho: a barra deve minimizar sem deslocar os ícones para fora da tela.
-- Na barra estreita, o botão superior com ícone de painel expande novamente o menu.
-- O botão do cabeçalho também expande o menu minimizado ou reabre o menu fechado.
-- Se houver muitos módulos para a altura da janela, somente o conteúdo da barra rola; o controle de expansão fica acessível.
-- Redimensione a janela e confirme que a barra continua ancorada à esquerda.
+Não reexecute as migrations 0001–0010 nem reaplique 0011 ou 0012 depois de concluídas. Não é necessário alterar bucket, secrets ou configuração do Worker.
 
-## Banco
-Sem migration nova. Não execute novamente as migrations anteriores.
+## Verificações
+JavaScript do frontend e Worker, CSS e cadeia SQL foram verificados localmente. Isso não representa deploy real nem teste no navegador da sua conta; confirme após publicar.

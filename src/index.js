@@ -236,7 +236,7 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     // Report only the presence of required tables; never expose credentials or secret values.
-    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences'];
+    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','card_skill_sheets','card_catalog_skill_sheets','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences'];
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -318,7 +318,7 @@ async function api(request, env) {
     }));
     logSetup('attempt_started');
     try {
-      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences'];
+      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','card_skill_sheets','card_catalog_skill_sheets','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences'];
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -573,7 +573,7 @@ async function api(request, env) {
     const card = await env.DB.prepare(`SELECT c.*,COALESCE(NULLIF(o.custom_name,''),c.name) AS player_card_name FROM active_cards a JOIN card_catalog c ON c.id=a.card_id LEFT JOIN card_ownership o ON o.user_id=a.user_id AND o.card_id=a.card_id WHERE a.user_id=?`).bind(user.id).first();
     await env.DB.prepare("INSERT OR IGNORE INTO user_preferences (user_id) VALUES (?)").bind(user.id).run();
     const preferences = await env.DB.prepare('SELECT theme_key,accent_color,ui_zoom FROM user_preferences WHERE user_id=?').bind(user.id).first();
-    return json({ user: profile, sceneCharacter: scene, activeCard: card, preferences: preferences || {theme_key:'violet',accent_color:'',ui_zoom:100}, mustChangePassword: Boolean(user.must_change_password) });
+    return json({ user: profile, sceneCharacter: scene, activeCard: card, preferences: preferences || {theme_key:'crimson',accent_color:'',ui_zoom:100}, mustChangePassword: Boolean(user.must_change_password) });
   }
 
   if (path === '/api/profile' && method === 'PATCH') {
@@ -610,8 +610,8 @@ async function api(request, env) {
   if (path === '/api/preferences' && method === 'PATCH') {
     const authError = requireRole(user); if (authError) return authError;
     const data = await bodyJson(request) || {};
-    const themes = new Set(['violet','blue','cyan','red','gold','green']);
-    const theme = themes.has(String(data.theme_key || '')) ? String(data.theme_key) : 'violet';
+    const themes = new Set(['crimson','dark','violet','blue','cyan','red','gold','green']);
+    const theme = themes.has(String(data.theme_key || '')) ? String(data.theme_key) : 'crimson';
     const accent = safeText(data.accent_color,7);
     if (accent && !/^#[0-9a-fA-F]{6}$/.test(accent)) return fail('A cor personalizada precisa estar no formato hexadecimal #RRGGBB.');
     const zoom = asInt(data.ui_zoom,100);
@@ -1307,6 +1307,24 @@ async function api(request, env) {
     return json({ok:true});
   }
 
+  if (path === '/api/card-skill-sheets' && method === 'GET') {
+    const authError = requireRole(user); if (authError) return authError;
+    const rows = await env.DB.prepare(`SELECT id,name,category,description,effects_text,restrictions_text,created_at
+      FROM card_skill_sheets WHERE is_active=1 ORDER BY category,name`).all();
+    return json({ sheets: rows.results || [] });
+  }
+  if (path === '/api/admin/card-skill-sheets' && method === 'POST') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const data = await bodyJson(request) || {};
+    const name = safeText(data.name, 120);
+    if (!name) return fail('Informe o nome da ficha de habilidade.');
+    const id = uid();
+    await env.DB.prepare(`INSERT INTO card_skill_sheets (id,name,category,description,effects_text,restrictions_text,created_by)
+      VALUES (?,?,?,?,?,?,?)`).bind(id,name,safeText(data.category,50)||'Habilidade',safeText(data.description,2000),safeText(data.effects_text,4000),safeText(data.restrictions_text,4000),user.id).run();
+    await audit(env,user,'card_skill_sheet',id,'card_skill_sheet_created',{name,category:safeText(data.category,50)||'Habilidade'});
+    return json({ok:true,id},201);
+  }
+
   if (path === '/api/cards' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
     const rows = await env.DB.prepare(`SELECT c.*,o.custom_name,o.purchase_price,o.refunded_at,o.refund_amount,COALESCE(NULLIF(o.custom_name,''),c.name) AS display_name, CASE WHEN o.id IS NULL THEN 0 ELSE 1 END AS owned,
@@ -1320,7 +1338,10 @@ async function api(request, env) {
     const cardId = path.split('/')[3];
     const card = await env.DB.prepare('SELECT * FROM card_catalog WHERE id=?').bind(cardId).first();
     if (!card) return fail('Card não encontrado.', 404);
-    const reqs = await env.DB.prepare(`SELECT cr.*,rp.title AS rule_title FROM card_requirements cr LEFT JOIN rules_pages rp ON rp.id=cr.rule_page_id WHERE cr.card_id=? ORDER BY cr.sort_order,cr.title`).bind(cardId).all();
+    const [reqs, skillSheets] = await Promise.all([
+      env.DB.prepare(`SELECT cr.*,rp.title AS rule_title FROM card_requirements cr LEFT JOIN rules_pages rp ON rp.id=cr.rule_page_id WHERE cr.card_id=? ORDER BY cr.sort_order,cr.title`).bind(cardId).all(),
+      env.DB.prepare(`SELECT s.id,s.name,s.category,s.description,s.effects_text,s.restrictions_text,link.sort_order FROM card_catalog_skill_sheets link JOIN card_skill_sheets s ON s.id=link.skill_sheet_id WHERE link.card_id=? AND s.is_active=1 ORDER BY link.sort_order,s.name`).bind(cardId).all()
+    ]);
     const ownership = await env.DB.prepare('SELECT id,acquired_at,acquisition_note,custom_name,purchase_price,refunded_at,refund_amount FROM card_ownership WHERE card_id=? AND user_id=?').bind(cardId, user.id).first();
     let custom = { attributes: [], abilities: [], items: [] };
     if (ownership) {
@@ -1331,7 +1352,7 @@ async function api(request, env) {
       ]);
       custom = { attributes:attributes.results || [], abilities:abilities.results || [], items:items.results || [] };
     }
-    return json({ card, requirements: reqs.results || [], owned: !!ownership, ownership, custom });
+    return json({ card, requirements: reqs.results || [], skillSheets: skillSheets.results || [], owned: !!ownership, ownership, custom });
   }
   if (path === '/api/admin/card-catalog' && method === 'GET') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
@@ -1345,13 +1366,22 @@ async function api(request, env) {
     const name = safeText(data?.name, 120);
     if (!name) return fail('Informe o nome do card.');
     const id = uid();
-    await env.DB.prepare('INSERT INTO card_catalog (id,name,franchise,description,image_url,ficha,rarity) VALUES (?,?,?,?,?,?,?)')
-      .bind(id, name, safeText(data.franchise, 100), safeText(data.description, 3000), safeImageUrl(data.image_url), safeText(data.ficha, 10000), safeText(data.rarity, 40)).run();
+    const skillSheetIds = [...new Set((Array.isArray(data.skill_sheet_ids) ? data.skill_sheet_ids : []).map(value => safeText(value,80)).filter(Boolean))].slice(0,40);
+    if (!skillSheetIds.length) return fail('Selecione ao menos uma ficha-base de habilidade para criar este Card.', 400);
+    if (skillSheetIds.length) {
+      const placeholders = skillSheetIds.map(() => '?').join(',');
+      const validSheets = await env.DB.prepare(`SELECT id FROM card_skill_sheets WHERE is_active=1 AND id IN (${placeholders})`).bind(...skillSheetIds).all();
+      if ((validSheets.results || []).length !== skillSheetIds.length) return fail('Uma ou mais fichas de habilidade selecionadas não existem ou estão indisponíveis.', 400);
+    }
+    const statements = [env.DB.prepare('INSERT INTO card_catalog (id,name,franchise,description,image_url,ficha,rarity) VALUES (?,?,?,?,?,?,?)')
+      .bind(id, name, safeText(data.franchise, 100), safeText(data.description, 3000), safeImageUrl(data.image_url), safeText(data.ficha, 10000), safeText(data.rarity, 40))];
+    skillSheetIds.forEach((sheetId,index)=>statements.push(env.DB.prepare('INSERT INTO card_catalog_skill_sheets (card_id,skill_sheet_id,sort_order) VALUES (?,?,?)').bind(id,sheetId,index)));
     if (Array.isArray(data.requirements) && data.requirements.length) {
-      await env.DB.batch(data.requirements.slice(0, 40).map((r, i) => env.DB.prepare(`INSERT INTO card_requirements (id,card_id,title,description,requirement_type,rule_page_id,external_url,sort_order)
+      statements.push(...data.requirements.slice(0, 40).map((r, i) => env.DB.prepare(`INSERT INTO card_requirements (id,card_id,title,description,requirement_type,rule_page_id,external_url,sort_order)
         VALUES (?,?,?,?,?,?,?,?)`).bind(uid(), id, safeText(r.title, 120), safeText(r.description, 1000), safeText(r.requirement_type, 60), safeText(r.rule_page_id, 80) || null, safeHttpUrl(r.external_url), i)));
     }
-    await audit(env, user, 'card', id, 'card_created', { name });
+    await env.DB.batch(statements);
+    await audit(env, user, 'card', id, 'card_created', { name, skillSheetIds });
     return json({ ok: true, id }, 201);
   }
   if (path === '/api/admin/card-ownership' && method === 'POST') {

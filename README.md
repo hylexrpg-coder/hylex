@@ -1,4 +1,4 @@
-# Hylex Verse RPG Manager — v0.2.4
+# Hylex Verse RPG Manager — v0.2.5
 
 Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta central de jogador, painel do Mestre e infraestrutura Cloudflare Workers + D1 + R2. O projeto é preparado para atualização pelo navegador, sem CMD ou PowerShell.
 
@@ -11,7 +11,8 @@ Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta 
 ## Recursos principais
 - Autenticação com senha provisória e troca obrigatória no primeiro acesso.
 - Conta Mestre também participa como jogador, com personagem Cena e perfil/coleção Card.
-- Modos Cena e Card separados, com carteiras independentes.
+- Modos Cena e Card separados, com menus, carteiras, fichas e informações independentes.
+- Biblioteca Card de fichas-base de habilidades, técnicas, passivas e autoridades; um Card pode ser vinculado a várias fichas-base. As habilidades do Modo Cena permanecem em estrutura própria.
 - Cadastro de personagem com escolha de raça e sub-raça; categoria inicial F-.
 - Perfil de Cena com privacidade por seção, inventário configurável e descoberta progressiva de informações.
 - Perfis de conta com foto de perfil e capa; perfis de personagem de Cena com retrato e capa.
@@ -21,7 +22,7 @@ Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta 
 - Diretório de jogadores, regras, times, eventos, Arena e painel administrativo/auditoria.
 - Barra lateral expandida com nomes dos módulos, atalhos rápidos e opção de recolher/fechar; no modo minimizado, fica ancorada à esquerda com botão permanente para expandir novamente.
 - Navegação otimizada: a estrutura principal permanece montada ao trocar páginas; busca rápida de módulos e central visual de notificações.
-- Preferências pessoais: temas violeta, azul, ciano, vermelho, dourado e verde; cor de destaque personalizada; zoom de 50% a 180% em passos de 5%.
+- Preferências pessoais: tema Carmesim Abissal (padrão) ou Dark Grafite, além de violeta, azul, ciano, vermelho, dourado e verde; cor de destaque personalizada com cálculo de contraste para texto dos botões; zoom de 50% a 180% em passos de 5%.
 - Preferências de aparência salvas por conta e carregadas automaticamente em novos acessos.
 - Diagnóstico do D1 com geração de SQL para tabelas/colunas pendentes, incluindo estruturas de Cena e personalização.
 
@@ -34,12 +35,14 @@ O bucket permanece privado. O frontend não usa endpoint S3 nem chaves de acesso
 Consulte `R2-CONFIGURACAO.md` e `wrangler-r2-binding-snippet.toml`. Preserve o `wrangler.toml` específico da sua conta, principalmente o nome do Worker e o `database_id` real do D1; não substitua esse arquivo pelo snippet.
 
 ## Atualização do banco D1
-A migration `migrations/0010_preferences_profile_covers.sql` foi introduzida na v0.2.2. A v0.2.3 não adiciona alterações ao schema D1; mantenha as migrations já aplicadas.
+As migrations `0010_preferences_profile_covers.sql`, `0011_theme_presets.sql` e `0012_card_skill_sheets.sql` compõem as atualizações de perfil, aparência e fichas-base de Card.
 
-Caso ainda não tenha aplicado a migration 0010, faça isso **uma única vez**, depois das migrations anteriores (0001–0009), no Console do banco D1. Ela adiciona:
+Se 0010 ainda não foi aplicada, execute-a uma única vez depois de 0001–0009. Depois execute 0011 e 0012, nesta ordem, uma única vez cada. As novas estruturas incluem:
 - `users.avatar_url` e `users.cover_url`;
 - `scene_characters.cover_image_url`;
-- a tabela `user_preferences`, com tema, cor personalizada e zoom.
+- a tabela `user_preferences`, com tema, cor personalizada e zoom;
+- os temas Carmesim Abissal e Dark Grafite;
+- `card_skill_sheets` e `card_catalog_skill_sheets`, para manter fichas-base reutilizáveis no Modo Card e associá-las aos Cards.
 
 Não execute novamente uma migration se as colunas ou a tabela já existirem. Se o diagnóstico `/api/status` indicar outras tabelas pendentes, trate essas pendências antes de usar os módulos correspondentes. A tela de diagnóstico também mostra o SQL necessário quando reconhece uma ausência.
 
@@ -48,7 +51,7 @@ Não execute novamente uma migration se as colunas ou a tabela já existirem. Se
 2. No GitHub, atualize os arquivos do projeto com o conteúdo desta versão.
 3. Preserve o `wrangler.toml` já configurado na sua instalação. Não substitua o `database_id` nem os secrets.
 4. Confirme que o binding R2 `MEDIA` continua apontando para o bucket `hylex`.
-5. Não há migration nova na v0.2.3. Só aplique a migration 0010 se ainda não a executou na atualização v0.2.2.
+5. Se ainda não foram aplicadas, execute as migrations 0011 e 0012 na ordem indicada acima. Não as execute novamente depois de concluídas.
 6. Faça commit no GitHub e confirme a publicação em Workers & Pages → Deployments.
 7. Abra `/api/status` e confira `schemaReady: true`, `missingTables: []`, `missingColumns: []` e `mediaConfigured: true`.
 
@@ -56,6 +59,16 @@ O deploy real e o funcionamento do R2 dependem da configuração da conta Cloudf
 
 ## Testes feitos nesta entrega
 - `node --check` no Worker e no frontend.
-- A sequência de migrations 0001–0010 já foi validada em SQLite local durante a v0.2.2.
-- A v0.2.3 não acrescenta SQL nem exige alteração do schema D1.
-- O pacote mantém a configuração D1/R2 específica da instalação fora de qualquer arquivo de segredo.
+- CSS analisado sem erros de parsing.
+- Migrations 0001–0012 executadas em SQLite local; a associação de fichas-base a Cards e a verificação de chaves estrangeiras foram testadas.
+- Layout desktop verificado em Chromium: sidebar 204 px expandida, 68 px minimizada e conteúdo principal ocupando o espaço restante; ao ocultar, o conteúdo ocupa a largura total.
+- Não foi realizado deploy nem teste na conta Cloudflare real.
+
+
+## v0.2.5 — modos independentes e interface abissal
+
+- Sidebar desktop minimizada continua como coluna real do Grid; a página principal permanece na segunda coluna e não é comprimida.
+- Os modos Card e Cena recriam imediatamente seus próprios menus e atalhos. Card abre seu catálogo; Cena abre o diretório de personagens de Cena.
+- O diretório de Personagens e fichas de Cena lista os personagens existentes; cadastro e cadastros auxiliares ficam ocultos até solicitação por botão.
+- Temas Carmesim Abissal e Dark Grafite com fundos escuros e texto claro de alto contraste.
+- Aplicar a migration `0011_theme_presets.sql` uma única vez após 0010.
