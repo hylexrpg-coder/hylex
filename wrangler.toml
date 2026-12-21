@@ -10,8 +10,8 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "hylex-verse"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "13e67e96-69d5-48a4-a363-a14b917c25a9"
 migrations_dir = "migrations"
 
 [vars]
-ACADEMY_URL = "https://SEU-LINK-DA-ACADEMIA"
+ACADEMY_URL = "https://chat.whatsapp.com/FWF6Kq1H8rRKPKl6jAIrIV"
