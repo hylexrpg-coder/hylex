@@ -1,6 +1,66 @@
-# Hylex Verse RPG Manager — v0.3.5
+# Hylex Verse RPG Manager — v0.6.0
+
+## v0.6.0 — Administração compartilhada, controle de edição e reversão segura
+- Administração da plataforma compartilhada por até três Mestres ativos, mantendo a função Mestre separada dos cargos do RPG. O Mestre ativo mais antigo é migrado como responsável principal; contas suspensas permanecem suspensas e, se existirem mais de três Mestres ativos antigos, somente os três mais antigos continuam ativos.
+- Cadastro, suspensão, reativação e remoção de Mestres; somente o responsável principal pode alterar a equipe administrativa. O responsável principal não pode ser removido nem suspenso.
+- Reservas temporárias de edição para cargos, mapas e contas, com expiração automática de 12 minutos e bloqueio de gravações concorrentes nos fluxos protegidos.
+- Snapshots de mudanças para edição de cargos, permissões e metadados de mapas, com reversão condicionada à comparação exata do estado atual. A gravação do dado, auditoria e snapshot ocorre na mesma transação D1. Alterações conflitantes são bloqueadas.
+- Auditoria continua preservando os registros anteriores e passa a exibir snapshots reversíveis. Ações financeiras, recompensas, alterações de contas e mudanças estruturais do mundo não são revertidas automaticamente.
+- Painel “Mestres e acesso” adicionado à Administração. Migration `0023_shared_master_admin_audit.sql`; executar uma única vez após a 0022.
+
+## v0.5.0 — Hylex World: política, guerras e simulação temporal
+- Relações diplomáticas evoluem por ciclo: alianças e comércio tendem a reduzir tensão sob estabilidade; rivalidades e hostilidades podem escalar; relações instáveis podem mudar de rivalidade para hostilidade. Mudanças importantes geram eventos auditáveis.
+- Guerras suportam várias frentes simultâneas. Cada ciclo considera poder militar, moral, abastecimento, estabilidade, intensidade e um fator determinístico por semente para atualizar pressão, avanço e resultado.
+- Conquistas atualizam controle territorial, histórico, eventos e visibilidade. Conflitos degradam segurança, criminalidade e economia local; retirar o último ponto ativo de uma região permite recuperação gradual.
+- Relógio por mapa com pausa, avanço manual e modo automático; dias por ciclo de 1 a 365 e intervalos configuráveis a partir de 15 minutos. Cada ciclo registra resumo, falhas, territórios capturados, regiões afetadas e relações recalculadas.
+- Processamento automático acionado pelo Cron do Worker, limitado a cinco mundos por execução para distribuir carga. O modo automático só começa quando um Mestre o ativa no mapa.
+- Migration `0022_world_politics_wars_simulation.sql` cria relógio, estatísticas de civilizações, relações políticas, guerras, frentes, controle territorial, histórico, eventos e ciclos. Execute uma única vez após a 0021.
+
+## v0.4.0 — Hylex World: economia, ecologia, exploração e recompensas
+- Economia por território com indicadores de prosperidade, alimento, disponibilidade de recursos, infraestrutura, comércio, crime, estabilidade e índice de preços regionais (ainda não conectado a preços de lojas/transações).
+- Estoques de recursos ligados a biomas e regiões, com abundância, dificuldade de coleta, valor unitário, visibilidade e regeneração configurável.
+- Coleta de recursos vinculada aos atributos reais de Força, Percepção e Inteligência da ficha de Cena; itens coletados entram no inventário do personagem. O resultado do d100 é informado a partir da rolagem utilizada na mesa.
+- Perfis ecológicos de espécies com população estimada, comportamento, habitat, domesticação, reprodução e tendência populacional.
+- Ciclo ecológico manual controlado pelo Mestre: calcula crescimento, estabilidade ou declínio a partir de fertilidade do bioma, segurança alimentar, recursos disponíveis e taxa reprodutiva; o histórico fica registrado e só é visível ao Mestre.
+- Encontros de criaturas, chefes, eventos sociais e ambientais, com resolução administrativa e registro do resultado.
+- Recompensas vinculadas a descobertas, entidades e territórios; itens e moedas são entregues ao inventário/carteira de Fichas. Recompensas únicas têm reserva idempotente por personagem.
+- Condições de recompensa aceitam atributos mínimos, descobertas obrigatórias, itens exigidos e dificuldade mínima de encontro. Desbloqueios e recompensas personalizadas ficam pendentes para tratamento pelo Mestre até serem conectados a sistemas específicos.
+- Histórico de coleta, exploração, entrega de recompensas e simulação; recursos/recompensas podem ser arquivados sem apagar o histórico. Dados privados do Mestre permanecem filtrados da API pública.
+- Migration 0021 adiciona economia, estoques, coletas, perfis e histórico ecológico, encontros, recompensas e tentativas de exploração. Execute uma única vez após a 0020.
 
 Plataforma Hylex Verse com modos Cena e Card independentes, contas de usuário, cargos centrais, permissões, HAREX BANK e infraestrutura Cloudflare Workers + D1 + R2.
+
+## v0.3.9 — Hylex World: civilizações, segredos e entidades vivas
+- Geração procedural de povos, civilizações, assentamentos e locais ocultos por território.
+- Cidades superficiais disfarçadas, cidades subterrâneas e redes de runas pareadas com requisitos de ativação.
+- Descobertas com testes de observação, investigação e magia, condições e recompensas. A revelação de dados secretos é controlada pelo Mestre.
+- Criaturas e chefes com personalidade, comportamento, ameaça, ciclo de vida e recompensa condicional; a Fênix possui cinco etapas configuradas e avanço manual auditado.
+- Projeções de API distintas para Mestre e jogador, preservando informações ocultas mesmo quando o mapa recebe zoom.
+- Painel administrativo para civilizações, assentamentos, redes, entidades e descobertas.
+- Migration 0020 adiciona as tabelas de conteúdo procedural. Execute uma única vez após a migration 0019.
+
+## v0.3.8 — Hylex World: biomas procedurais
+- Biblioteca integrada de biomas naturais, extremos, fantásticos, místicos, anômalos e lendários.
+- Geração determinística de mosaicos ecológicos em camadas macro e territorial, com formas vetoriais próprias.
+- Configuração da diversidade: natural, variada ou fantástica.
+- Escalas ecológicas independentes para ecossistema, vegetação e fauna; atributos de clima, fertilidade, magia e perigo.
+- Visibilidade separada em público, sinais visíveis, oculto e secreto; biomas ocultos/secretos não são enviados a jogadores, e pistas podem revelar o nível de perigo sem revelar a identidade do bioma.
+- Painel de biomas no atlas, com consulta de flora, fauna, recursos e notas exclusivas dos Mestres; criação, edição e remoção manual.
+- Botão para preencher biomas de mundos anteriores à v0.3.8 sem sobrescrever territórios já preenchidos.
+- Migration 0019 cria a tabela `world_map_biomes`; execute uma única vez depois da 0018.
+
+## v0.3.7 — Hylex World: gerador procedural inicial
+- Assistente automático de criação de mundos com escala, extensão física, composição geográfica, densidade e semente.
+- Pré-visualização vetorial reproduzível e geração persistente de grandes regiões e divisões territoriais.
+- Navegação entre mundo, grandes regiões e submapas; zoom vetorial básico.
+- Cadastro de regiões sem coordenadas manuais e posicionamento de pontos de interesse por clique no mapa.
+- Compatibilidade mantida com mapas ilustrados existentes. Nenhuma migration D1 necessária.
+
+## v0.3.6 — Organização da plataforma
+- Navegação reorganizada por finalidade: RPG de Fichas, RPG de Cards, Mundo e Mapas, Comunidade, Preferências e Administração.
+- Mundo e Mapas disponível nos dois modos sem forçar a troca entre Fichas e Cards.
+- Tela inicial organizada por áreas e administração restrita às permissões de Mestre.
+- Preservadas rotas, APIs, permissões e dados existentes. Nenhuma migration D1 necessária.
 
 ## v0.3.4 — Gedo, Ficheiro, organizações e auditoria
 - Fluxo completo de pedidos de fichas Card, fila do Ficheiro, aprovação e acesso temporário.

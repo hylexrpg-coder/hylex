@@ -1,8 +1,17 @@
-# Arquitetura de cargos — v0.3.4
+# Arquitetura de cargos — v0.6.0
+
+## Administração da plataforma — v0.6.0
+
+- O acesso de Mestre é mantido separadamente em `hv_platform_admins`; cargos hierárquicos/funcionais do RPG nunca concedem esse acesso.
+- Até três Mestres podem ficar ativos ao mesmo tempo. O Mestre ativo mais antigo é migrado como responsável principal (`owner`); os demais são `master`. Contas já suspensas permanecem suspensas; se houver mais de três Mestres ativos legados, somente os três mais antigos continuam ativos.
+- O responsável principal é imutável nesta versão e é o único que pode adicionar, suspender, reativar ou remover outros Mestres. Os demais Mestres compartilham os módulos administrativos, auditoria e ferramentas da plataforma.
+- O estado efetivo da conta é resolvido pela associação ativa em `hv_platform_admins`, não pelo campo legado `users.role`. Remover um vínculo de Mestre devolve a conta ao acesso normal de jogador sem apagar a conta.
+- Reservas de edição em `hv_admin_edit_locks` são temporárias (12 minutos) para cargos, mapas e contas. Os endpoints protegidos recusam gravações feitas por outro Mestre enquanto a reserva estiver ativa.
+- `audit_logs` e os snapshots de `hv_admin_change_sets` são protegidos contra alteração/remoção. Reversão automática é limitada a alterações de cargos, permissões e metadados de mapas com comparação do estado atual; ações financeiras e mudanças de mundo exigem correção específica e não são revertidas genericamente.
 
 ## Fonte oficial
 
-- `users.role='master'` continua identificando o Mestre, único administrador geral da plataforma.
+- `hv_platform_admins` é a fonte oficial do acesso de Mestre na plataforma. `users.role` permanece apenas como compatibilidade histórica; a autenticação usa a associação administrativa ativa.
 - `hv_roles` contém a definição dos cargos do RPG e suas configurações.
 - `hv_user_roles` liga um cargo diretamente à conta (`user_id`), permitindo múltiplos cargos, modalidade e organização.
 - `hv_role_permissions` contém permissões específicas por módulo, ação e modalidade.
@@ -29,7 +38,7 @@
 - Gedo: assumir pedidos e entregar Cards no modo Card.
 - Líder e Vice-líder: administrar equipes dentro da modalidade e organização permitidas.
 - Organizador de Eventos: criar eventos no módulo de eventos.
-- Mestre: acesso administrativo total, independentemente da tabela de permissões.
+- Mestres ativos em `hv_platform_admins`: acesso administrativo total, independentemente da tabela de permissões. O responsável principal administra a equipe de Mestres.
 
 As rotas protegidas verificam as permissões no Worker. Ocultar botões no frontend não é considerado controle de acesso suficiente.
 

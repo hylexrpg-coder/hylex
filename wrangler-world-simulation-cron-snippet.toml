@@ -1,0 +1,7 @@
+# Integre as duas expressões na seção [triggers] do wrangler.toml REAL.
+# Não crie uma segunda seção [triggers] se ela já existir.
+# Preserve todas as expressões Cron que sua instalação já utiliza.
+# 23:00 UTC mantém o fechamento diário HAREX (20:00 em Brasília, UTC-3).
+# */15 * * * * permite avaliar mundos configurados em modo automático.
+[triggers]
+crons = ["0 23 * * *", "*/15 * * * *"]

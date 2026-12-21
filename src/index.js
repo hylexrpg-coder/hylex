@@ -19,6 +19,206 @@ const asInt = (value, fallback = 0) => {
 };
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
+// Hylex World v2: geografia vetorial e mosaicos de biomas determinísticos. A semente geográfica permanece compatível com v1.
+function worldSeedRandom(seedText) {
+  let seed = 2166136261;
+  for (const ch of String(seedText || 'HYLEX')) { seed ^= ch.charCodeAt(0); seed = Math.imul(seed, 16777619); }
+  return () => {
+    seed += 0x6D2B79F5;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function worldPolygonArea(points) {
+  let area = 0;
+  for (let i=0;i<points.length;i++) { const a=points[i], b=points[(i+1)%points.length]; area += a.x*b.y-b.x*a.y; }
+  return area/2;
+}
+function worldMakeLandmass(rng, cx, cy, rx, ry, vertices=18, wobble=.12) {
+  const raw=[];
+  for(let i=0;i<vertices;i++) {
+    const a=(Math.PI*2*i/vertices)+(rng()-.5)*.08;
+    const radius=1-wobble/2+rng()*wobble;
+    raw.push({x:clamp(cx+Math.cos(a)*rx*radius,.015,.985),y:clamp(cy+Math.sin(a)*ry*radius,.025,.975)});
+  }
+  // Convex hull keeps Voronoi clipping stable and avoids self-intersecting region borders.
+  const pts=raw.sort((a,b)=>a.x-b.x||a.y-b.y);
+  const cross=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+  const lower=[],upper=[];
+  for(const point of pts){while(lower.length>=2&&cross(lower[lower.length-2],lower[lower.length-1],point)<=0)lower.pop();lower.push(point);}
+  for(let i=pts.length-1;i>=0;i--){const point=pts[i];while(upper.length>=2&&cross(upper[upper.length-2],upper[upper.length-1],point)<=0)upper.pop();upper.push(point);}
+  lower.pop();upper.pop();
+  return lower.concat(upper);
+}
+function worldPointInPolygon(point, polygon) {
+  let inside=false;
+  for(let i=0,j=polygon.length-1;i<polygon.length;j=i++) {
+    const a=polygon[i],b=polygon[j];
+    if(((a.y>point.y)!==(b.y>point.y))&&(point.x<(b.x-a.x)*(point.y-a.y)/(b.y-a.y+1e-12)+a.x)) inside=!inside;
+  }
+  return inside;
+}
+function worldClipHalfPlane(poly,nx,ny,c) {
+  if(!poly.length)return [];
+  const out=[];
+  for(let i=0;i<poly.length;i++) {
+    const a=poly[i],b=poly[(i+1)%poly.length];
+    const da=nx*a.x+ny*a.y-c, db=nx*b.x+ny*b.y-c;
+    const ina=da<=1e-9, inb=db<=1e-9;
+    if(ina)out.push(a);
+    if(ina!==inb) { const t=da/(da-db);out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}); }
+  }
+  return out;
+}
+function worldClipConvex(subject, clip) {
+  let out=subject;
+  const orientation=worldPolygonArea(clip)>=0?1:-1;
+  for(let i=0;i<clip.length&&out.length;i++) {
+    const a=clip[i],b=clip[(i+1)%clip.length],dx=b.x-a.x,dy=b.y-a.y;
+    // Interior is left of each edge for counter-clockwise polygons.
+    const nx=orientation*dy,ny=orientation*-dx,c=nx*a.x+ny*a.y;
+    out=worldClipHalfPlane(out,nx,ny,c);
+  }
+  return out;
+}
+function worldVoronoiRegions(rng, boundary, count, colors, nameMaker) {
+  const points=[];
+  let tries=0;
+  while(points.length<count&&tries<3000) {
+    tries++;
+    const point={x:.06+rng()*.88,y:.06+rng()*.88};
+    if(worldPointInPolygon(point,boundary)&&points.every(p=>Math.hypot(p.x-point.x,p.y-point.y)>.13))points.push(point);
+  }
+  while(points.length<count) points.push({x:.12+rng()*.76,y:.12+rng()*.76});
+  return points.map((point,i)=>{
+    let poly=boundary.map(p=>({x:p.x,y:p.y}));
+    for(let j=0;j<points.length&&poly.length;j++)if(i!==j) {
+      const other=points[j],nx=other.x-point.x,ny=other.y-point.y;
+      const c=(other.x*other.x+other.y*other.y-point.x*point.x-point.y*point.y)/2;
+      poly=worldClipHalfPlane(poly,nx,ny,c);
+    }
+    if(poly.length<3) poly=worldMakeLandmass(rng,point.x,point.y,.12,.12,7,.08);
+    return {name:nameMaker(i),polygon:poly,color:colors[i%colors.length]};
+  });
+}
+// Hylex World v2 — biblioteca de biomas e geração determinística de mosaicos ecológicos.
+const WORLD_BIOME_PRESETS = [
+  {id:'tropical-forest',family:'natural',label:'Floresta tropical',color:'#287451',climate:'Quente e úmido',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:8,dangerLevel:2,fertility:92,traits:['biodiversidade elevada','chuvas frequentes'],flora:['árvores de copa densa','cipós','frutas sazonais'],fauna:['aves','felinos','pequenos herbívoros'],resources:['madeira','frutas','ervas'],description:'Floresta quente, úmida e de grande biodiversidade.',hint:'A vegetação forma um dossel denso e o ar permanece úmido.',masterNotes:'Bioma tropical de alta produtividade ecológica.'},
+  {id:'temperate-forest',family:'natural',label:'Floresta temperada',color:'#4f8057',climate:'Temperado e sazonal',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:5,dangerLevel:2,fertility:78,traits:['estações definidas','bosques mistos'],flora:['árvores caducifólias','arbustos','fungos'],fauna:['cervos','raposas','aves florestais'],resources:['madeira','ervas','caça'],description:'Bosques de clima sazonal e vegetação diversificada.',hint:'As árvores apresentam mudanças claras ao longo das estações.',masterNotes:'Floresta temperada com recursos renováveis e fauna sazonal.'},
+  {id:'boreal-taiga',family:'natural',label:'Taiga boreal',color:'#47766f',climate:'Frio continental',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:6,dangerLevel:3,fertility:52,traits:['invernos longos','florestas de coníferas'],flora:['pinheiros','musgos','líquens'],fauna:['lobos','alces','corujas'],resources:['resinas','madeira','peles'],description:'Floresta fria de coníferas e longos invernos.',hint:'Coníferas dominam a paisagem e o solo permanece frio.',masterNotes:'Taiga com estação de crescimento curta.'},
+  {id:'grassland',family:'natural',label:'Pradaria',color:'#8b9b55',climate:'Temperado e semiárido',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:3,dangerLevel:1,fertility:68,traits:['campos abertos','visibilidade ampla'],flora:['gramíneas','flores baixas','ervas resistentes'],fauna:['rebanhos','roedores','aves de rapina'],resources:['pastagens','grãos','ervas'],description:'Campos abertos de gramíneas e vegetação baixa.',hint:'A paisagem aberta permite observar grandes distâncias.',masterNotes:'Pradaria adequada a pastoreio e rotas terrestres.'},
+  {id:'savanna',family:'natural',label:'Savana',color:'#ad9652',climate:'Quente com estação seca',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:4,dangerLevel:2,fertility:58,traits:['estação seca marcada','árvores espaçadas'],flora:['gramíneas altas','acácias','arbustos espinhosos'],fauna:['grandes herbívoros','predadores','aves corredoras'],resources:['madeira dura','fibras','caça'],description:'Planícies quentes com gramíneas altas e árvores espaçadas.',hint:'Árvores isoladas surgem entre extensos campos dourados.',masterNotes:'Savana sazonal com migração de grandes animais.'},
+  {id:'arid-desert',family:'natural',label:'Deserto árido',color:'#c19a5d',climate:'Muito seco',ecologyScale:'normal',vegetationScale:'pequena',faunaScale:'normal',magicIntensity:5,dangerLevel:3,fertility:18,traits:['escassez de água','grandes amplitudes térmicas'],flora:['suculentas','arbustos xerófitos','raízes profundas'],fauna:['répteis','insetos','pequenos mamíferos'],resources:['cristais','minerais','resinas'],description:'Território árido com água escassa e vegetação resistente.',hint:'A vegetação é rara e se concentra perto de fontes de água.',masterNotes:'Deserto com pontos de água estratégicos e recursos minerais.'},
+  {id:'wetlands',family:'natural',label:'Terras alagadas',color:'#3d8379',climate:'Úmido e alagadiço',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:10,dangerLevel:3,fertility:88,traits:['alagamentos sazonais','solo encharcado'],flora:['juncos','lírios aquáticos','raízes expostas'],fauna:['anfíbios','aves aquáticas','répteis'],resources:['plantas medicinais','peixes','fibras'],description:'Brejos e várzeas ricos em água e vida.',hint:'Canais rasos e vegetação aquática cortam o terreno.',masterNotes:'Área úmida com rotas dependentes da estação.'},
+  {id:'alpine-mountains',family:'natural',label:'Montanhas alpinas',color:'#788798',climate:'Frio de altitude',ecologyScale:'normal',vegetationScale:'pequena',faunaScale:'normal',magicIntensity:7,dangerLevel:3,fertility:35,traits:['altitude elevada','encostas íngremes'],flora:['gramíneas alpinas','líquens','arbustos resistentes'],fauna:['cabras montesas','aves de altitude','felinos'],resources:['minérios','pedras raras','ervas'],description:'Cordilheiras de encostas íngremes e clima de altitude.',hint:'Picos e paredões dominam o horizonte.',masterNotes:'Terreno acidentado; deslocamento e clima são fatores relevantes.'},
+  {id:'tundra',family:'natural',label:'Tundra',color:'#9aafa5',climate:'Polar e ventoso',ecologyScale:'normal',vegetationScale:'pequena',faunaScale:'normal',magicIntensity:8,dangerLevel:3,fertility:24,traits:['permafrost','ventos intensos'],flora:['musgos','líquens','flores rasteiras'],fauna:['raposas árticas','rebanhos migratórios','aves sazonais'],resources:['minerais','peles','ervas resistentes'],description:'Planícies frias com vegetação rasteira e ventos fortes.',hint:'O solo é frio e a vegetação cresce rente à superfície.',masterNotes:'Tundra com baixa produtividade vegetal e fauna adaptada.'},
+  {id:'coastal-biome',family:'natural',label:'Litoral biodiverso',color:'#4a9299',climate:'Marítimo',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:6,dangerLevel:2,fertility:64,traits:['influência oceânica','marés'],flora:['vegetação costeira','algas','arbustos salinos'],fauna:['aves marinhas','peixes','crustáceos'],resources:['sal','pesca','pérolas'],description:'Faixa costeira influenciada pelas marés e pelo oceano.',hint:'A paisagem muda conforme o movimento das marés.',masterNotes:'Litoral com recursos marinhos e áreas sujeitas a tempestades.'},
+  {id:'volcanic-caldera',family:'extreme',label:'Caldeira vulcânica',color:'#a94f37',climate:'Térmico e instável',ecologyScale:'normal',vegetationScale:'pequena',faunaScale:'normal',magicIntensity:42,dangerLevel:5,fertility:46,traits:['atividade geotérmica','gases e cinzas'],flora:['líquens térmicos','samambaias resistentes','fungos minerais'],fauna:['criaturas resistentes ao calor','insetos minerais'],resources:['enxofre','obsidiana','metais'],description:'Território vulcânico de calor intenso e atividade geotérmica.',hint:'Fumaça, calor e brilho avermelhado indicam atividade subterrânea.',masterNotes:'Risco de erupções e gases; solo pode ser fértil após estabilização.'},
+  {id:'glacial-fields',family:'extreme',label:'Campos glaciais',color:'#81afc5',climate:'Glacial',ecologyScale:'normal',vegetationScale:'mínima',faunaScale:'normal',magicIntensity:22,dangerLevel:4,fertility:12,traits:['gelo permanente','fendas glaciais'],flora:['algas de gelo','líquens','musgos raros'],fauna:['fauna polar','predadores de neve'],resources:['gelo antigo','cristais','minerais'],description:'Extensão de gelo antigo, fendas e temperaturas extremas.',hint:'O gelo apresenta camadas antigas e profundas fissuras.',masterNotes:'Ambiente de sobrevivência difícil e mobilidade limitada.'},
+  {id:'colossal-grove',family:'fantastic',label:'Bosque colossal',color:'#2f7650',climate:'Úmido e fértil',ecologyScale:'colossal',vegetationScale:'titânica',faunaScale:'gigantesca',magicIntensity:28,dangerLevel:3,fertility:100,traits:['flora gigantesca','frutos de escala colossal','microclimas sob as copas'],flora:['árvores do tamanho de montanhas','flores maiores que edifícios','frutos capazes de alimentar comunidades'],fauna:['insetos do tamanho de animais','herbívoros colossais','aves gigantes'],resources:['frutos abundantes','seiva rara','madeira colossal'],description:'Floresta de proporções extraordinárias, com árvores e flores gigantescas.',hint:'A vegetação cresce em escala muito superior à de florestas comuns.',masterNotes:'Escala ecológica colossal. A abundância de alimento não implica segurança: a fauna também pode ser gigantesca.'},
+  {id:'giant-homeland',family:'habitat',label:'Terras dos Gigantes',color:'#657d48',climate:'Variável',ecologyScale:'titânica',vegetationScale:'gigantesca',faunaScale:'gigantesca',magicIntensity:18,dangerLevel:4,fertility:72,traits:['paisagem em escala titânica','vestígios de ocupação gigante'],flora:['árvores antigas enormes','gramíneas altas como torres'],fauna:['megafauna','criaturas territoriais'],resources:['madeira colossal','pedras monumentais','caça'],description:'Território cujas formas naturais e vestígios indicam uma escala gigantesca.',hint:'Marcas e estruturas sugerem habitantes de proporções incomuns.',masterNotes:'Habitat de escala titânica. A presença e organização dos gigantes ainda devem ser definida na etapa de civilizações.'},
+  {id:'miniature-garden',family:'fantastic',label:'Jardim microscópico',color:'#8caa75',climate:'Microclima estável',ecologyScale:'microscópica',vegetationScale:'minúscula',faunaScale:'minúscula',magicIntensity:36,dangerLevel:2,fertility:95,traits:['escala ecológica diminuta','microclima próprio'],flora:['flores minúsculas','musgos cristalinos','árvores em miniatura'],fauna:['insetos minúsculos','pequenos espíritos','microfauna'],resources:['pólen raro','néctar','sementes incomuns'],description:'Uma área diminuta cuja ecologia possui escala muito menor que o ambiente ao redor.',hint:'Detalhes quase invisíveis parecem formar um ecossistema próprio.',masterNotes:'Bioma microscópico. Seu tamanho aparente no atlas pode exigir aproximação extrema.'},
+  {id:'floating-isles',family:'fantastic',label:'Ilhas flutuantes',color:'#6f91ae',climate:'Aéreo e variável',ecologyScale:'grande',vegetationScale:'grande',faunaScale:'grande',magicIntensity:78,dangerLevel:4,fertility:61,traits:['ilhas suspensas','correntes de ar anômalas'],flora:['árvores de raízes suspensas','trepadeiras aéreas'],fauna:['aves planadoras','criaturas voadoras'],resources:['cristais de levitação','madeira leve'],description:'Formações de terra suspensas acima do terreno ou do oceano.',hint:'Sombras e fragmentos de rocha parecem flutuar no céu.',masterNotes:'Anomalia de sustentação; rotas de acesso precisam ser avaliadas.'},
+  {id:'crystal-fields',family:'fantastic',label:'Campos de cristal',color:'#8c78b3',climate:'Mineral e seco',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:64,dangerLevel:3,fertility:31,traits:['cristalização natural','refração luminosa'],flora:['cristais vegetais','fungos vítreos'],fauna:['insetos de carapaça cristalina','predadores sensíveis à luz'],resources:['cristais arcanos','gemas','pó mineral'],description:'Campos de formações cristalinas que refletem a luz em múltiplas direções.',hint:'Reflexos coloridos surgem mesmo quando não há fontes de luz aparentes.',masterNotes:'Cristais podem ter propriedades mágicas variáveis.'},
+  {id:'enchanted-forest',family:'mystical',label:'Floresta encantada',color:'#397c72',climate:'Mágico e úmido',ecologyScale:'normal',vegetationScale:'variável',faunaScale:'variável',magicIntensity:82,dangerLevel:3,fertility:84,traits:['flora reativa','luzes errantes','magia ambiental'],flora:['árvores luminosas','flores que reagem a emoções','raízes móveis'],fauna:['espíritos da mata','animais feéricos','guardiões naturais'],resources:['seiva encantada','ervas arcanas','pólen mágico'],description:'Floresta marcada por fenômenos mágicos visíveis na vegetação e na atmosfera.',hint:'Luzes naturais e plantas reativas aparecem entre as árvores.',masterNotes:'A floresta pode responder à presença de visitantes; comportamento específico depende da entidade ou força local.'},
+  {id:'spirit-marsh',family:'mystical',label:'Brejo espiritual',color:'#527d87',climate:'Nebuloso',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:88,dangerLevel:4,fertility:58,traits:['névoa persistente','ecos espirituais'],flora:['lírios fantasmagóricos','raízes azuladas','musgos luminescentes'],fauna:['espíritos errantes','anfíbios arcanos'],resources:['orvalho espectral','ervas espirituais'],description:'Brejo coberto por névoas e manifestações espirituais.',hint:'Vozes distantes e luzes suaves aparecem entre a névoa.',masterNotes:'Fenômenos espirituais frequentes; não presumir hostilidade de todas as manifestações.'},
+  {id:'arcane-wastes',family:'mystical',label:'Ermos arcanos',color:'#7b5ca6',climate:'Instável',ecologyScale:'normal',vegetationScale:'baixa',faunaScale:'variável',magicIntensity:96,dangerLevel:5,fertility:20,traits:['fluxos mágicos instáveis','anomalias de energia'],flora:['ervas arcanas','cristais vivos'],fauna:['elementais','criaturas mutáveis'],resources:['essência arcana','fragmentos mágicos'],description:'Território onde a energia mágica altera o ambiente de maneira intensa.',hint:'O ar parece distorcer objetos e produzir fenômenos incomuns.',masterNotes:'Alta instabilidade arcana. Efeitos concretos e regras locais devem ser definidos pelos Mestres.'},
+  {id:'temporal-rift',family:'anomalous',label:'Fenda temporal',color:'#6b6bab',climate:'Temporal anômalo',ecologyScale:'variável',vegetationScale:'variável',faunaScale:'variável',magicIntensity:100,dangerLevel:5,fertility:30,traits:['tempo irregular','ecos de outros períodos'],flora:['vegetação em estágios simultâneos','flores fora de estação'],fauna:['espécies deslocadas','ecos temporais'],resources:['fragmentos temporais','materiais anacrônicos'],description:'Área marcada por sinais de distorção temporal.',hint:'Ciclos naturais parecem ocorrer fora de ordem.',masterNotes:'Anomalia temporal. O sistema registra o fenômeno, mas não altera o relógio do RPG automaticamente.'},
+  {id:'gravity-anomaly',family:'anomalous',label:'Zona de gravidade anômala',color:'#587ca7',climate:'Variável',ecologyScale:'normal',vegetationScale:'variável',faunaScale:'variável',magicIntensity:91,dangerLevel:5,fertility:42,traits:['gravidade irregular','objetos suspensos'],flora:['raízes aéreas','plantas aderentes a rochas'],fauna:['criaturas planadoras','organismos aderentes'],resources:['minerais leves','núcleos de gravidade'],description:'Região onde a gravidade se comporta de maneira irregular.',hint:'Pedras e fragmentos parecem pesar menos ou permanecer suspensos.',masterNotes:'Anomalia física; deslocamento e quedas precisam de regras específicas na etapa de exploração.'},
+  {id:'phoenix-sanctuary',family:'legendary',label:'Santuário da Fênix',color:'#c46b38',climate:'Térmico e ígneo',ecologyScale:'normal',vegetationScale:'resistente ao fogo',faunaScale:'lendária',magicIntensity:100,dangerLevel:5,fertility:67,traits:['presença lendária','calor extremo','renascimento ígneo'],flora:['flores de cinza','árvores resistentes ao fogo'],fauna:['aves ígneas','criaturas atraídas por calor'],resources:['cinzas especiais','essência ígnea'],description:'Território de atividade ígnea extraordinária e sinais de uma criatura lendária.',hint:'O calor e as marcas de fogo indicam uma área de perigo extremo.',masterNotes:'Possível território de Fênix. Personalidade, ciclo de reprodução, ninho, ovo e comportamento do chefe serão detalhados na etapa de criaturas.' ,visibility:'hinted'},
+  {id:'colossal-fungal-forest',family:'fantastic',label:'Floresta fúngica colossal',color:'#92739a',climate:'Úmido e subterrâneo',ecologyScale:'colossal',vegetationScale:'colossal',faunaScale:'grande',magicIntensity:45,dangerLevel:4,fertility:99,traits:['fungos gigantes','redes miceliais extensas'],flora:['cogumelos do tamanho de torres','redes miceliais','esporos luminosos'],fauna:['insetos gigantes','criaturas subterrâneas'],resources:['esporos raros','compostos medicinais','micélio arcano'],description:'Ecossistema de fungos gigantes e redes subterrâneas de grande extensão.',hint:'Estruturas semelhantes a cogumelos se erguem acima da vegetação.',masterNotes:'Ecossistema fúngico de escala colossal; esporos podem ser recurso ou risco.'},
+  {id:'abyssal-chasm',family:'extreme',label:'Fossa abissal',color:'#315e80',climate:'Abissal',ecologyScale:'gigantesca',vegetationScale:'escassa',faunaScale:'gigantesca',magicIntensity:34,dangerLevel:5,fertility:44,traits:['pressão extrema','escuridão profunda'],flora:['algas abissais','colônias bioluminescentes'],fauna:['criaturas de profundidade','predadores abissais'],resources:['minerais profundos','pérolas raras','organismos bioluminescentes'],description:'Região de profundidade extrema e condições ambientais severas.',hint:'A água escurece rapidamente e sinais de vida surgem nas profundezas.',masterNotes:'Bioma abissal. Pressão e acesso precisam ser considerados em cenas futuras.'},
+  {id:'subterranean-runic-domain',family:'habitat',label:'Domínio rúnico subterrâneo',color:'#70618c',climate:'Subterrâneo estável',ecologyScale:'normal',vegetationScale:'variável',faunaScale:'normal',magicIntensity:76,dangerLevel:3,fertility:54,traits:['cavernas habitáveis','runas de transporte','acessos disfarçados'],flora:['fungos cavernícolas','raízes profundas','jardins minerais'],fauna:['fauna cavernícola','criaturas domesticadas'],resources:['minérios','cristais rúnicos','fungos'],description:'Não há descrição pública confirmada para este local.',hint:'Pequenas irregularidades no terreno podem indicar estruturas escondidas.',masterNotes:'Camada subterrânea oculta pré-configurada. Não cria automaticamente uma civilização: habitantes, cidade, disfarce superficial e rede de runas serão instanciados na etapa de civilizações.',visibility:'secret'}
+];
+const WORLD_BIOME_PRESET_MAP = new Map(WORLD_BIOME_PRESETS.map(p=>[p.id,p]));
+function worldBiomeCells(rng,boundary,count) {
+  if(!Array.isArray(boundary)||boundary.length<3)return [];
+  if(count<=1)return [boundary.map(p=>({x:p.x,y:p.y}))];
+  const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const sites=[];let attempts=0;
+  while(sites.length<count&&attempts<6000){attempts++;const p={x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY)};if(worldPointInPolygon(p,boundary)&&sites.every(s=>Math.hypot((s.x-p.x)/(maxX-minX||1),(s.y-p.y)/(maxY-minY||1))>.2))sites.push(p);}
+  if(sites.length<2)return [boundary.map(p=>({x:p.x,y:p.y}))];
+  return sites.map((point,i)=>{let poly=boundary.map(p=>({x:p.x,y:p.y}));for(let j=0;j<sites.length&&poly.length;j++)if(i!==j){const other=sites[j],nx=other.x-point.x,ny=other.y-point.y,c=(other.x*other.x+other.y*other.y-point.x*point.x-point.y*point.y)/2;poly=worldClipHalfPlane(poly,nx,ny,c);}return poly;}).filter(poly=>poly.length>=3&&Math.abs(worldPolygonArea(poly))>1e-7);
+}
+function worldPickBiomePreset(rng,centerY,mix='varied') {
+  const specialChance={natural:.03,varied:.23,fantastic:.43}[mix]??.23;
+  if(mix!=='natural'&&rng()<.015)return WORLD_BIOME_PRESET_MAP.get('subterranean-runic-domain');
+  if(mix!=='natural'&&rng()<specialChance){
+    const special=WORLD_BIOME_PRESETS.filter(p=>p.family!=='natural'&&p.id!=='subterranean-runic-domain');
+    return special[Math.floor(rng()*special.length)];
+  }
+  let pool;
+  if(centerY<.18||centerY>.82)pool=['tundra','glacial-fields','boreal-taiga','alpine-mountains'];
+  else if(centerY<.34||centerY>.66)pool=['boreal-taiga','temperate-forest','grassland','arid-desert','alpine-mountains','savanna'];
+  else pool=['tropical-forest','wetlands','temperate-forest','savanna','grassland','coastal-biome','arid-desert'];
+  if(rng()<.12)pool=['volcanic-caldera','glacial-fields','alpine-mountains','wetlands'];
+  const id=pool[Math.floor(rng()*pool.length)];
+  return WORLD_BIOME_PRESET_MAP.get(id)||WORLD_BIOME_PRESETS[0];
+}
+function worldGenerateBiomePatches(seed,boundary,regionName,density='standard',mix='varied',level='regional') {
+  const rng=worldSeedRandom(`${seed}:biome:${regionName}:${level}`);
+  const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),centerY=(Math.min(...ys)+Math.max(...ys))/2;
+  const requested=level==='macro'?1:(density==='compact'?2:density==='vast'?3+(rng()<.4?1:0):2+(rng()<.55?1:0));
+  const cells=worldBiomeCells(rng,boundary,requested);
+  return cells.map((polygon,index)=>{
+    const center=polygon.reduce((a,p)=>a+p.y,0)/polygon.length;
+    const preset=worldPickBiomePreset(rng,center,mix);
+    const visibility=preset.visibility||'public';
+    const suffix=regionName?` de ${regionName}`:'';
+    return {name:`${preset.label}${suffix}`,family:preset.family,subtype:preset.id,climate:preset.climate,ecology_scale:preset.ecologyScale,vegetation_scale:preset.vegetationScale,fauna_scale:preset.faunaScale,magic_intensity:preset.magicIntensity,danger_level:preset.dangerLevel,fertility:preset.fertility,visibility,color:preset.color,polygon,traits:preset.traits,flora:preset.flora,fauna:preset.fauna,resources:preset.resources,player_description:preset.description,discovery_hint:preset.hint,master_notes:preset.masterNotes,is_primary:index===0?1:0};
+  });
+}
+function worldBiomePresetForInput(subtype){return WORLD_BIOME_PRESET_MAP.get(safeText(subtype,80))||WORLD_BIOME_PRESET_MAP.get('temperate-forest');}
+
+function generateHylexWorld(input={}) {
+  const scale=['archipelago','continent','planet','star-system','galaxy'].includes(input.scale)?input.scale:'planet';
+  const geography=['islands','balanced','supercontinent','random'].includes(input.geography)?input.geography:'balanced';
+  const density=['compact','standard','vast'].includes(input.density)?input.density:'standard';
+  const biomeMix=['natural','varied','fantastic'].includes(input.biome_mix)?input.biome_mix:'varied';
+  const extentValue=Number(input.extent_value);
+  const extentUnit=['km','million-km','au','light-year'].includes(input.extent_unit)?input.extent_unit:'km';
+  const extent={value:Number.isFinite(extentValue)&&extentValue>0?Math.min(extentValue,1e15):({planet:12742,'star-system':1,galaxy:100000,continent:5000,archipelago:1000}[scale]||12742),unit:extentUnit};
+  const seed=safeText(input.seed,80)||`HYLEX-${uid().replace(/-/g,'').slice(0,12).toUpperCase()}`;
+  const rng=worldSeedRandom(seed);
+  const syllablesA=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha','Eld','Xan','My','Oth'];
+  const syllablesB=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','oriah','dun','oria','esh','amir','ath','yion','os'];
+  const usedNames=new Set();
+  const makeName=()=>{let candidate='',attempts=0;do{candidate=`${syllablesA[Math.floor(rng()*syllablesA.length)]}${syllablesB[Math.floor(rng()*syllablesB.length)]}`;attempts++;}while(usedNames.has(candidate)&&attempts<100);if(usedNames.has(candidate))candidate+=`-${usedNames.size+1}`;usedNames.add(candidate);return candidate;};
+  const colorSet=['#668c74','#8f9a62','#a17a55','#657fa1','#8b719e','#b18b58','#4e8c8b','#9a6e69','#7791a8','#8a8659'];
+  const densityConfig={compact:{land:5,territories:3},standard:{land:7,territories:4},vast:{land:10,territories:6}}[density];
+  let count=densityConfig.land;
+  if(geography==='islands')count=Math.min(10,density==='compact'?7:density==='standard'?9:10);
+  if(geography==='supercontinent')count=density==='vast'?3:1;
+  if(geography==='balanced'&&scale==='continent')count=1;
+  if(scale==='archipelago')count=Math.max(count,geography==='supercontinent'?2:8);
+  const regionsPerLand=densityConfig.territories;
+  const landmasses=[];
+  const nameType=({archipelago:'Ilha',continent:'Região continental',planet:'Continente','star-system':'Sistema estelar',galaxy:'Setor galáctico'})[scale];
+  for(let i=0;i<count;i++) {
+    let cx=.15+rng()*.7,cy=.16+rng()*.68,rx,ry;
+    if(geography==='islands'||scale==='archipelago'){rx=.035+rng()*.065;ry=.035+rng()*.085;}
+    else if(geography==='supercontinent'&&i===0){cx=.5;cy=.5;rx=.34;ry=.39;}
+    else if(geography==='supercontinent'){rx=.045+rng()*.065;ry=.045+rng()*.075;}
+    else if(geography==='balanced'){
+      const cols=Math.ceil(Math.sqrt(count)),rows=Math.ceil(count/cols),col=i%cols,row=Math.floor(i/cols);
+      cx=(col+.5)/cols+(rng()-.5)*.08;cy=(row+.5)/rows+(rng()-.5)*.08;rx=.085+rng()*.035;ry=.09+rng()*.035;
+    } else {rx=.075+rng()*.12;ry=.09+rng()*.13;}
+    const polygon=worldMakeLandmass(rng,cx,cy,rx,ry,18,.16);
+    const name=makeName();
+    const localBoundary=worldMakeLandmass(rng,.5,.5,.435,.425,22,.13);
+    const territories=worldVoronoiRegions(rng,localBoundary,regionsPerLand,colorSet,(j)=>`${makeName()} ${['do Norte','do Sul','Central','Oriental','Ocidental','das Terras Altas'][j%6]}`);
+    const biomeSeed=`${seed}:${name}`;
+    const macroBiomes=worldGenerateBiomePatches(biomeSeed,polygon,name,density,biomeMix,'macro');
+    for(const territory of territories)territory.biomes=worldGenerateBiomePatches(biomeSeed,territory.polygon,territory.name,density,biomeMix,'regional');
+    landmasses.push({name,type:nameType,polygon,color:colorSet[i%colorSet.length],boundary:localBoundary,territories,biomes:macroBiomes});
+  }
+  const label=({archipelago:'Arquipélago',continent:'Continente',planet:'Planeta','star-system':'Sistema estelar',galaxy:'Galáxia'})[scale];
+  const biomeList=landmasses.flatMap(l=>[...(l.biomes||[]),...l.territories.flatMap(t=>t.biomes||[])]);
+  return {name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:nameType,landmasses,summary:{landmasses:landmasses.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),biomes:biomeList.length,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length}};
+}
+
 function bytesToBase64(bytes) {
   let binary = '';
   for (const b of bytes) binary += String.fromCharCode(b);
@@ -75,7 +275,11 @@ async function getAuth(request, env) {
   const token = cookieValue(request, COOKIE_NAME);
   if (!token) return null;
   const tokenHash = await sha256(token);
-  const row = await env.DB.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.status, u.must_change_password, u.temporary_password_used
+  const row = await env.DB.prepare(`SELECT u.id, u.username, u.display_name,
+    CASE WHEN EXISTS(SELECT 1 FROM hv_platform_admins pa WHERE pa.user_id=u.id AND pa.status='active') THEN 'master' ELSE 'player' END AS role,
+    EXISTS(SELECT 1 FROM hv_platform_admins pa WHERE pa.user_id=u.id AND pa.status='active') AS is_platform_admin,
+    EXISTS(SELECT 1 FROM hv_platform_admins pa WHERE pa.user_id=u.id AND pa.status='active' AND pa.access_level='owner') AS is_platform_owner,
+    u.status, u.must_change_password, u.temporary_password_used
     FROM sessions s JOIN users u ON u.id=s.user_id
     WHERE s.token_hash=? AND s.expires_at > datetime('now') AND u.status='active'`).bind(tokenHash).first();
   return row || null;
@@ -84,6 +288,26 @@ function requireRole(user, role = 'player') {
   if (!user) return fail('Autenticação necessária.', 401);
   if (role === 'master' && user.role !== 'master') return fail('Acesso exclusivo do Mestre.', 403);
   return null;
+}
+function requirePlatformOwner(user) {
+  const authError=requireRole(user,'master');
+  if(authError)return authError;
+  if(!user.is_platform_owner)return fail('Somente o responsável principal pode administrar os acessos de Mestre.',403);
+  return null;
+}
+async function adminEditLockError(env,user,targetType,targetId) {
+  const lock=await env.DB.prepare(`SELECT l.holder_user_id,u.display_name FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id
+    WHERE l.target_type=? AND l.target_id=? AND l.expires_at>datetime('now')`).bind(targetType,targetId).first();
+  if(lock&&lock.holder_user_id!==user?.id)return fail(`Este registro está reservado para edição por ${lock.display_name}. A reserva expira automaticamente.`,423);
+  return null;
+}
+function stableAdminJson(value) {
+  if(Array.isArray(value))return `[${value.map(stableAdminJson).join(',')}]`;
+  if(value&&typeof value==='object')return `{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${stableAdminJson(value[k])}`).join(',')}}`;
+  return JSON.stringify(value);
+}
+function sortAdminPermissions(items) {
+  return [...items].sort((a,b)=>{for(const key of ['module','action','mode_scope']){if(a[key]===b[key])continue;return a[key]<b[key]?-1:1;}return 0;});
 }
 async function hasPermission(env, user, module, action, mode = 'both') {
   if (!user) return false;
@@ -323,6 +547,390 @@ async function createDailyCardClosing(env, at = new Date()) {
   return {closingId,periodKey,periodStart:sqlUtc(start),periodEnd:sqlUtc(end)};
 }
 
+function worldRandomPointInPolygon(rng,polygon){
+  if(!Array.isArray(polygon)||polygon.length<3)return {x:.5,y:.5};
+  const xs=polygon.map(p=>Number(p.x)),ys=polygon.map(p=>Number(p.y)),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  for(let i=0;i<1500;i++){const p={x:minX+rng()*(maxX-minX||.001),y:minY+rng()*(maxY-minY||.001)};if(worldPointInPolygon(p,polygon))return p;}
+  return {x:clamp(polygon.reduce((n,p)=>n+Number(p.x||0),0)/polygon.length,0,1),y:clamp(polygon.reduce((n,p)=>n+Number(p.y||0),0)/polygon.length,0,1)};
+}
+function worldLoreJson(value,fallback={}){try{if(typeof value==='string'){const parsed=JSON.parse(value);return parsed&&typeof parsed==='object'?parsed:fallback;}return value&&typeof value==='object'?value:fallback;}catch{return fallback;}}
+function worldLoreDateAfter(days){return new Date(Date.now()+Math.max(0,days)*86400000).toISOString();}
+function worldCheckChance(attributeValue,difficulty){
+  const attribute=clamp(asInt(attributeValue,10),1,1000);
+  return clamp(55+Math.floor((attribute-10)*0.6)-Math.floor(clamp(asInt(difficulty,10),0,100)*0.35),5,95);
+}
+function worldResourceKey(value){
+  return safeText(value,100).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,90)||`resource-${uid().slice(0,8)}`;
+}
+function worldResourceCategory(name){
+  const n=String(name||'').toLowerCase();
+  if(/frut|gr[aã]o|alimento|pesca|carne|comida|mel|peixe/.test(n))return 'food';
+  if(/erva|planta|flor|medic|raiz|folha/.test(n))return 'herb';
+  if(/madeira|lenha|tronco|fibra|madeira/.test(n))return 'wood';
+  if(/cristal|gema|pedra preciosa/.test(n))return 'crystal';
+  if(/mana|arcano|ess[eê]ncia|m[aá]gic|r[uú]nic/.test(n))return 'arcane';
+  if(/[aá]gua|fonte|nascente|sal/.test(n))return 'water';
+  if(/min[eé]rio|ferro|cobre|ouro|prata|carv[aã]o|metal/.test(n))return 'mineral';
+  return 'misc';
+}
+async function worldRewardRequirementsMet(env,reward,character,context={}){
+  const conditions=worldLoreJson(reward?.conditions_json,{});
+  const minAttributes=conditions.min_attributes&&typeof conditions.min_attributes==='object'?conditions.min_attributes:{};
+  const attributeKeys=['strength','vigor','perception','intelligence'];
+  const requestedAttributes=Object.entries(minAttributes).filter(([key,value])=>attributeKeys.includes(key)&&Number(value)>0);
+  if(requestedAttributes.length){
+    const attributes=await env.DB.prepare('SELECT strength,vigor,perception,intelligence FROM scene_attributes WHERE character_id=?').bind(character.id).first()||{};
+    const missing=requestedAttributes.filter(([key,value])=>Number(attributes[key]||0)<Number(value));
+    if(missing.length)return {ok:false,reason:`Atributos mínimos não atendidos: ${missing.map(([key,value])=>`${key} ${value}`).join(', ')}.`};
+  }
+  const requiredDiscoveries=Array.isArray(conditions.required_discovery_ids)?conditions.required_discovery_ids.map(x=>safeText(x,80)).filter(Boolean):[];
+  if(requiredDiscoveries.length){
+    const placeholders=requiredDiscoveries.map(()=>'?').join(',');
+    const rows=await env.DB.prepare(`SELECT DISTINCT discovery_id FROM world_exploration_attempts WHERE character_id=? AND outcome='success' AND discovery_id IN (${placeholders})`).bind(character.id,...requiredDiscoveries).all();
+    const found=new Set((rows.results||[]).map(x=>x.discovery_id));
+    const missing=requiredDiscoveries.filter(id=>!found.has(id));
+    if(missing.length)return {ok:false,reason:'Ainda existem descobertas obrigatórias não realizadas.'};
+  }
+  const requiredItems=Array.isArray(conditions.required_items)?conditions.required_items:[];
+  for(const requirement of requiredItems){
+    const itemName=safeText(typeof requirement==='string'?requirement:requirement?.name,140);
+    const quantity=Math.max(1,asInt(typeof requirement==='object'?requirement.quantity:1,1));
+    if(!itemName)continue;
+    const inventory=await env.DB.prepare('SELECT quantity FROM scene_inventory WHERE character_id=? AND item_name=?').bind(character.id,itemName).first();
+    if(Number(inventory?.quantity||0)<quantity)return {ok:false,reason:`É necessário possuir ${quantity} × ${itemName}.`};
+  }
+  if(Number(conditions.min_encounter_difficulty||0)>0&&context.encounterId){
+    const encounter=await env.DB.prepare('SELECT difficulty FROM world_encounters WHERE id=?').bind(context.encounterId).first();
+    if(Number(encounter?.difficulty||0)<Number(conditions.min_encounter_difficulty))return {ok:false,reason:'A dificuldade mínima do encontro não foi atingida.'};
+  }
+  return {ok:true,reason:''};
+}
+async function worldDeliverReward(env,reward,character,userId,context={}){
+  if(!reward||!character)return {status:'pending',message:'Recompensa sem personagem associado.'};
+  const requirements=await worldRewardRequirementsMet(env,reward,character,context);
+  if(!requirements.ok)return {status:'conditions-not-met',message:requirements.reason};
+  const claimId=uid(),quantity=clamp(asInt(reward.quantity,1),0,1000000),type=reward.reward_type,isRepeatable=Number(reward.repeatable)?1:0;
+  // Reserva antes de creditar o item/moeda. O índice único impede duplicidade mesmo
+  // quando duas requisições chegam praticamente ao mesmo tempo.
+  const reservation=await env.DB.prepare(`INSERT OR IGNORE INTO world_reward_claims(id,reward_id,encounter_id,discovery_id,user_id,character_id,quantity,delivery_status,delivery_note,is_repeatable) VALUES(?,?,?,?,?,?,?,'pending','Processando entrega.',?)`)
+    .bind(claimId,reward.id,context.encounterId||null,context.discoveryId||null,userId,character.id,quantity,isRepeatable).run();
+  if(!(Number(reservation?.meta?.changes||0)>0))return {status:'already-claimed',message:'Esta recompensa já foi recebida ou reservada por este personagem.'};
+  let status='issued',note='';
+  try{
+    if(type==='currency'){
+      const amount=clamp(asInt(reward.currency_amount,0),0,2147483647);
+      if(amount>0){
+        const transactionId=uid(),reason=`Recompensa do Hylex World: ${safeText(reward.name,120)}`;
+        await env.DB.batch([
+          env.DB.prepare(`INSERT INTO scene_wallets(user_id,balance) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET balance=scene_wallets.balance+excluded.balance,updated_at=datetime('now')`).bind(userId,amount),
+          env.DB.prepare(`INSERT INTO wallet_transactions(id,user_id,mode,delta,balance_after,reason,created_by) SELECT ?,user_id,'scene',?,balance,?,? FROM scene_wallets WHERE user_id=?`).bind(transactionId,amount,reason,userId,userId)
+        ]);
+        note=`${amount} moedas adicionadas à carteira de Fichas.`;
+      }else{status='pending';note='Valor de moeda não configurado.';}
+    }else if(type==='item'||type==='resource'){
+      const itemName=safeText(reward.item_name,140)||safeText(reward.name,140);
+      if(!itemName||quantity<=0){status='pending';note='Item ou quantidade da recompensa não configurado.';}
+      else{
+        const itemCategory=type==='resource'?'Recurso':'Recompensa',description=safeText(reward.description,1000)||'Recompensa obtida no Hylex World.';
+        await env.DB.batch([
+          env.DB.prepare('INSERT OR IGNORE INTO scene_items(id,name,category,description,stackable) VALUES(?,?,?,?,1)').bind(uid(),itemName,itemCategory,description),
+          env.DB.prepare(`INSERT INTO scene_inventory(id,character_id,item_id,item_name,category,quantity,description) SELECT ?,?,id,?,?,?,? FROM scene_items WHERE name=? ON CONFLICT(character_id,item_name) DO UPDATE SET quantity=scene_inventory.quantity+excluded.quantity,updated_at=datetime('now')`).bind(uid(),character.id,itemName,itemCategory,quantity,description,itemName)
+        ]);
+        note=`${quantity} × ${itemName} adicionado ao inventário.`;
+      }
+    }else{
+      status='pending';note=type==='unlock'?'Desbloqueio registrado para integração com a progressão.':'Recompensa personalizada aguardando entrega pelo Mestre.';
+    }
+  }catch(error){
+    await env.DB.prepare("UPDATE world_reward_claims SET delivery_status='revoked',delivery_note='Entrega interrompida por erro; pode ser tentada novamente.' WHERE id=?").bind(claimId).run();
+    throw error;
+  }
+  // Se a entrega foi concluída, manter a reserva em caso de falha ao registrar o status
+  // é mais seguro do que liberar uma segunda entrega acidental.
+  await env.DB.prepare('UPDATE world_reward_claims SET delivery_status=?,delivery_note=? WHERE id=?').bind(status,note,claimId).run();
+  return {status,message:note,claim_id:claimId};
+}
+function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],createdBy=''){
+  const rng=worldSeedRandom(`${seed}:lore:${territory.name}`),polygon=territory.polygon||[];
+  const makeName=()=>{const a=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha'];const b=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','dun','esh'];return a[Math.floor(rng()*a.length)]+b[Math.floor(rng()*b.length)];};
+  const point=()=>worldRandomPointInPolygon(rng,polygon),primary=[...(biomes||[])].sort((a,b)=>(b.is_primary?1:0)-(a.is_primary?1:0))[0]||{};
+  const subtype=primary.subtype||'temperate-forest',danger=Math.max(1,...(biomes||[]).map(b=>Number(b.danger_level||1))),biomeId=primary.id||null;
+  const civilizations=[],settlements=[],networks=[],nodes=[],entities=[],discoveries=[];
+  const speciesPool=[['Humanos','surface'],['Elfos','surface'],['Povos-fera','surface'],['Orcs','surface'],['Anões','underground'],['Gigantes','surface'],['Draconatos','surface'],['Feéricos','isolated'],['Nômades das estepes','nomadic']];
+  const [species,speciesType]=speciesPool[Math.floor(rng()*speciesPool.length)];
+  const addDiscovery=(data)=>discoveries.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,...data,point:point()});
+  const hiddenDwarves=subtype==='subterranean-runic-domain'||(rng()<.085&&primary.family!=='natural');
+  let civilizationId=null;
+  if(hiddenDwarves){
+    civilizationId=uid();
+    civilizations.push({id:civilizationId,map_id:mapId,region_id:regionId,biome_id:biomeId,name:`Clã Rúnico de ${makeName()}`,species:'Anões subterrâneos',civilization_type:'underground',population_estimate:Math.floor(1800+rng()*18200),government:'Conselho dos Salões',social_structure:'Clãs de ofício e casas ancestrais',culture:'Tradição rúnica; arquitetura e ferramentas construídas em escala deliberadamente monumental para disfarçar a proporção de seus habitantes.',disposition:'wary',technology_level:'rúnica avançada',visibility:'secret',player_name:'',player_description:'',reveal_conditions_json:{observation_dc:18,investigation_dc:16,magic_dc:20,conditions:['Encontrar marcas rúnicas em posição específica','Compreender ou obter uma pedra rúnica compatível']},master_notes:'A cidade superficial funciona como disfarce. A civilização vive em salões subterrâneos e utiliza uma rede de runas pareadas para teletransporte.',created_by:createdBy});
+    settlements.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,civilization_id:null,name:`Cidade Antiga de ${makeName()}`,settlement_type:'ruins',surface_status:'abandoned',concealment:'disguised',...point(),population_estimate:0,infrastructure:38,prosperity:0,visibility:'public',player_name:'Cidade antiga aparentemente abandonada',player_description:'Uma cidade de pedra tomada pela vegetação. Não há sinais evidentes de moradores, embora algumas construções pareçam receber manutenção ocasional.',access_conditions:'A exploração superficial não revela a entrada real.',master_notes:'Disfarce deliberado da cidade subterrânea dos anões. Algumas estruturas são cenográficas e outras escondem os acessos.',created_by:createdBy});
+    const undergroundName=`Salões de ${makeName()}`;
+    const undergroundId=uid();
+    settlements.push({id:undergroundId,map_id:mapId,region_id:regionId,biome_id:biomeId,civilization_id:civilizationId,name:undergroundName,settlement_type:'underground-city',surface_status:'underground',concealment:'underground',...point(),population_estimate:civilizations[0].population_estimate,infrastructure:91,prosperity:76,visibility:'secret',player_name:'',player_description:'',access_conditions:'Acesso por runas de teletransporte pareadas e ativadas por pedra rúnica no ponto correto.',master_notes:'Cidade subterrânea ativa. Não revelar aos jogadores antes de uma descoberta válida.',created_by:createdBy});
+    const networkId=uid(),networkName=`Rede Rúnica ${makeName()}`;
+    networks.push({id:networkId,map_id:mapId,region_id:regionId,civilization_id:civilizationId,name:networkName,network_type:'teleportation',activation_requirement:'Pedra rúnica compatível posicionada sobre a inscrição e ativação na orientação correta.',access_rule:'As duas runas formam um par. O toque no ponto correto transporta o portador para a runa correspondente.',visibility:'secret',master_notes:'Rede de teletransporte dos anões. Nós pareados permanecem estáveis; cada par tem um código compartilhado.',created_by:createdBy});
+    const pairKey=`pair-${makeName()}`;
+    nodes.push({id:uid(),network_id:networkId,map_id:mapId,settlement_id:null,name:'Runa da Cidade Superficial',pair_key:pairKey,...point(),status:'active',activation_hint:'A pedra deve tocar o centro da inscrição e ser girada até alinhar os símbolos.',master_notes:'Ponto de origem escondido na cidade aparentemente abandonada.'});
+    nodes.push({id:uid(),network_id:networkId,map_id:mapId,settlement_id:undergroundId,name:'Runa dos Salões Subterrâneos',pair_key:pairKey,...point(),status:'active',activation_hint:'A runa responde à mesma pedra rúnica utilizada na superfície.',master_notes:'Destino pareado dentro da cidade dos anões.'});
+    addDiscovery({title:'A passagem sob a cidade abandonada',discovery_type:'runic-gateway',reveals_json:{civilization_ids:[civilizationId],settlement_ids:[undergroundId],network_ids:[networkId]},status:'undiscovered',visibility:'hidden',observation_dc:18,investigation_dc:16,magic_dc:20,conditions_json:{tests:['observation','investigation','arcana'],requirements:['examinar a inscrição','possuir ou obter uma pedra rúnica compatível']},reward_json:{type:'access',description:'Acesso à cidade subterrânea e à rede de teletransporte.'},player_hint:'Algumas pedras da cidade possuem marcas regulares demais para serem desgaste natural.',master_notes:'Revela os anões subterrâneos, a entrada e a mecânica das runas.'});
+  } else {
+    const hasCivilization=rng()<.82;
+    if(hasCivilization){
+      civilizationId=uid();const popBase=Math.floor(900+rng()*95000),government=['Monarquia','Conselho de anciãos','República mercantil','Clãs tribais','Teocracia','Confederação'][Math.floor(rng()*6)];
+      civilizations.push({id:civilizationId,map_id:mapId,region_id:regionId,biome_id:biomeId,name:`${species} de ${makeName()}`,species,civilization_type:subtype==='giant-homeland'?'surface':speciesType,population_estimate:subtype==='giant-homeland'?Math.floor(250+rng()*4200):popBase,government,social_structure:['Casas familiares','Cidades-estado','Clãs regionais','Ordens e guildas'][Math.floor(rng()*4)],culture:`Cultura moldada por ${primary.label||'este território'} e seus recursos.`,disposition:['friendly','neutral','wary','hostile'][Math.floor(rng()*4)],technology_level:['artesanal','medieval','arcana comum','magitech','ancestral'][Math.floor(rng()*5)],visibility:rng()<.12?'hinted':'public',player_name:`${species} de ${territory.name}`,player_description:`${species} habitam esta região. Suas comunidades se adaptaram às condições ambientais locais.`,reveal_conditions_json:{known_by_default:rng()<.75,discovery:'Contato, exploração ou informação histórica local.'},master_notes:`População estimada: ${popBase.toLocaleString('pt-BR')}. Perfil sociocultural gerado para ser refinado pelo Mestre.`,created_by:createdBy});
+    }
+    if(civilizationId||rng()<.7){
+      const giant=subtype==='giant-homeland',settlementType=giant?'town':(rng()<.12?'city':rng()<.45?'town':rng()<.75?'village':'outpost');
+      const settlementName=giant?`Salão dos Passos Altos de ${makeName()}`:`${['Porto','Vila','Cidade','Refúgio','Bastião','Povoado'][Math.floor(rng()*6)]} ${makeName()}`;
+      settlements.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,civilization_id:civilizationId,name:settlementName,settlement_type:settlementType,surface_status:'inhabited',concealment:'none',...point(),population_estimate:giant?Math.floor(300+rng()*4000):Math.floor(100+rng()*26000),infrastructure:Math.floor(15+rng()*80),prosperity:Math.floor(10+rng()*85),visibility:'public',player_name:settlementName,player_description:`${giant?'Assentamento de proporções monumentais.':'Assentamento'} integrado ao ambiente local.`,access_conditions:'Acesso por rotas regionais.',master_notes:'Assentamento gerado automaticamente; valores iniciais podem ser ajustados pelo Mestre.',created_by:createdBy});
+    }
+  }
+  if(subtype==='phoenix-sanctuary'){
+    const returnDays=Math.floor(12+rng()*34),eggDays=returnDays+Math.floor(2+rng()*7),postReturnDays=eggDays-returnDays,incubationDays=Math.floor(28+rng()*42);
+    const phoenixId=uid();entities.push({id:phoenixId,map_id:mapId,region_id:regionId,biome_id:biomeId,name:`Fênix Primordial de ${makeName()}`,species:'Fênix',entity_kind:'boss',classification:'Lendária',threat_level:10,temperament:'Protetora e territorial',...point(),personality_json:{temperament:'protetora e territorial',intelligence:'ancestral',attitude_to_intruders:'observa a distância e reage à aproximação do ninho',bonding:'não aceita submissão; reconhece respeito e conduta',nest_care:'retorna para proteger o ovo durante o período de incubação'},behavior_json:{territorial:true,patrol:'circular',nest_guarding:true,aggression:'escalonada conforme aproximação e ameaça',retreat:'pode abandonar temporariamente o território para buscar energia'},lifecycle_json:{phase:'away-from-nest',phase_index:0,phases:[{id:'away-from-nest',label:'Afastada do ninho',duration_days:returnDays},{id:'returned-to-nest',label:'Retorno ao ninho',duration_days:postReturnDays},{id:'egg-laid',label:'Postura do ovo',duration_days:1},{id:'protecting-egg',label:'Protegendo o ovo',duration_days:incubationDays},{id:'incubation-complete',label:'Incubação concluída',duration_days:30}],return_in_days:returnDays,egg_available_in_days:eggDays,incubation_days:incubationDays,egg_care:'A Fênix retorna e protege o ovo; a presença de intrusos altera sua reação.',cycle:'afastamento → retorno → postura → proteção → eclosão'},cycle_state:'away-from-nest',next_cycle_at:worldLoreDateAfter(returnDays),egg_available_at:worldLoreDateAfter(eggDays),reward_json:{type:'unique-egg',name:'Ovo de Fênix',availability:'condicional ao ciclo de reprodução e à sobrevivência da criatura'},visibility:'hinted',player_name:'Presença ígnea lendária',player_description:'O território apresenta sinais de uma criatura de poder extraordinário. A recompensa potencial é incerta e o risco é extremo.',master_notes:'A Fênix está temporariamente afastada do ninho. Retorno estimado em '+returnDays+' dias; postura/ovo disponível em aproximadamente '+eggDays+' dias. O ovo não é garantido: depende do ciclo e da decisão do Mestre.',created_by:createdBy});
+    addDiscovery({title:'O ninho da Fênix Primordial',discovery_type:'legendary-entity',status:'undiscovered',visibility:'hinted',reveals_json:{entity_ids:[phoenixId]},observation_dc:25,investigation_dc:23,magic_dc:24,conditions_json:{requirements:['alcançar o território sem provocar uma reação fatal','observar os sinais de retorno','sobreviver até o momento adequado']},reward_json:{type:'legendary-egg',description:'Possível ovo de Fênix, condicionado ao ciclo de reprodução e à resolução narrativa.'},player_hint:'Há sinais de que uma entidade ígnea lendária retorna periodicamente a este território.',master_notes:'A identidade, o ciclo de reprodução e a condição do ovo são revelados apenas depois da descoberta validada.'});
+  } else if(danger>=4&&rng()<.72){
+    const names=['Guardião das Profundezas','Colosso de Cinzas','Predador Ancestral','Sentinela do Véu','Devorador de Cristais'];
+    entities.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,name:`${names[Math.floor(rng()*names.length)]} de ${makeName()}`,species:'Entidade territorial',entity_kind:rng()<.65?'boss':'guardian',classification:'Ameaça regional',threat_level:Math.max(5,Math.ceil(danger*1.5)),temperament:['territorial','hostil','protetor','indiferente'][Math.floor(rng()*4)],...point(),personality_json:{temperament:'territorial',intelligence:'instintiva ou elevada',motivation:'proteger território, ninho ou recurso'},behavior_json:{territorial:true,warning_signs:['rastros','alterações ambientais','vocalizações'],reaction:'varia conforme invasão do território'},lifecycle_json:{phase:'stable',seasonal_activity:'variável'},cycle_state:'stable',reward_json:{type:'materials',description:'Recursos e recompensas definidos pelo Mestre após a resolução do encontro.'},visibility:'hinted',player_name:'Presença hostil de grande porte',player_description:'Há sinais de uma criatura ou guardião extremamente perigoso na região.',master_notes:'Entidade gerada automaticamente. O perfil pode ser desenvolvido pelo Mestre antes de um encontro.',created_by:createdBy});
+  }
+  if(!discoveries.length||rng()<.78){
+    const mentor=rng()<.22;
+    addDiscovery({title:mentor?`O mestre oculto de ${makeName()}`:`Segredo esquecido de ${makeName()}`,discovery_type:mentor?'hidden-mentor':'secret-site',status:'undiscovered',visibility:rng()<.35?'hinted':'hidden',observation_dc:mentor?22:Math.floor(12+rng()*9),investigation_dc:mentor?20:Math.floor(12+rng()*9),magic_dc:mentor?18:Math.floor(rng()*16),conditions_json:mentor?{tests:['observation','investigation'],requirements:['explorar o ponto isolado','demonstrar disciplina ou curiosidade'] }:{tests:['observation','investigation','survival'],requirements:['inspecionar sinais locais','encontrar a entrada ou mecanismo']},reward_json:mentor?{type:'unique-teaching',description:'Aprendizado de uma arte marcial ou técnica singular, sujeito à aprovação do Mestre.'}:{type:'secret-discovery',description:'Local, conhecimento ou recurso incomum.'},player_hint:mentor?'Um ponto aparentemente sem importância parece guardar vestígios de uma presença antiga.':'Há um detalhe discreto na paisagem que não combina com o restante do ambiente.',master_notes:mentor?'Exemplo de descoberta improvável: um mestre isolado no alto de uma elevação modesta ensina uma arte rara. Não revelar sem teste e condição narrativa.':'Segredo gerado proceduralmente; ajustar recompensa e consequências conforme a campanha.'});
+  }
+  return {civilizations,settlements,networks,nodes,entities,discoveries};
+}
+function worldLoreInsertStatements(env,lore,createdBy){
+  const out=[];
+  for(const c of lore.civilizations||[])out.push(env.DB.prepare(`INSERT INTO world_civilizations(id,map_id,region_id,biome_id,name,species,civilization_type,population_estimate,government,social_structure,culture,disposition,technology_level,visibility,player_name,player_description,reveal_conditions_json,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(c.id,c.map_id,c.region_id,c.biome_id,c.name,c.species,c.civilization_type,c.population_estimate,c.government,c.social_structure,c.culture,c.disposition,c.technology_level,c.visibility,c.player_name,c.player_description,JSON.stringify(c.reveal_conditions_json||{}),c.master_notes,createdBy));
+  for(const s of lore.settlements||[])out.push(env.DB.prepare(`INSERT INTO world_settlements(id,map_id,region_id,biome_id,civilization_id,name,settlement_type,surface_status,concealment,x,y,population_estimate,infrastructure,prosperity,visibility,player_name,player_description,access_conditions,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(s.id,s.map_id,s.region_id,s.biome_id,s.civilization_id,s.name,s.settlement_type,s.surface_status,s.concealment,s.x,s.y,s.population_estimate,s.infrastructure,s.prosperity,s.visibility,s.player_name,s.player_description,s.access_conditions,s.master_notes,createdBy));
+  for(const n of lore.networks||[])out.push(env.DB.prepare(`INSERT INTO world_rune_networks(id,map_id,region_id,civilization_id,name,network_type,activation_requirement,access_rule,visibility,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(n.id,n.map_id,n.region_id,n.civilization_id,n.name,n.network_type,n.activation_requirement,n.access_rule,n.visibility,n.master_notes,createdBy));
+  for(const n of lore.nodes||[])out.push(env.DB.prepare(`INSERT INTO world_rune_nodes(id,network_id,map_id,settlement_id,name,pair_key,x,y,status,activation_hint,master_notes) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(n.id,n.network_id,n.map_id,n.settlement_id,n.name,n.pair_key,n.x,n.y,n.status,n.activation_hint,n.master_notes));
+  for(const e of lore.entities||[])out.push(env.DB.prepare(`INSERT INTO world_entities(id,map_id,region_id,biome_id,name,species,entity_kind,classification,threat_level,x,y,temperament,personality_json,behavior_json,lifecycle_json,cycle_state,next_cycle_at,egg_available_at,reward_json,visibility,player_name,player_description,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(e.id,e.map_id,e.region_id,e.biome_id,e.name,e.species,e.entity_kind,e.classification,e.threat_level,e.x,e.y,e.temperament,JSON.stringify(e.personality_json||{}),JSON.stringify(e.behavior_json||{}),JSON.stringify(e.lifecycle_json||{}),e.cycle_state,e.next_cycle_at||null,e.egg_available_at||null,JSON.stringify(e.reward_json||{}),e.visibility,e.player_name,e.player_description,e.master_notes,createdBy));
+  for(const d of lore.discoveries||[])out.push(env.DB.prepare(`INSERT INTO world_discoveries(id,map_id,region_id,biome_id,title,discovery_type,status,visibility,x,y,observation_dc,investigation_dc,magic_dc,conditions_json,reward_json,reveals_json,player_hint,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(d.id,d.map_id,d.region_id,d.biome_id,d.title,d.discovery_type,d.status,d.visibility,d.point.x,d.point.y,d.observation_dc,d.investigation_dc,d.magic_dc,JSON.stringify(d.conditions_json||{}),JSON.stringify(d.reward_json||{}),JSON.stringify(d.reveals_json||{}),d.player_hint,d.master_notes,createdBy));
+  return out;
+}
+
+function buildWorldBiomeInsert(env,id,mapId,regionId,biome,createdBy){
+  return env.DB.prepare(`INSERT INTO world_map_biomes(id,map_id,region_id,name,family,subtype,climate,ecology_scale,vegetation_scale,fauna_scale,magic_intensity,danger_level,fertility,visibility,color,polygon_json,traits_json,flora_json,fauna_json,resources_json,player_description,discovery_hint,master_notes,is_primary,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .bind(id,mapId,regionId,safeText(biome.name,120)||'Bioma sem nome',safeText(biome.family,40)||'natural',safeText(biome.subtype,80)||'temperate-forest',safeText(biome.climate,100),safeText(biome.ecology_scale,40)||'normal',safeText(biome.vegetation_scale,40)||'normal',safeText(biome.fauna_scale,40)||'normal',clamp(asInt(biome.magic_intensity),0,100),clamp(asInt(biome.danger_level,1),1,5),clamp(asInt(biome.fertility),0,100),['public','hinted','hidden','secret'].includes(biome.visibility)?biome.visibility:'public',/^#[0-9a-f]{6}$/i.test(biome.color||'')?biome.color:'#5b8065',JSON.stringify(Array.isArray(biome.polygon)?biome.polygon:[]),JSON.stringify(Array.isArray(biome.traits)?biome.traits:[]),JSON.stringify(Array.isArray(biome.flora)?biome.flora:[]),JSON.stringify(Array.isArray(biome.fauna)?biome.fauna:[]),JSON.stringify(Array.isArray(biome.resources)?biome.resources:[]),safeText(biome.player_description,1600),safeText(biome.discovery_hint,1000),safeText(biome.master_notes,3000),biome.is_primary?1:0,createdBy);
+}
+
+function worldSimulationStatDefaults(civilization){
+  const population=Math.max(0,Number(civilization?.population_estimate||0));
+  return {population,military_power:Math.max(100,Math.round(population*.025)),treasury:Math.max(1000,Math.round(population*.5)),morale:55,supplies:60,stability:55};
+}
+
+async function worldAdvanceSimulationCycle(env,mapId,days,actorId=null,source='manual',at=new Date()){
+  days=clamp(asInt(days,1),1,365);
+  const map=await env.DB.prepare('SELECT id,name FROM world_maps WHERE id=?').bind(mapId).first();
+  if(!map)return {ok:false,status:404,message:'Mapa não encontrado.'};
+  await env.DB.prepare(`INSERT OR IGNORE INTO world_simulation_state(map_id,world_day,current_cycle,mode,days_per_tick,interval_minutes) VALUES(?,1,0,'paused',1,60)`).bind(mapId).run();
+  const state=await env.DB.prepare('SELECT * FROM world_simulation_state WHERE map_id=?').bind(mapId).first();
+  const dayStart=Math.max(1,Number(state.world_day||1)),dayEnd=dayStart+days,cycleNumber=Number(state.current_cycle||0)+1;
+  let cycleId=uid();
+  const existingCycle=await env.DB.prepare('SELECT id,status,created_at FROM world_simulation_cycles WHERE map_id=? AND cycle_number=?').bind(mapId,cycleNumber).first();
+  if(existingCycle){
+    const ageMs=Date.now()-Date.parse(String(existingCycle.created_at||'' ).replace(' ','T')+'Z');
+    if(existingCycle.status==='completed')return {ok:false,status:409,message:'Este ciclo já foi concluído. Atualize o mapa para carregar o calendário mais recente.'};
+    if(existingCycle.status==='processing'&&Number.isFinite(ageMs)&&ageMs<10*60*1000)return {ok:false,status:409,message:'Outro ciclo está sendo processado para este mundo. Aguarde a conclusão e atualize a página.'};
+    cycleId=existingCycle.id;
+    const takeover=await env.DB.prepare(`UPDATE world_simulation_cycles SET day_start=?,day_end=?,days_advanced=?,source=?,status='processing',summary_json='{}',created_by=?,completed_at=NULL,created_at=strftime('%Y-%m-%d %H:%M:%f','now') WHERE id=? AND status=? AND created_at=?`)
+      .bind(dayStart,dayEnd,days,source,actorId,cycleId,existingCycle.status,existingCycle.created_at).run();
+    if(!(Number(takeover?.meta?.changes||0)>0))return {ok:false,status:409,message:'Outro ciclo assumiu o processamento deste mundo. Atualize a página e tente novamente.'};
+  }else{
+    const reservation=await env.DB.prepare(`INSERT OR IGNORE INTO world_simulation_cycles(id,map_id,cycle_number,day_start,day_end,days_advanced,source,status,summary_json,created_by) VALUES(?,?,?,?,?,?,?,'processing','{}',?)`)
+      .bind(cycleId,mapId,cycleNumber,dayStart,dayEnd,days,source,actorId).run();
+    if(!(Number(reservation?.meta?.changes||0)>0))return {ok:false,status:409,message:'Outro ciclo está sendo processado para este mundo. Atualize a página e tente novamente.'};
+  }
+
+  const statements=[];
+  const addEvent=(warId,frontId,regionId,eventType,visibility,publicSummary,masterNotes)=>{
+    statements.push(env.DB.prepare(`INSERT INTO world_world_events(id,map_id,war_id,front_id,region_id,event_type,world_day,visibility,public_summary,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(uid(),mapId,warId||null,frontId||null,regionId||null,eventType,dayEnd,visibility||'public',safeText(publicSummary,1000),safeText(masterNotes,3000),actorId));
+  };
+  const summary={days,dayStart,dayEnd,warsUpdated:0,frontsUpdated:0,territoriesCaptured:0,regionsAffected:0,diplomaticRelationsUpdated:0,eventsCreated:0,resourcesRegenerated:0,populationsIncreased:0,populationsDecreased:0,populationsExtinct:0};
+  const affectedRegionIds=new Set();
+  try{
+    // Leituras em lote: evita uma consulta D1 por recurso/espécie e respeita os limites por invocação.
+    const [resources,profiles,economyRows,resourceStockRows]=await Promise.all([
+      env.DB.prepare('SELECT id,stock,max_stock,regeneration_per_day FROM world_resources WHERE map_id=? AND active=1').bind(mapId).all(),
+      env.DB.prepare(`SELECT ep.*,b.fertility,b.magic_intensity,b.danger_level FROM world_ecology_profiles ep LEFT JOIN world_map_biomes b ON b.id=ep.biome_id WHERE ep.map_id=?`).bind(mapId).all(),
+      env.DB.prepare('SELECT region_id,food_security,resource_availability FROM world_region_economy WHERE map_id=?').bind(mapId).all(),
+      env.DB.prepare(`SELECT region_id,COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS cap FROM world_resources WHERE map_id=? AND active=1 AND category IN ('food','herb','water') GROUP BY region_id`).bind(mapId).all()
+    ]);
+    const economyByRegion=new Map((economyRows.results||[]).map(row=>[row.region_id,row]));
+    const resourceStockByRegion=new Map((resourceStockRows.results||[]).map(row=>[row.region_id,row]));
+    for(const resource of resources.results||[]){
+      const stock=Math.min(Number(resource.max_stock||0),Number(resource.stock||0)+Number(resource.regeneration_per_day||0)*days);
+      if(stock!==Number(resource.stock||0)){statements.push(env.DB.prepare(`UPDATE world_resources SET stock=?,updated_at=datetime('now') WHERE id=?`).bind(stock,resource.id));summary.resourcesRegenerated++;}
+    }
+    for(const profile of profiles.results||[]){
+      const economy=economyByRegion.get(profile.region_id),resourceStock=resourceStockByRegion.get(profile.region_id);
+      const food=Number(economy?.food_security??50),cap=Number(resourceStock?.cap||0),stock=Number(resourceStock?.stock||0),foodSupply=cap>0?clamp(Math.round(stock/cap*100),0,100):food;
+      const fertility=Number(profile.fertility??50),danger=Number(profile.danger_level??0),magic=Number(profile.magic_intensity??0);
+      const habitat=clamp(Math.round(fertility*.42+food*.28+foodSupply*.2+Math.min(100,magic)*.1-danger*2),0,100);
+      const before=Math.max(0,Number(profile.population_estimate||0)),rate=clamp(Number(profile.reproduction_rate||0),0,100)/10000;
+      const factor=clamp((habitat-22)/45,-1,1.6),stress=habitat<28?before*((28-habitat)/10000)*days:0;
+      let after=clamp(Math.round(before+before*rate*factor*days-stress),0,2147483647);
+      if(before>0&&after===before&&habitat<18)after=Math.max(0,before-1);
+      const delta=after-before,trend=delta>0?'growing':delta<0?'declining':'stable';
+      let activity=profile.activity_state;if(after===0){activity='extinct';summary.populationsExtinct++;}else if(habitat<20&&delta<0)activity='declining';else if(activity==='declining'&&habitat>=45)activity='active';
+      if(delta>0)summary.populationsIncreased++;else if(delta<0)summary.populationsDecreased++;
+      const note=habitat<25?'Estresse ambiental durante o avanço do calendário mundial.':habitat>72?'Habitat favorável durante o avanço do calendário mundial.':'Condições ecológicas relativamente estáveis.';
+      statements.push(env.DB.prepare(`UPDATE world_ecology_profiles SET population_estimate=?,population_trend=?,activity_state=?,last_simulated_at=datetime('now'),updated_at=datetime('now') WHERE id=?`).bind(after,trend,activity,profile.id));
+      statements.push(env.DB.prepare(`INSERT INTO world_ecology_history(id,map_id,profile_id,entity_id,days_advanced,population_before,population_after,population_delta,habitat_score,trend_before,trend_after,simulation_note,advanced_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uid(),mapId,profile.id,profile.entity_id,days,before,after,delta,habitat,profile.population_trend||'stable',trend,note,actorId));
+    }
+
+    const [warRows,civilizationRows,frontRows,controlRows,relationRows]=await Promise.all([
+      env.DB.prepare(`SELECT * FROM world_wars WHERE map_id=? AND status='active' ORDER BY created_at,id`).bind(mapId).all(),
+      env.DB.prepare(`SELECT c.*,s.id AS stats_id,s.population AS stats_population,s.military_power,s.treasury,s.morale,s.supplies,s.stability FROM world_civilizations c LEFT JOIN world_civilization_stats s ON s.civilization_id=c.id WHERE c.map_id=?`).bind(mapId).all(),
+      env.DB.prepare(`SELECT * FROM world_war_fronts WHERE map_id=? AND status IN ('active','attacker_advance','defender_advance') ORDER BY id`).bind(mapId).all(),
+      env.DB.prepare(`SELECT region_id,controller_civilization_id FROM world_territory_control WHERE map_id=?`).bind(mapId).all(),
+      env.DB.prepare(`SELECT * FROM world_political_relations WHERE map_id=? AND relation_type<>'war'`).bind(mapId).all()
+    ]);
+    const civMap=new Map((civilizationRows.results||[]).map(c=>[c.id,{row:c,population:Number(c.stats_population??c.population_estimate??0),military_power:Number(c.military_power??worldSimulationStatDefaults(c).military_power),treasury:Number(c.treasury??worldSimulationStatDefaults(c).treasury),morale:Number(c.morale??55),supplies:Number(c.supplies??60),stability:Number(c.stability??55)}]));
+    const frontsByWar=new Map();for(const front of frontRows.results||[]){if(!frontsByWar.has(front.war_id))frontsByWar.set(front.war_id,[]);frontsByWar.get(front.war_id).push(front);}
+    const controlByRegion=new Map((controlRows.results||[]).map(row=>[row.region_id,row.controller_civilization_id]));
+    const statsTouched=new Set();
+    for(const war of warRows.results||[]){
+      const attacker=civMap.get(war.aggressor_civilization_id),defender=civMap.get(war.defender_civilization_id);
+      if(!attacker||!defender)continue;
+      const fronts=frontsByWar.get(war.id)||[];
+      if(!fronts.length){
+        statements.push(env.DB.prepare(`UPDATE world_wars SET status='ceasefire',ended_world_day=?,updated_at=datetime('now') WHERE id=? AND status='active'`).bind(dayEnd,war.id));
+        statements.push(env.DB.prepare(`UPDATE world_political_relations SET relation_type='rivalry',tension=MAX(tension,65),updated_at=datetime('now') WHERE map_id=? AND ((civilization_a_id=? AND civilization_b_id=?) OR (civilization_a_id=? AND civilization_b_id=?))`).bind(mapId,war.aggressor_civilization_id,war.defender_civilization_id,war.defender_civilization_id,war.aggressor_civilization_id));
+        addEvent(war.id,null,null,'war_fronts_exhausted',war.visibility==='public'?'public':'hidden',`Os pontos de conflito de ${war.name} foram encerrados.`, 'A guerra não possuía frentes ativas e foi colocada em cessar-fogo automático.');
+        summary.warsUpdated++;summary.eventsCreated++;
+        continue;
+      }
+      let intensitySum=0,activeCount=0,frontPressure=0,activeRemaining=0;
+      for(const front of fronts){
+        intensitySum+=Number(front.intensity||1);activeCount++;
+        const totalPower=Math.max(1,attacker.military_power+defender.military_power);
+        const strength=(attacker.military_power-defender.military_power)/totalPower*28;
+        const logistics=(attacker.supplies-defender.supplies)*.12;
+        const morale=(attacker.morale-defender.morale)*.09;
+        const stability=(attacker.stability-defender.stability)*.045;
+        const rng=worldSeedRandom(`${mapId}:${war.id}:${front.id}:${dayEnd}:${cycleNumber}`);
+        const uncertainty=(rng()-.5)*8;
+        const scale=Math.sqrt(days/7)*(0.72+Number(front.intensity||1)*.1);
+        const delta=clamp(Math.round((strength+logistics+morale+stability+uncertainty)*scale),-22,22);
+        const score=clamp(Number(front.frontline_score||0)+delta,-100,100);
+        const previousStatus=front.status;
+        let status=score>=22?'attacker_advance':score<=-22?'defender_advance':'active';
+        let controlSide=front.control_side||'defender';
+        if(score>=95){status='resolved';controlSide='attacker';}
+        else if(score<=-95){status='resolved';controlSide='defender';}
+        statements.push(env.DB.prepare(`UPDATE world_war_fronts SET frontline_score=?,status=?,control_side=?,updated_at=datetime('now') WHERE id=?`).bind(score,status,controlSide,front.id));
+        if(['active','attacker_advance','defender_advance'].includes(status))activeRemaining++;
+        summary.frontsUpdated++;frontPressure+=delta;
+        if(status==='resolved'&&previousStatus!=='resolved'){
+          const newController=controlSide==='attacker'?war.aggressor_civilization_id:war.defender_civilization_id;
+          const previousController=controlByRegion.get(front.region_id)||null;
+          const territorialVisibility=front.is_public&&war.visibility==='public'?'public':'hidden';
+          statements.push(env.DB.prepare(`INSERT INTO world_territory_control(id,map_id,region_id,controller_civilization_id,control_status,visibility,changed_world_day,notes,updated_by) VALUES(?,?,?,?,'occupied',?,?,?,?) ON CONFLICT(map_id,region_id) DO UPDATE SET controller_civilization_id=excluded.controller_civilization_id,control_status='occupied',visibility=excluded.visibility,changed_world_day=excluded.changed_world_day,notes=excluded.notes,updated_by=excluded.updated_by,updated_at=datetime('now')`)
+            .bind(uid(),mapId,front.region_id,newController,territorialVisibility,dayEnd,`Território conquistado durante ${war.name}.`,actorId));
+          statements.push(env.DB.prepare(`INSERT INTO world_territory_history(id,map_id,region_id,previous_controller_id,new_controller_id,control_status,reason,world_day,changed_by) VALUES(?,?,?,?,?,'occupied',?,?,?)`)
+            .bind(uid(),mapId,front.region_id,previousController,newController,`Conquista automática na frente ${front.name} da guerra ${war.name}.`,dayEnd,actorId));
+          const winner=controlSide==='attacker'?'agressor':'defensor';
+          addEvent(war.id,front.id,front.region_id,'territory_captured',territorialVisibility,`${front.name}: o controle territorial mudou após o conflito.`,`${winner} venceu a frente. Score final: ${score}.`);
+          summary.territoriesCaptured++;summary.eventsCreated++;
+        }else if(Math.abs(delta)>=8||status!==previousStatus){
+          addEvent(war.id,front.id,front.region_id,'frontline_shift',front.is_public&&war.visibility==='public'?'public':'hidden',`${front.name}: a linha de conflito se deslocou.`,`Variação ${delta}; score ${score}; intensidade ${front.intensity}.`);summary.eventsCreated++;
+        }
+        // O território em conflito sofre consequências econômicas graduais.
+        const damage=Math.max(1,Math.round(days*Number(front.intensity||1)*.16));
+        statements.push(env.DB.prepare(`UPDATE world_region_economy SET prosperity_index=MAX(0,prosperity_index-?),food_security=MAX(0,food_security-?),stability_index=MAX(0,stability_index-?),crime_index=MIN(100,crime_index+?),price_modifier=MIN(500,price_modifier+?),updated_at=datetime('now') WHERE map_id=? AND region_id=?`)
+          .bind(damage,Math.max(1,Math.round(damage*.7)),damage,Math.max(1,Math.round(damage*.4)),Math.max(1,Math.round(damage*.6)),mapId,front.region_id));
+        // Uma frente ativa também afeta a segurança pública e a criminalidade do território.
+        const safetyLoss=Math.max(1,Math.round(days*Number(front.intensity||1)*.12));
+        statements.push(env.DB.prepare(`UPDATE world_map_regions SET security=MAX(0,security-?),crime=MIN(100,crime+?) WHERE map_id=? AND id=?`)
+          .bind(safetyLoss,Math.max(1,Math.round(safetyLoss*.45)),mapId,front.region_id));
+        if(!affectedRegionIds.has(front.region_id)){affectedRegionIds.add(front.region_id);summary.regionsAffected++;}
+      }
+      const avgIntensity=intensitySum/Math.max(1,activeCount),loss=Math.max(1,Math.round(days*avgIntensity*.28));
+      const attackerLoss=Math.max(0,Math.round(loss*(frontPressure<0?1.2:.85))),defenderLoss=Math.max(0,Math.round(loss*(frontPressure>0?1.2:.85)));
+      attacker.military_power=Math.max(0,attacker.military_power-attackerLoss);defender.military_power=Math.max(0,defender.military_power-defenderLoss);
+      attacker.supplies=clamp(attacker.supplies-Math.round(days*(1+avgIntensity*.3)),0,100);defender.supplies=clamp(defender.supplies-Math.round(days*(1+avgIntensity*.3)),0,100);
+      attacker.morale=clamp(attacker.morale+(frontPressure>0?1:-2)*Math.min(5,days),0,100);defender.morale=clamp(defender.morale+(frontPressure<0?1:-2)*Math.min(5,days),0,100);
+      attacker.population=Math.max(0,attacker.population-Math.round(attacker.population*Math.min(.02,days*avgIntensity*.00008)));
+      defender.population=Math.max(0,defender.population-Math.round(defender.population*Math.min(.02,days*avgIntensity*.00008)));
+      attacker.treasury=Math.max(0,attacker.treasury-Math.round(days*avgIntensity*25));defender.treasury=Math.max(0,defender.treasury-Math.round(days*avgIntensity*25));
+      statsTouched.add(war.aggressor_civilization_id);statsTouched.add(war.defender_civilization_id);
+      if(activeRemaining===0){
+        statements.push(env.DB.prepare(`UPDATE world_wars SET status='ceasefire',ended_world_day=?,updated_at=datetime('now') WHERE id=? AND status='active'`).bind(dayEnd,war.id));
+        statements.push(env.DB.prepare(`UPDATE world_political_relations SET relation_type='rivalry',tension=MAX(tension,65),updated_at=datetime('now') WHERE map_id=? AND ((civilization_a_id=? AND civilization_b_id=?) OR (civilization_a_id=? AND civilization_b_id=?))`).bind(mapId,war.aggressor_civilization_id,war.defender_civilization_id,war.defender_civilization_id,war.aggressor_civilization_id));
+        addEvent(war.id,null,null,'war_fronts_exhausted',war.visibility==='public'?'public':'hidden',`Os pontos de conflito de ${war.name} foram encerrados.`, 'A guerra foi colocada em cessar-fogo automático; o Mestre ainda pode encerrá-la formalmente.');summary.eventsCreated++;
+      }else{
+        const escalation=clamp(Number(war.escalation_level||0)+Math.round(days*avgIntensity*.15),0,100);
+        statements.push(env.DB.prepare(`UPDATE world_wars SET escalation_level=?,updated_at=datetime('now') WHERE id=?`).bind(escalation,war.id));
+      }
+      summary.warsUpdated++;
+    }
+    // Relações políticas evoluem lentamente conforme estabilidade e natureza do vínculo.
+    for(const relation of relationRows.results||[]){
+      const a=civMap.get(relation.civilization_a_id),b=civMap.get(relation.civilization_b_id);
+      if(!a||!b)continue;
+      const avgStability=(a.stability+b.stability)/2;
+      const instability=clamp((60-avgStability)/60,0,1);
+      let drift=0;
+      if(relation.relation_type==='alliance')drift=-(0.12*days)*(1-instability*.75);
+      else if(relation.relation_type==='trade')drift=-(0.08*days)*(1-instability*.6);
+      else if(relation.relation_type==='rivalry')drift=(0.10*days)+(instability*.10*days);
+      else if(relation.relation_type==='hostile')drift=(0.14*days)+(instability*.12*days);
+      else if(relation.relation_type==='vassal')drift=(avgStability<40?0.12:-0.035)*days;
+      else if(relation.relation_type==='neutral')drift=(Number(relation.tension||25)>25?-0.035:0.025)*days;
+      const tension=clamp(Math.round(Number(relation.tension||0)+drift),0,100);
+      let relationType=relation.relation_type;
+      if(relationType==='rivalry'&&tension>=85)relationType='hostile';
+      else if(relationType==='hostile'&&tension<=35)relationType='rivalry';
+      if(tension!==Number(relation.tension||0)||relationType!==relation.relation_type){
+        statements.push(env.DB.prepare(`UPDATE world_political_relations SET tension=?,relation_type=?,updated_at=datetime('now') WHERE id=?`).bind(tension,relationType,relation.id));
+        summary.diplomaticRelationsUpdated++;
+        if(relationType!==relation.relation_type){
+          const visible=a.row.visibility==='public'&&b.row.visibility==='public';
+          addEvent(null,null,null,'diplomatic_tension',visible?'public':'hidden',visible?`A relação entre ${a.row.name} e ${b.row.name} mudou para ${relationType==='hostile'?'hostilidade':'rivalidade'}.`:'Há uma alteração nas relações diplomáticas deste mundo.',`Relação ${relation.id}: ${relation.relation_type} → ${relationType}; tensão ${relation.tension} → ${tension}.`);
+          summary.eventsCreated++;
+        }
+      }
+    }
+    for(const civilizationId of statsTouched){
+      const s=civMap.get(civilizationId);if(!s)continue;
+      if(s.row.stats_id){
+        statements.push(env.DB.prepare(`UPDATE world_civilization_stats SET population=?,military_power=?,treasury=?,morale=?,supplies=?,stability=?,updated_at=datetime('now') WHERE civilization_id=?`).bind(s.population,s.military_power,s.treasury,s.morale,s.supplies,s.stability,civilizationId));
+      }else{
+        statements.push(env.DB.prepare(`INSERT OR IGNORE INTO world_civilization_stats(id,civilization_id,population,military_power,treasury,morale,supplies,stability) VALUES(?,?,?,?,?,?,?,?)`).bind(uid(),civilizationId,s.population,s.military_power,s.treasury,s.morale,s.supplies,s.stability));
+      }
+    }
+    const nextTick=state.mode==='automatic'?new Date(at.getTime()+Number(state.interval_minutes||60)*60000).toISOString():null;
+    const summaryJson=JSON.stringify(summary);
+    statements.push(env.DB.prepare(`UPDATE world_simulation_state SET world_day=?,current_cycle=?,last_tick_at=?,next_tick_at=?,updated_by=?,updated_at=datetime('now') WHERE map_id=? AND world_day=? AND current_cycle=?`)
+      .bind(dayEnd,cycleNumber,at.toISOString(),nextTick,actorId,mapId,dayStart,Number(state.current_cycle||0)));
+    statements.push(env.DB.prepare(`UPDATE world_simulation_cycles SET status='completed',summary_json=?,completed_at=datetime('now') WHERE id=?`).bind(summaryJson,cycleId));
+    // Um único batch D1 é transacional: se qualquer escrita falhar, todo o ciclo é revertido.
+    await env.DB.batch(statements);
+    return {ok:true,cycle_id:cycleId,cycle_number:cycleNumber,day_start:dayStart,day_end:dayEnd,days_advanced:days,summary};
+  }catch(error){
+    try{await env.DB.batch([
+      env.DB.prepare(`UPDATE world_simulation_cycles SET status='failed',summary_json=?,completed_at=datetime('now') WHERE id=?`).bind(JSON.stringify({error:String(error?.message||error).slice(0,500)}),cycleId),
+      ...(source==='automatic'?[env.DB.prepare(`UPDATE world_simulation_state SET mode='paused',next_tick_at=NULL,updated_at=datetime('now') WHERE map_id=?`).bind(mapId)]:[])
+    ]);}catch{}
+    throw error;
+  }
+}
+
+async function processWorldAutomaticCycles(env,at=new Date()){
+  const due=await env.DB.prepare(`SELECT * FROM world_simulation_state WHERE mode='automatic' AND next_tick_at IS NOT NULL ORDER BY next_tick_at LIMIT 5`).all();
+  let processed=0,skipped=0;
+  for(const state of due.results||[]){
+    const dueAt=Date.parse(state.next_tick_at||'');if(!Number.isFinite(dueAt)||dueAt>at.getTime())continue;
+    try{const result=await worldAdvanceSimulationCycle(env,state.map_id,Number(state.days_per_tick||1),null,'automatic',at);if(result.ok)processed++;else skipped++;}
+    catch(error){skipped++;console.error(JSON.stringify({component:'hylex-world-auto-simulation',mapId:state.map_id,error:String(error?.message||error).slice(0,300)}));}
+  }
+  return {processed,skipped};
+}
+
 async function api(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/$/, '') || '/';
@@ -330,7 +938,7 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     // Report only the presence of required tables; never expose credentials or secret values.
-    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows','hv_roles','hv_user_roles','hv_role_permissions','scene_skill_sheets','scene_skill_sheet_characters','scene_skill_sheet_history','card_skill_sheet_requests','card_skill_sheet_access_requests','card_skill_sheet_access','card_gedo_orders','hv_task_rewards'];
+    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','world_map_biomes','world_civilizations','world_settlements','world_rune_networks','world_rune_nodes','world_entities','world_discoveries','world_discovery_records','world_region_economy','world_resources','world_resource_harvests','world_ecology_profiles','world_ecology_history','world_rewards','world_encounters','world_reward_claims','world_exploration_attempts','world_simulation_state','world_simulation_cycles','world_civilization_stats','world_political_relations','world_wars','world_war_fronts','world_territory_control','world_territory_history','world_world_events','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows','hv_roles','hv_user_roles','hv_role_permissions','hv_platform_admins','hv_admin_edit_locks','hv_admin_change_sets','scene_skill_sheets','scene_skill_sheet_characters','scene_skill_sheet_history','card_skill_sheet_requests','card_skill_sheet_access_requests','card_skill_sheet_access','card_gedo_orders','hv_task_rewards'];
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -418,7 +1026,7 @@ async function api(request, env) {
     }));
     logSetup('attempt_started');
     try {
-      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows','hv_roles','hv_user_roles','hv_role_permissions','scene_skill_sheets','scene_skill_sheet_characters','scene_skill_sheet_history','card_skill_sheet_requests','card_skill_sheet_access_requests','card_skill_sheet_access','card_gedo_orders','hv_task_rewards'];
+      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','world_map_biomes','world_civilizations','world_settlements','world_rune_networks','world_rune_nodes','world_entities','world_discoveries','world_discovery_records','world_region_economy','world_resources','world_resource_harvests','world_ecology_profiles','world_ecology_history','world_rewards','world_encounters','world_reward_claims','world_exploration_attempts','world_simulation_state','world_simulation_cycles','world_civilization_stats','world_political_relations','world_wars','world_war_fronts','world_territory_control','world_territory_history','world_world_events','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows','hv_roles','hv_user_roles','hv_role_permissions','hv_platform_admins','hv_admin_edit_locks','hv_admin_change_sets','scene_skill_sheets','scene_skill_sheet_characters','scene_skill_sheet_history','card_skill_sheet_requests','card_skill_sheet_access_requests','card_skill_sheet_access','card_gedo_orders','hv_task_rewards'];
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -488,6 +1096,7 @@ async function api(request, env) {
           VALUES (?,?,?,?, 'master')`).bind(id, username, displayName || username, passwordHash),
         env.DB.prepare('INSERT INTO scene_wallets (user_id,balance) VALUES (?,0)').bind(id),
         env.DB.prepare('INSERT INTO card_wallets (user_id,balance) VALUES (?,0)').bind(id),
+        env.DB.prepare(`INSERT INTO hv_platform_admins(id,user_id,access_level,status) VALUES(?,?,'owner','active')`).bind('platform-admin-'+id,id),
         env.DB.prepare(`INSERT INTO audit_logs (id,actor_user_id,target_type,target_id,action,details_json)
           VALUES (?,?,'user',?,'initial_master_created','{}')`).bind(uid(), id, id)
       ]);
@@ -521,7 +1130,11 @@ async function api(request, env) {
     if (Number(attempts?.username_attempts || 0) >= 8 || Number(attempts?.ip_attempts || 0) >= 30) {
       return fail('Muitas tentativas de acesso. Aguarde 15 minutos antes de tentar novamente.', 429);
     }
-    const user = await env.DB.prepare(`SELECT id,username,display_name,password_hash,role,status,must_change_password,temporary_password_used FROM users WHERE username=? COLLATE NOCASE`).bind(username).first();
+    const user = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,u.password_hash,
+      CASE WHEN EXISTS(SELECT 1 FROM hv_platform_admins pa WHERE pa.user_id=u.id AND pa.status='active') THEN 'master' ELSE 'player' END AS role,
+      EXISTS(SELECT 1 FROM hv_platform_admins pa WHERE pa.user_id=u.id AND pa.status='active') AS is_platform_admin,
+      EXISTS(SELECT 1 FROM hv_platform_admins pa WHERE pa.user_id=u.id AND pa.status='active' AND pa.access_level='owner') AS is_platform_owner,
+      u.status,u.must_change_password,u.temporary_password_used FROM users u WHERE u.username=? COLLATE NOCASE`).bind(username).first();
     if (!user || user.status !== 'active' || !(await verifyPassword(password, user.password_hash))) {
       await env.DB.prepare('INSERT INTO auth_login_attempts (id,username_key,ip_key) VALUES (?,?,?)').bind(uid(), usernameKey, ipKey).run();
       return fail('Usuário ou senha inválidos.', 401);
@@ -667,7 +1280,9 @@ async function api(request, env) {
 
   if (path === '/api/me' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
-    const profile = await env.DB.prepare('SELECT id,username,display_name,role,status,whatsapp,whatsapp_visible,avatar_url,cover_url,created_at FROM users WHERE id=?').bind(user.id).first();
+    const profile = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,CASE WHEN pa.user_id IS NOT NULL THEN 'master' ELSE 'player' END AS role,
+      CASE WHEN pa.user_id IS NOT NULL THEN 1 ELSE 0 END AS is_platform_admin,CASE WHEN pa.access_level='owner' THEN 1 ELSE 0 END AS is_platform_owner,
+      u.status,u.whatsapp,u.whatsapp_visible,u.avatar_url,u.cover_url,u.created_at FROM users u LEFT JOIN hv_platform_admins pa ON pa.user_id=u.id AND pa.status='active' WHERE u.id=?`).bind(user.id).first();
     if (profile.whatsapp) profile.whatsapp = await decryptContact(profile.whatsapp, env);
     const scene = await env.DB.prepare('SELECT * FROM scene_characters WHERE user_id=?').bind(user.id).first();
     const card = await env.DB.prepare(`SELECT c.*,COALESCE(NULLIF(o.custom_name,''),c.name) AS player_card_name FROM active_cards a JOIN card_catalog c ON c.id=a.card_id LEFT JOIN card_ownership o ON o.user_id=a.user_id AND o.card_id=a.card_id WHERE a.user_id=?`).bind(user.id).first();
@@ -760,7 +1375,7 @@ async function api(request, env) {
 
   if (path === '/api/admin/players' && method === 'GET') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
-    const rows = await env.DB.prepare(`SELECT id,username,display_name,role,status,created_at,must_change_password FROM users ORDER BY CASE WHEN role='master' THEN 0 ELSE 1 END,created_at DESC`).all();
+    const rows = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,CASE WHEN pa.user_id IS NOT NULL THEN 'master' ELSE 'player' END AS role,u.status,u.created_at,u.must_change_password FROM users u LEFT JOIN hv_platform_admins pa ON pa.user_id=u.id AND pa.status='active' ORDER BY CASE WHEN pa.user_id IS NOT NULL THEN 0 WHEN u.role='master' THEN 0 ELSE 1 END,u.created_at DESC`).all();
     return json({ players: rows.results || [] });
   }
 
@@ -768,7 +1383,7 @@ async function api(request, env) {
   if (adminPlayerMatch && method === 'GET') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
     const playerId = decodeURIComponent(adminPlayerMatch[1]);
-    const target = await env.DB.prepare(`SELECT id,username,display_name,role,status,whatsapp,whatsapp_visible,avatar_url,cover_url,created_at,must_change_password FROM users WHERE id=?`).bind(playerId).first();
+    const target = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,CASE WHEN pa.user_id IS NOT NULL THEN 'master' ELSE 'player' END AS role,u.status,u.whatsapp,u.whatsapp_visible,u.avatar_url,u.cover_url,u.created_at,u.must_change_password FROM users u LEFT JOIN hv_platform_admins pa ON pa.user_id=u.id AND pa.status='active' WHERE u.id=?`).bind(playerId).first();
     if (!target) return fail('Conta não encontrada.', 404);
     if (target.whatsapp) target.whatsapp = await decryptContact(target.whatsapp, env);
     const scene = await env.DB.prepare(`SELECT sc.*,sa.hp,sa.hp_max,sa.strength,sa.physical_resistance,sa.vigor,sa.intelligence,sa.perception,sb.hunger,sb.thirst,sb.sleep
@@ -803,9 +1418,12 @@ async function api(request, env) {
   if (adminPlayerProfileMatch && method === 'PATCH') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
     const playerId = decodeURIComponent(adminPlayerProfileMatch[1]);
+    const lockError=await adminEditLockError(env,user,'user',playerId);if(lockError)return lockError;
     const target = await env.DB.prepare('SELECT id,username,display_name,status FROM users WHERE id=?').bind(playerId).first();
     if (!target) return fail('Conta não encontrada.', 404);
+    const platformAdmin=await env.DB.prepare('SELECT access_level,status FROM hv_platform_admins WHERE user_id=?').bind(playerId).first();
     const data = await bodyJson(request) || {};
+    if(platformAdmin && (safeText(data.status,20)||target.status)!=='active')return fail('Remova o acesso administrativo pela página Mestres e acesso antes de alterar o estado desta conta.',403);
     const username = safeText(data.username, 40);
     const displayName = safeText(data.display_name, 80);
     const status = safeText(data.status, 20) || target.status;
@@ -1158,14 +1776,130 @@ async function api(request, env) {
   }
 
   // Hylex World — all map editing is restricted to the Master.
+  if(path==='/api/world/generator/preview'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{};
+    return json({preview:generateHylexWorld(d)});
+  }
+  if(path==='/api/world/generator'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{};
+    const generated=generateHylexWorld(d);
+    const worldId=uid();
+    const meta={generator:{version:2,seed:generated.seed,scale:generated.scale,scale_label:generated.scaleLabel,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,generated_at:nowIso(),automatic:true}};
+    const loreTotals={civilizations:0,settlements:0,runeNetworks:0,runeNodes:0,entities:0,discoveries:0};
+    const statements=[env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by) VALUES(?,NULL,?,'world','vector',?,'',?,?)`)
+      .bind(worldId,generated.name,`Mundo gerado automaticamente. Escala: ${generated.scaleLabel}. Distribuição: ${generated.geography}. Semente: ${generated.seed}.`,JSON.stringify(meta),user.id)];
+    for(let i=0;i<generated.landmasses.length;i++){
+      const land=generated.landmasses[i],continentId=uid();
+      const landRegionId=uid();
+      statements.push(env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,notes) VALUES(?,?,?,?,?,?)`)
+        .bind(landRegionId,worldId,land.name,JSON.stringify(land.polygon),land.color,`${land.type} gerada proceduralmente.`));
+      for(const biome of (land.biomes||[]))statements.push(buildWorldBiomeInsert(env,uid(),worldId,landRegionId,biome,user.id));
+      const childMeta={generator:{version:2,seed:generated.seed,scale:generated.scale,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,kind:'landmass',parent_world_id:worldId,boundary:land.boundary,automatic:true}};
+      statements.push(env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by,sort_order) VALUES(?,? ,?,'continent','vector',?,'',?,?,?)`)
+        .bind(continentId,worldId,land.name,`${land.type} pertencente a ${generated.name}. Divisões territoriais iniciais geradas automaticamente.`,JSON.stringify(childMeta),user.id,i));
+      for(const territory of land.territories){
+        const territoryId=uid();
+        statements.push(env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,notes) VALUES(?,?,?,?,?,?)`)
+          .bind(territoryId,continentId,territory.name,JSON.stringify(territory.polygon),territory.color,'Divisão territorial inicial gerada proceduralmente.'));
+        let primaryBiomeId=null;
+        for(const biome of (territory.biomes||[])){const biomeId=uid();if(biome.is_primary)primaryBiomeId=biomeId;statements.push(buildWorldBiomeInsert(env,biomeId,continentId,territoryId,biome,user.id));}
+        const lore=worldGenerateTerritoryLore(generated.seed,continentId,territoryId,territory,territory.biomes||[],user.id);
+        for(const collection of ['civilizations','settlements','networks','nodes','entities','discoveries'])for(const entry of (lore[collection]||[]))if(Object.prototype.hasOwnProperty.call(entry,'biome_id'))entry.biome_id=primaryBiomeId;
+        loreTotals.civilizations+=lore.civilizations.length;loreTotals.settlements+=lore.settlements.length;loreTotals.runeNetworks+=lore.networks.length;loreTotals.runeNodes+=lore.nodes.length;loreTotals.entities+=lore.entities.length;loreTotals.discoveries+=lore.discoveries.length;
+        statements.push(...worldLoreInsertStatements(env,lore,user.id));
+      }
+    }
+    // D1 batches are deliberately chunked so large/vast worlds do not exceed statement limits.
+    for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
+    await audit(env,user,'world_map',worldId,'world_generated',{name:generated.name,seed:generated.seed,scale:generated.scale,geography:generated.geography,density:generated.density,landmasses:generated.summary.landmasses,territories:generated.summary.territories,generatorVersion:3,biomeMix:generated.biomeMix,biomes:generated.summary.biomes,proceduralLore:true,loreTotals});
+    return json({ok:true,id:worldId,name:generated.name,seed:generated.seed,summary:generated.summary,lore:loreTotals,loreGenerated:true},201);
+  }
+
   if (path === '/api/world/maps' && method === 'GET') {
     const authError=requireRole(user); if(authError)return authError;
     const parentId=safeText(url.searchParams.get('parent_id'),80);
     const maps=await env.DB.prepare(`SELECT m.*,p.name AS parent_name FROM world_maps m LEFT JOIN world_maps p ON p.id=m.parent_id ${parentId?'WHERE m.parent_id=?':'WHERE m.parent_id IS NULL'} ORDER BY m.sort_order,m.name`).bind(...(parentId?[parentId]:[])).all();
     const selected=safeText(url.searchParams.get('id'),80);
-    let selectedMap=null,regions=[],markers=[];
-    if(selected){selectedMap=await env.DB.prepare('SELECT * FROM world_maps WHERE id=?').bind(selected).first();regions=await env.DB.prepare('SELECT * FROM world_map_regions WHERE map_id=? ORDER BY name').bind(selected).all();markers=await env.DB.prepare('SELECT * FROM world_map_markers WHERE map_id=? ORDER BY name').bind(selected).all();}
-    return json({maps:maps.results||[],selectedMap,regions:regions.results||[],markers:markers.results||[]});
+    let selectedMap=null,regions=[],markers=[],biomes=[],civilizations=[],settlements=[],runeNetworks=[],runeNodes=[],entities=[],discoveries=[],discoveryRecords=[],worldEconomy=[],worldResources=[],ecologyProfiles=[],ecologyHistory=[],worldEncounters=[],worldRewards=[],explorationAttempts=[],resourceHarvests=[],rewardClaims=[],worldSimulationState=null,worldCivilizationStats=[],worldPoliticalRelations=[],worldWars=[],worldWarFronts=[],worldTerritoryControl=[],worldTerritoryHistory=[],worldWorldEvents=[],worldSimulationCycles=[];
+    if(selected){
+      selectedMap=await env.DB.prepare('SELECT * FROM world_maps WHERE id=?').bind(selected).first();
+      regions=await env.DB.prepare('SELECT * FROM world_map_regions WHERE map_id=? ORDER BY name').bind(selected).all();
+      markers=await env.DB.prepare('SELECT * FROM world_map_markers WHERE map_id=? ORDER BY name').bind(selected).all();
+      const [biomeRows,civRows,settlementRows,networkRows,nodeRows,entityRows,discoveryRows,economyRows,resourceRows,ecologyRows,encounterRows,rewardRows,ecologyHistoryRows]=await Promise.all([
+        env.DB.prepare('SELECT * FROM world_map_biomes WHERE map_id=? ORDER BY region_id,is_primary DESC,name').bind(selected).all(),
+        env.DB.prepare('SELECT * FROM world_civilizations WHERE map_id=? ORDER BY name').bind(selected).all(),
+        env.DB.prepare('SELECT * FROM world_settlements WHERE map_id=? ORDER BY name').bind(selected).all(),
+        env.DB.prepare('SELECT * FROM world_rune_networks WHERE map_id=? ORDER BY name').bind(selected).all(),
+        env.DB.prepare('SELECT n.* FROM world_rune_nodes n JOIN world_rune_networks r ON r.id=n.network_id WHERE n.map_id=? ORDER BY r.name,n.name').bind(selected).all(),
+        env.DB.prepare('SELECT * FROM world_entities WHERE map_id=? ORDER BY threat_level DESC,name').bind(selected).all(),
+        env.DB.prepare('SELECT * FROM world_discoveries WHERE map_id=? ORDER BY status,title').bind(selected).all(),
+        env.DB.prepare('SELECT * FROM world_region_economy WHERE map_id=? ORDER BY region_id').bind(selected).all(),
+        env.DB.prepare('SELECT * FROM world_resources WHERE map_id=? AND active=1 ORDER BY region_id,name').bind(selected).all(),
+        env.DB.prepare('SELECT ep.*,e.name AS entity_name,e.species,e.entity_kind,e.visibility AS entity_visibility FROM world_ecology_profiles ep JOIN world_entities e ON e.id=ep.entity_id WHERE ep.map_id=? ORDER BY ep.population_estimate DESC').bind(selected).all(),
+        env.DB.prepare('SELECT * FROM world_encounters WHERE map_id=? ORDER BY created_at DESC LIMIT 100').bind(selected).all(),
+        env.DB.prepare('SELECT * FROM world_rewards WHERE map_id=? AND active=1 ORDER BY name').bind(selected).all(),
+        env.DB.prepare('SELECT h.*,e.name AS entity_name FROM world_ecology_history h JOIN world_entities e ON e.id=h.entity_id WHERE h.map_id=? ORDER BY h.created_at DESC LIMIT 100').bind(selected).all()
+      ]);
+      biomes=(biomeRows.results||[]).filter(b=>user.role==='master'||['public','hinted'].includes(b.visibility)).map(b=>user.role==='master'?b:(b.visibility==='hinted'?{id:b.id,map_id:b.map_id,region_id:b.region_id,name:'Sinais de ecossistema incomum',family:'unknown',subtype:'unidentified',ecology_scale:'unknown',visibility:'hinted',color:'#7b8791',polygon_json:'[]',player_description:b.discovery_hint||'Há algo incomum nesta área.',danger_level:b.danger_level,magic_intensity:null,fertility:null}:{id:b.id,map_id:b.map_id,region_id:b.region_id,name:b.name,family:b.family,subtype:b.subtype,climate:b.climate,ecology_scale:b.ecology_scale,vegetation_scale:b.vegetation_scale,fauna_scale:b.fauna_scale,magic_intensity:b.magic_intensity,danger_level:b.danger_level,fertility:b.fertility,visibility:b.visibility,color:b.color,polygon_json:b.polygon_json,traits_json:b.traits_json,flora_json:b.flora_json,fauna_json:b.fauna_json,resources_json:b.resources_json,player_description:b.player_description,master_notes:''}));
+      if(user.role==='master'){
+        civilizations=civRows.results||[];settlements=settlementRows.results||[];runeNetworks=networkRows.results||[];runeNodes=nodeRows.results||[];entities=entityRows.results||[];discoveries=discoveryRows.results||[];
+        worldEconomy=economyRows.results||[];worldResources=resourceRows.results||[];ecologyProfiles=ecologyRows.results||[];worldEncounters=encounterRows.results||[];worldRewards=rewardRows.results||[];ecologyHistory=ecologyHistoryRows.results||[];
+        const discoveryIds=discoveries.map(d=>d.id);
+        if(discoveryIds.length){const placeholders=discoveryIds.map(()=>'?').join(',');const records=await env.DB.prepare(`SELECT r.*,u.display_name AS recorder FROM world_discovery_records r LEFT JOIN users u ON u.id=r.recorded_by WHERE r.discovery_id IN (${placeholders}) ORDER BY r.created_at DESC`).bind(...discoveryIds).all();discoveryRecords=records.results||[];}
+      } else {
+        civilizations=(civRows.results||[]).filter(c=>['public','hinted'].includes(c.visibility)).map(c=>c.visibility==='hinted'?{id:c.id,map_id:c.map_id,region_id:c.region_id,name:'Comunidade não identificada',species:'Desconhecida',civilization_type:'unknown',population_estimate:null,disposition:'unknown',visibility:'hinted',player_description:c.player_description||'Há sinais de uma comunidade nesta região.'}:{id:c.id,map_id:c.map_id,region_id:c.region_id,name:c.player_name||c.name,species:c.species,civilization_type:c.civilization_type,population_estimate:c.population_estimate,government:c.government,disposition:c.disposition,visibility:c.visibility,player_description:c.player_description,master_notes:''});
+        settlements=(settlementRows.results||[]).filter(s=>['public','hinted'].includes(s.visibility)).map(s=>s.visibility==='hinted'?{id:s.id,map_id:s.map_id,region_id:s.region_id,name:'Localidade não identificada',settlement_type:'hidden-site',surface_status:'unknown',x:s.x,y:s.y,population_estimate:null,visibility:'hinted',player_description:s.player_description||'Há sinais de ocupação nesta área.'}:{id:s.id,map_id:s.map_id,region_id:s.region_id,name:s.player_name||s.name,settlement_type:s.settlement_type,surface_status:s.surface_status,x:s.x,y:s.y,population_estimate:s.population_estimate,infrastructure:s.infrastructure,prosperity:s.prosperity,visibility:s.visibility,player_description:s.player_description});
+        const allowedNetworks=(networkRows.results||[]).filter(n=>['public','hinted'].includes(n.visibility));const allowedNetworkIds=new Set(allowedNetworks.map(n=>n.id));
+        runeNetworks=allowedNetworks.map(n=>n.visibility==='hinted'?{id:n.id,map_id:n.map_id,name:'Inscrições incomuns',network_type:'unknown',visibility:'hinted',player_description:'Marcas incomuns aparecem em pontos separados da região.'}:{id:n.id,map_id:n.map_id,name:n.name,network_type:n.network_type,visibility:n.visibility,player_description:n.access_rule});
+        runeNodes=(nodeRows.results||[]).filter(n=>allowedNetworkIds.has(n.network_id)).map(n=>({id:n.id,network_id:n.network_id,name:'Inscrição rúnica',x:n.x,y:n.y,status:'unknown',activation_hint:'As marcas parecem reagir a alguma condição específica.'}));
+        entities=(entityRows.results||[]).filter(e=>['public','hinted'].includes(e.visibility)).map(e=>e.visibility==='hinted'?{id:e.id,map_id:e.map_id,region_id:e.region_id,name:e.player_name||'Presença incomum',species:'Desconhecida',entity_kind:'unknown',classification:'Não identificada',threat_level:e.threat_level,x:e.x,y:e.y,visibility:'hinted',player_description:e.player_description||'Há sinais de uma presença poderosa.'}:{id:e.id,map_id:e.map_id,region_id:e.region_id,name:e.player_name||e.name,species:e.species,entity_kind:e.entity_kind,classification:e.classification,threat_level:e.threat_level,x:e.x,y:e.y,visibility:e.visibility,player_description:e.player_description});
+        discoveries=(discoveryRows.results||[]).filter(d=>d.status==='discovered'||['public','hinted'].includes(d.visibility)).map(d=>d.status==='discovered'?{id:d.id,map_id:d.map_id,region_id:d.region_id,title:d.title,discovery_type:d.discovery_type,status:d.status,visibility:'public',x:d.x,y:d.y,observation_dc:d.observation_dc,investigation_dc:d.investigation_dc,magic_dc:d.magic_dc,player_hint:d.player_hint,discovered_at:d.discovered_at}:{id:d.id,map_id:d.map_id,region_id:d.region_id,title:'Descoberta possível',discovery_type:'unknown',status:d.status,visibility:d.visibility,x:d.x,y:d.y,observation_dc:d.observation_dc,investigation_dc:d.investigation_dc,magic_dc:d.magic_dc,player_hint:d.player_hint});
+        worldEconomy=(economyRows.results||[]).map(e=>({id:e.id,map_id:e.map_id,region_id:e.region_id,prosperity_index:e.prosperity_index,food_security:e.food_security,resource_availability:e.resource_availability,infrastructure_index:e.infrastructure_index,trade_access:e.trade_access,crime_index:e.crime_index,stability_index:e.stability_index,population_pressure:e.population_pressure,price_modifier:e.price_modifier,public_summary:e.public_summary}));
+        worldResources=(resourceRows.results||[]).filter(r=>['public','hinted'].includes(r.visibility)).map(r=>r.visibility==='hinted'?({id:r.id,map_id:r.map_id,region_id:r.region_id,biome_id:r.biome_id,name:'Recurso não identificado',category:'misc',abundance:null,stock:r.stock,max_stock:r.max_stock,regeneration_per_day:r.regeneration_per_day,extraction_difficulty:r.extraction_difficulty,unit_value:null,visibility:'hinted',public_description:r.public_description||'Há sinais de um recurso aproveitável nesta área.'}):({id:r.id,map_id:r.map_id,region_id:r.region_id,biome_id:r.biome_id,name:r.name,category:r.category,abundance:r.abundance,stock:r.stock,max_stock:r.max_stock,regeneration_per_day:r.regeneration_per_day,extraction_difficulty:r.extraction_difficulty,unit_value:r.unit_value,visibility:r.visibility,public_description:r.public_description}));
+        const visibleEntityIds=new Set(entities.map(e=>e.id));
+        ecologyProfiles=(ecologyRows.results||[]).filter(ep=>visibleEntityIds.has(ep.entity_id)).map(ep=>({id:ep.id,map_id:ep.map_id,region_id:ep.region_id,biome_id:ep.biome_id,entity_id:ep.entity_id,entity_name:ep.entity_name,species:ep.species,entity_kind:ep.entity_kind,population_estimate:ep.population_estimate,behavior:ep.behavior,activity_state:ep.activity_state,diet:ep.diet,tameness:ep.tameness,population_trend:ep.population_trend,public_summary:ep.public_summary}));
+        worldEncounters=(encounterRows.results||[]).filter(e=>e.is_public&&['planned','active','resolved'].includes(e.status)).map(e=>({id:e.id,map_id:e.map_id,region_id:e.region_id,entity_id:e.entity_id,encounter_type:e.encounter_type,status:e.status,difficulty:e.difficulty,player_summary:e.player_summary,outcome:e.status==='resolved'?e.outcome:''}));
+        worldRewards=(rewardRows.results||[]).filter(r=>['public','hinted'].includes(r.visibility)).map(r=>({id:r.id,map_id:r.map_id,region_id:r.region_id,name:r.name,reward_type:r.reward_type,description:r.description,visibility:r.visibility}));
+      }
+      const attemptQuery=user.role==='master'
+        ? await env.DB.prepare('SELECT a.*,sc.name AS character_name FROM world_exploration_attempts a JOIN scene_characters sc ON sc.id=a.character_id WHERE a.map_id=? ORDER BY a.created_at DESC LIMIT 100').bind(selected).all()
+        : await env.DB.prepare('SELECT a.*,sc.name AS character_name FROM world_exploration_attempts a JOIN scene_characters sc ON sc.id=a.character_id WHERE a.map_id=? AND a.user_id=? ORDER BY a.created_at DESC LIMIT 50').bind(selected,user.id).all();
+      explorationAttempts=user.role==='master'?(attemptQuery.results||[]):(attemptQuery.results||[]).map(a=>({id:a.id,map_id:a.map_id,region_id:a.region_id,discovery_id:a.discovery_id,character_name:a.character_name,method:a.method,attribute_key:a.attribute_key,attribute_value:a.attribute_value,raw_roll:a.raw_roll,target_chance:a.target_chance,outcome:a.outcome,player_result:a.player_result,created_at:a.created_at}));
+      const [harvestQuery,claimQuery]=await Promise.all([
+        user.role==='master'
+          ? env.DB.prepare(`SELECT h.*,r.name AS resource_name,sc.name AS character_name,u.display_name AS player_name FROM world_resource_harvests h JOIN world_resources r ON r.id=h.resource_id JOIN scene_characters sc ON sc.id=h.character_id JOIN users u ON u.id=h.user_id WHERE h.map_id=? ORDER BY h.created_at DESC LIMIT 100`).bind(selected).all()
+          : env.DB.prepare(`SELECT h.*,r.name AS resource_name,sc.name AS character_name FROM world_resource_harvests h JOIN world_resources r ON r.id=h.resource_id JOIN scene_characters sc ON sc.id=h.character_id WHERE h.map_id=? AND h.user_id=? ORDER BY h.created_at DESC LIMIT 50`).bind(selected,user.id).all(),
+        user.role==='master'
+          ? env.DB.prepare(`SELECT c.*,r.name AS reward_name,sc.name AS character_name,u.display_name AS player_name FROM world_reward_claims c JOIN world_rewards r ON r.id=c.reward_id JOIN scene_characters sc ON sc.id=c.character_id JOIN users u ON u.id=c.user_id JOIN world_maps m ON m.id=r.map_id WHERE m.id=? ORDER BY c.created_at DESC LIMIT 100`).bind(selected).all()
+          : env.DB.prepare(`SELECT c.*,r.name AS reward_name,sc.name AS character_name FROM world_reward_claims c JOIN world_rewards r ON r.id=c.reward_id JOIN scene_characters sc ON sc.id=c.character_id WHERE r.map_id=? AND c.user_id=? ORDER BY c.created_at DESC LIMIT 50`).bind(selected,user.id).all()
+      ]);
+      resourceHarvests=harvestQuery.results||[];rewardClaims=claimQuery.results||[];
+      const [simStateRow,civStatsRows,relationRows,warRows,frontRows,controlRows,territoryHistoryRows,eventRows,cycleRows]=await Promise.all([
+        env.DB.prepare('SELECT * FROM world_simulation_state WHERE map_id=?').bind(selected).first(),
+        env.DB.prepare(`SELECT s.*,c.name AS civilization_name,c.species,c.population_estimate AS base_population FROM world_civilization_stats s JOIN world_civilizations c ON c.id=s.civilization_id WHERE c.map_id=? ORDER BY c.name`).bind(selected).all(),
+        env.DB.prepare(`SELECT r.*,a.name AS civilization_a_name,b.name AS civilization_b_name FROM world_political_relations r JOIN world_civilizations a ON a.id=r.civilization_a_id JOIN world_civilizations b ON b.id=r.civilization_b_id WHERE r.map_id=? ORDER BY r.tension DESC`).bind(selected).all(),
+        env.DB.prepare(`SELECT w.*,CASE WHEN w.visibility='public' AND a.visibility='public' THEN COALESCE(NULLIF(a.player_name,''),a.name) ELSE 'Facção não identificada' END AS aggressor_name,CASE WHEN w.visibility='public' AND b.visibility='public' THEN COALESCE(NULLIF(b.player_name,''),b.name) ELSE 'Facção não identificada' END AS defender_name FROM world_wars w LEFT JOIN world_civilizations a ON a.id=w.aggressor_civilization_id LEFT JOIN world_civilizations b ON b.id=w.defender_civilization_id WHERE w.map_id=? ORDER BY w.created_at DESC`).bind(selected).all(),
+        env.DB.prepare(`SELECT f.*,r.name AS region_name,w.name AS war_name,w.status AS war_status,w.visibility AS war_visibility FROM world_war_fronts f JOIN world_map_regions r ON r.id=f.region_id JOIN world_wars w ON w.id=f.war_id WHERE f.map_id=? ORDER BY f.created_at DESC`).bind(selected).all(),
+        env.DB.prepare(`SELECT t.*,r.name AS region_name,CASE WHEN c.visibility='public' THEN COALESCE(NULLIF(c.player_name,''),c.name) ELSE 'Controlador não identificado' END AS controller_name FROM world_territory_control t JOIN world_map_regions r ON r.id=t.region_id LEFT JOIN world_civilizations c ON c.id=t.controller_civilization_id WHERE t.map_id=? ORDER BY r.name`).bind(selected).all(),
+        env.DB.prepare(`SELECT h.*,r.name AS region_name,p.name AS previous_controller_name,n.name AS new_controller_name FROM world_territory_history h JOIN world_map_regions r ON r.id=h.region_id LEFT JOIN world_civilizations p ON p.id=h.previous_controller_id LEFT JOIN world_civilizations n ON n.id=h.new_controller_id WHERE h.map_id=? ORDER BY h.created_at DESC LIMIT 100`).bind(selected).all(),
+        env.DB.prepare(`SELECT e.*,r.name AS region_name FROM world_world_events e LEFT JOIN world_map_regions r ON r.id=e.region_id WHERE e.map_id=? ORDER BY e.created_at DESC LIMIT 100`).bind(selected).all(),
+        env.DB.prepare('SELECT * FROM world_simulation_cycles WHERE map_id=? ORDER BY cycle_number DESC LIMIT 30').bind(selected).all()
+      ]);
+      worldSimulationState=simStateRow||{map_id:selected,world_day:1,current_cycle:0,mode:'paused',days_per_tick:1,interval_minutes:60};
+      if(user.role==='master'){
+        worldCivilizationStats=civStatsRows.results||[];worldPoliticalRelations=relationRows.results||[];worldWars=warRows.results||[];worldWarFronts=frontRows.results||[];worldTerritoryControl=controlRows.results||[];worldTerritoryHistory=territoryHistoryRows.results||[];worldWorldEvents=eventRows.results||[];worldSimulationCycles=cycleRows.results||[];
+      }else{
+        worldWars=(warRows.results||[]).filter(w=>['public','hinted'].includes(w.visibility)&&w.status!=='ended').map(w=>w.visibility==='hinted'?({id:w.id,map_id:w.map_id,name:'Movimentação política desconhecida',status:w.status,started_world_day:w.started_world_day,escalation_level:null,visibility:'hinted',aggressor_name:'Facção não identificada',defender_name:'Facção não identificada',public_summary:'Há sinais de um conflito entre forças ainda não identificadas.'}):({id:w.id,map_id:w.map_id,name:w.name,status:w.status,started_world_day:w.started_world_day,escalation_level:w.escalation_level,visibility:w.visibility,aggressor_name:w.aggressor_name,defender_name:w.defender_name,public_summary:w.public_summary}));
+        const publicWarIds=new Set(worldWars.filter(w=>w.visibility==='public').map(w=>w.id));
+        worldWarFronts=(frontRows.results||[]).filter(f=>publicWarIds.has(f.war_id)&&f.is_public&&f.status!=='withdrawn').map(f=>({id:f.id,war_id:f.war_id,map_id:f.map_id,region_id:f.region_id,region_name:f.region_name,war_name:f.war_name,war_status:f.war_status,name:f.name,status:f.status,control_side:f.control_side,frontline_score:f.frontline_score,intensity:f.intensity,danger_level:f.danger_level,x:f.x,y:f.y,is_public:1,public_summary:f.public_summary}));
+        worldTerritoryControl=(controlRows.results||[]).filter(t=>t.visibility==='public').map(t=>({id:t.id,map_id:t.map_id,region_id:t.region_id,region_name:t.region_name,controller_name:t.controller_name,control_status:t.control_status,visibility:t.visibility,changed_world_day:t.changed_world_day}));
+        worldWorldEvents=(eventRows.results||[]).filter(e=>['public','hinted'].includes(e.visibility)).map(e=>({id:e.id,map_id:e.map_id,war_id:e.war_id,front_id:e.front_id,region_id:e.visibility==='hinted'?null:e.region_id,region_name:e.visibility==='hinted'?'Região não identificada':e.region_name,event_type:e.visibility==='hinted'?'world_hint':e.event_type,world_day:e.world_day,visibility:e.visibility,public_summary:e.visibility==='hinted'?'Há movimentações incomuns neste mundo.':e.public_summary,created_at:e.created_at}));
+        worldCivilizationStats=[];worldPoliticalRelations=[];worldTerritoryHistory=[];worldSimulationCycles=[];
+      }
+    }
+    return json({maps:maps.results||[],selectedMap,regions:regions.results||[],markers:markers.results||[],biomes,civilizations,settlements,runeNetworks,runeNodes,entities,discoveries,discoveryRecords,worldEconomy,worldResources,ecologyProfiles,ecologyHistory,worldEncounters,worldRewards,explorationAttempts,resourceHarvests,rewardClaims,worldSimulationState,worldCivilizationStats,worldPoliticalRelations,worldWars,worldWarFronts,worldTerritoryControl,worldTerritoryHistory,worldWorldEvents,worldSimulationCycles});
   }
   if (path === '/api/world/maps' && method === 'POST') {
     const authError=requireRole(user,'master');if(authError)return authError;
@@ -1177,15 +1911,40 @@ async function api(request, env) {
     await audit(env,user,'world_map',id,'world_map_created',{name,level,style});return json({ok:true,id},201);
   }
   const worldMapUpdateMatch=path.match(/^\/api\/world\/maps\/([^/]+)$/);
-  if(worldMapUpdateMatch&&method==='PATCH'){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldMapUpdateMatch[1]);const d=await bodyJson(request)||{};const existing=await env.DB.prepare('SELECT id FROM world_maps WHERE id=?').bind(id).first();if(!existing)return fail('Mapa não encontrado.',404);const name=safeText(d.name,100);if(!name)return fail('Informe o nome do mapa.');await env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,updated_at=datetime('now') WHERE id=?`).bind(name,safeText(d.description,3000),d.style==='vector'?'vector':'illustrated',safeImageUrl(d.image_url||''),id).run();await audit(env,user,'world_map',id,'world_map_updated',{name});return json({ok:true});}
+  if(worldMapUpdateMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const id=decodeURIComponent(worldMapUpdateMatch[1]),lockError=await adminEditLockError(env,user,'world_map',id);if(lockError)return lockError;
+    const d=await bodyJson(request)||{},existing=await env.DB.prepare('SELECT id,name,description,style,image_url FROM world_maps WHERE id=?').bind(id).first();
+    if(!existing)return fail('Mapa não encontrado.',404);
+    const name=safeText(d.name,100);if(!name)return fail('Informe o nome do mapa.');
+    const before={name:existing.name,description:existing.description,style:existing.style,image_url:existing.image_url};
+    const after={name,description:safeText(d.description,3000),style:d.style==='vector'?'vector':'illustrated',image_url:safeImageUrl(d.image_url||'')};
+    const changeId=uid(),auditId=uid();
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,updated_at=datetime('now') WHERE id=?`).bind(after.name,after.description,after.style,after.image_url,id),
+      env.DB.prepare(`INSERT INTO audit_logs(id,actor_user_id,target_type,target_id,action,details_json) VALUES(?,?,'world_map',?,'world_map_updated',?)`).bind(auditId,user.id,id,JSON.stringify({before,after})),
+      env.DB.prepare(`INSERT INTO hv_admin_change_sets(id,actor_user_id,target_type,target_id,action,before_json,after_json,reversible,status) VALUES(?,?,'world_map',?,'world_map_updated',?,?,1,'applied')`).bind(changeId,user.id,id,JSON.stringify(before),JSON.stringify(after))
+    ]);
+    return json({ok:true,changeSetId:changeId});
+  }
   const worldMapMatch=path.match(/^\/api\/world\/maps\/([^/]+)$/);
   if(worldMapMatch&&method==='DELETE'){
-    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldMapMatch[1]);
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldMapMatch[1]);const lockError=await adminEditLockError(env,user,'world_map',id);if(lockError)return lockError;
     await env.DB.prepare('DELETE FROM world_maps WHERE id=?').bind(id).run();await audit(env,user,'world_map',id,'world_map_deleted',{});return json({ok:true});
   }
   if(path==='/api/world/regions'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const mapId=safeText(d.map_id,80),name=safeText(d.name,100);if(!mapId||!name)return fail('Selecione o mapa e informe o nome da região.');
     let polygon=[];try{if(Array.isArray(d.polygon))polygon=d.polygon.slice(0,200).map(p=>({x:clamp(Number(p.x)||0,0,1),y:clamp(Number(p.y)||0,0,1)}));else if(d.polygon_text)polygon=String(d.polygon_text).trim().split(/\s+/).slice(0,200).map(pair=>{const [x,y]=pair.split(',').map(Number);return{x:clamp(x||0,0,1),y:clamp(y||0,0,1)}}).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));}catch{}
+    const mapRow=await env.DB.prepare('SELECT region_data_json FROM world_maps WHERE id=?').bind(mapId).first();if(!mapRow)return fail('Mapa não encontrado.',404);
+    if(polygon.length<3){
+      const shapeRng=worldSeedRandom(`${mapId}:${name}`),meta=(()=>{try{return JSON.parse(mapRow.region_data_json||'{}')}catch{return {}}})();
+      const boundary=meta.generator?.boundary;
+      let cx=.18+shapeRng()*.64,cy=.18+shapeRng()*.64;
+      if(Array.isArray(boundary)&&boundary.length>=3){let tries=0;while(!worldPointInPolygon({x:cx,y:cy},boundary)&&tries<500){cx=.08+shapeRng()*.84;cy=.08+shapeRng()*.84;tries++;}}
+      polygon=worldMakeLandmass(shapeRng,cx,cy,.075+shapeRng()*.12,.075+shapeRng()*.12,10,.18);
+      if(Array.isArray(boundary)&&boundary.length>=3)polygon=worldClipConvex(polygon,boundary);
+      if(polygon.length<3)polygon=worldMakeLandmass(shapeRng,.5,.5,.06,.06,8,.12);
+    }
     const id=uid();await env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,wealth,security,development,commerce,cost_of_living,crime,resources_text,government,currency,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,mapId,name,JSON.stringify(polygon),/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000)).run();
     await audit(env,user,'world_region',id,'world_region_created',{mapId,name});return json({ok:true,id},201);
   }
@@ -1193,10 +1952,770 @@ async function api(request, env) {
   if(worldRegionUpdateMatch&&method==='PATCH'){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldRegionUpdateMatch[1]);const d=await bodyJson(request)||{};const name=safeText(d.name,100);if(!name)return fail('Informe o nome da região.');await env.DB.prepare(`UPDATE world_map_regions SET name=?,color=?,wealth=?,security=?,development=?,commerce=?,cost_of_living=?,crime=?,resources_text=?,government=?,currency=?,notes=? WHERE id=?`).bind(name,/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000),id).run();return json({ok:true});}
   const worldRegionMatch=path.match(/^\/api\/world\/regions\/([^/]+)$/);
   if(worldRegionMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;await env.DB.prepare('DELETE FROM world_map_regions WHERE id=?').bind(decodeURIComponent(worldRegionMatch[1])).run();return json({ok:true});}
+  if(path==='/api/world/biomes/generate'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80);
+    if(!mapId)return fail('Selecione o mapa para gerar os biomas.');
+    const map=await env.DB.prepare('SELECT id,name,level,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();
+    if(!map)return fail('Mapa não encontrado.',404);
+    let meta={};try{meta=JSON.parse(map.region_data_json||'{}')||{};}catch{meta={};}
+    const seed=safeText(meta.generator?.seed,80)||`HYLEX-MAP-${mapId}`;
+    const density=['compact','standard','vast'].includes(meta.generator?.density)?meta.generator.density:'standard';
+    const mix=['natural','varied','fantastic'].includes(d.biome_mix)?d.biome_mix:(['natural','varied','fantastic'].includes(meta.generator?.biome_mix)?meta.generator.biome_mix:'varied');
+    const regionRows=await env.DB.prepare('SELECT id,name,polygon_json FROM world_map_regions WHERE map_id=? ORDER BY name').bind(mapId).all();
+    const existingRows=await env.DB.prepare('SELECT DISTINCT region_id FROM world_map_biomes WHERE map_id=?').bind(mapId).all();
+    const existing=new Set((existingRows.results||[]).map(r=>r.region_id));
+    const statements=[];let created=0,skipped=0;
+    for(const region of (regionRows.results||[])){
+      if(existing.has(region.id)){skipped++;continue;}
+      let boundary=[];try{boundary=JSON.parse(region.polygon_json||'[]')}catch{}
+      if(!Array.isArray(boundary)||boundary.length<3){skipped++;continue;}
+      const patches=worldGenerateBiomePatches(seed,boundary,region.name,density,mix,map.level==='world'?'macro':'regional');
+      for(const biome of patches){statements.push(buildWorldBiomeInsert(env,uid(),mapId,region.id,biome,user.id));created++;}
+    }
+    for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
+    meta.biomes={version:1,seed,diversity:mix,last_generated_at:nowIso()};
+    await env.DB.prepare("UPDATE world_maps SET region_data_json=?,updated_at=datetime('now') WHERE id=?").bind(JSON.stringify(meta),mapId).run();
+    await audit(env,user,'world_map',mapId,'world_biomes_generated',{created,skipped,diversity:mix});
+    return json({ok:true,created,skipped,biomes:created,diversity:mix});
+  }
+  if(path==='/api/world/biomes'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),regionId=safeText(d.region_id,80),preset=worldBiomePresetForInput(d.subtype);
+    if(!mapId||!regionId)return fail('Selecione o mapa e o território do bioma.');
+    const region=await env.DB.prepare('SELECT id,map_id,name,polygon_json FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first();
+    if(!region)return fail('O território selecionado não pertence a este mapa.',404);
+    let boundary=[];try{boundary=JSON.parse(region.polygon_json||'[]')}catch{}
+    if(!Array.isArray(boundary)||boundary.length<3)return fail('O território não possui uma geometria válida.');
+    const id=uid(),rng=worldSeedRandom(`${id}:${regionId}:manual-biome`),xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+    let center=null;for(let i=0;i<2500&&!center;i++){const p={x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY)};if(worldPointInPolygon(p,boundary))center=p;}
+    if(!center)center={x:boundary.reduce((a,p)=>a+p.x,0)/boundary.length,y:boundary.reduce((a,p)=>a+p.y,0)/boundary.length};
+    let polygon=worldMakeLandmass(rng,center.x,center.y,Math.max(.005,(maxX-minX)*(.2+rng()*.25)),Math.max(.005,(maxY-minY)*(.2+rng()*.25)),10,.22);
+    polygon=worldClipConvex(polygon,boundary);if(polygon.length<3)polygon=boundary;
+    const biome={...preset,name:safeText(d.name,120)||`${preset.label} de ${region.name}`,polygon,visibility:preset.visibility==='secret'?'secret':(['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:(preset.visibility||'public')),ecology_scale:['microscópica','minúscula','normal','grande','gigantesca','colossal','titânica','variável'].includes(d.ecology_scale)?d.ecology_scale:preset.ecologyScale,danger_level:clamp(asInt(d.danger_level,preset.dangerLevel),1,5),magic_intensity:clamp(asInt(d.magic_intensity,preset.magicIntensity),0,100),fertility:clamp(asInt(d.fertility,preset.fertility),0,100),player_description:safeText(d.player_description,1600)||preset.description,discovery_hint:preset.hint,master_notes:safeText(d.master_notes,3000)||preset.masterNotes,is_primary:0};
+    await buildWorldBiomeInsert(env,id,mapId,regionId,biome,user.id).run();
+    await audit(env,user,'world_biome',id,'world_biome_created',{mapId,regionId,subtype:biome.id,visibility:biome.visibility});
+    return json({ok:true,id},201);
+  }
+  const worldBiomeMatch=path.match(/^\/api\/world\/biomes\/([^/]+)$/);
+  if(worldBiomeMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldBiomeMatch[1]),d=await bodyJson(request)||{};
+    const existing=await env.DB.prepare('SELECT * FROM world_map_biomes WHERE id=?').bind(id).first();if(!existing)return fail('Bioma não encontrado.',404);
+    const preset=worldBiomePresetForInput(d.subtype||existing.subtype),name=safeText(d.name,120)||existing.name;
+    const visibility=preset.visibility==='secret'?'secret':(['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:existing.visibility);
+    const ecology=['microscópica','minúscula','normal','grande','gigantesca','colossal','titânica','variável'].includes(d.ecology_scale)?d.ecology_scale:existing.ecology_scale;
+    await env.DB.prepare(`UPDATE world_map_biomes SET name=?,family=?,subtype=?,climate=?,ecology_scale=?,vegetation_scale=?,fauna_scale=?,magic_intensity=?,danger_level=?,fertility=?,visibility=?,color=?,traits_json=?,flora_json=?,fauna_json=?,resources_json=?,player_description=?,discovery_hint=?,master_notes=?,updated_at=datetime('now') WHERE id=?`)
+      .bind(name,preset.family,preset.id,preset.climate,ecology,preset.vegetationScale,preset.faunaScale,clamp(asInt(d.magic_intensity,existing.magic_intensity),0,100),clamp(asInt(d.danger_level,existing.danger_level),1,5),clamp(asInt(d.fertility,existing.fertility),0,100),visibility,preset.color,JSON.stringify(preset.traits),JSON.stringify(preset.flora),JSON.stringify(preset.fauna),JSON.stringify(preset.resources),safeText(d.player_description,1600)||existing.player_description,preset.hint,safeText(d.master_notes,3000)||existing.master_notes,id).run();
+    await audit(env,user,'world_biome',id,'world_biome_updated',{subtype:preset.id,visibility});return json({ok:true});
+  }
+  if(worldBiomeMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldBiomeMatch[1]);await env.DB.prepare('DELETE FROM world_map_biomes WHERE id=?').bind(id).run();await audit(env,user,'world_biome',id,'world_biome_deleted',{});return json({ok:true});
+  }
+  if(path==='/api/world/lore/generate'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80);if(!mapId)return fail('Selecione um mapa para gerar civilizações e descobertas.');
+    const map=await env.DB.prepare('SELECT id,name,level,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();if(!map)return fail('Mapa não encontrado.',404);
+    let meta={};try{meta=JSON.parse(map.region_data_json||'{}')||{};}catch{meta={};}
+    const seed=safeText(meta.generator?.seed,80)||`HYLEX-LORE-${mapId}`;
+    const [regionRows,existingRows]=await Promise.all([
+      env.DB.prepare('SELECT id,name,polygon_json FROM world_map_regions WHERE map_id=? ORDER BY name').bind(mapId).all(),
+      env.DB.prepare(`SELECT region_id FROM world_civilizations WHERE map_id=? UNION SELECT region_id FROM world_settlements WHERE map_id=? UNION SELECT region_id FROM world_rune_networks WHERE map_id=? UNION SELECT region_id FROM world_entities WHERE map_id=? UNION SELECT region_id FROM world_discoveries WHERE map_id=?`).bind(mapId,mapId,mapId,mapId,mapId).all()
+    ]);
+    const existing=new Set((existingRows.results||[]).map(r=>r.region_id).filter(Boolean));
+    const statements=[];let generated=0,skipped=0,summary={civilizations:0,settlements:0,runeNetworks:0,runeNodes:0,entities:0,discoveries:0};
+    for(const region of regionRows.results||[]){
+      if(existing.has(region.id)){skipped++;continue;}
+      let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}
+      if(!Array.isArray(polygon)||polygon.length<3){skipped++;continue;}
+      const biomeRows=await env.DB.prepare('SELECT * FROM world_map_biomes WHERE map_id=? AND region_id=? ORDER BY is_primary DESC,name').bind(mapId,region.id).all();
+      const biomes=(biomeRows.results||[]).map(b=>({id:b.id,subtype:b.subtype,is_primary:b.is_primary,family:b.family,danger_level:b.danger_level,label:b.name}));
+      const lore=worldGenerateTerritoryLore(seed,mapId,region.id,{name:region.name,polygon},biomes,user.id);
+      statements.push(...worldLoreInsertStatements(env,lore,user.id));generated++;
+      for(const key of Object.keys(summary))summary[key]+=(lore[{civilizations:'civilizations',settlements:'settlements',runeNetworks:'networks',runeNodes:'nodes',entities:'entities',discoveries:'discoveries'}[key]]||[]).length;
+    }
+    for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
+    await audit(env,user,'world_map',mapId,'world_lore_generated',{generated,skipped,seed,summary});
+    return json({ok:true,generated,skipped,summary,seed});
+  }
+
+  if(path==='/api/world/civilizations'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};
+    const mapId=safeText(d.map_id,80),regionId=safeText(d.region_id,80),name=safeText(d.name,140);if(!mapId||!regionId||!name)return fail('Mapa, território e nome da civilização são obrigatórios.');
+    const region=await env.DB.prepare('SELECT id FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first();if(!region)return fail('Território não pertence ao mapa selecionado.',404);
+    const id=uid(),visibility=['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:'public';
+    const type=['surface','underground','nomadic','hidden','isolated','submerged','aerial'].includes(d.civilization_type)?d.civilization_type:'surface';
+    const disposition=['friendly','neutral','hostile','wary','unknown'].includes(d.disposition)?d.disposition:'neutral';
+    await env.DB.prepare(`INSERT INTO world_civilizations(id,map_id,region_id,name,species,civilization_type,population_estimate,government,social_structure,culture,disposition,technology_level,visibility,player_name,player_description,reveal_conditions_json,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(id,mapId,regionId,name,safeText(d.species,100),type,clamp(asInt(d.population_estimate),0,2147483647),safeText(d.government,120),safeText(d.social_structure,300),safeText(d.culture,1200),disposition,safeText(d.technology_level,80)||'variável',visibility,safeText(d.player_name,140),safeText(d.player_description,1200),JSON.stringify(worldLoreJson(d.reveal_conditions_json,{})),safeText(d.master_notes,3000),user.id).run();
+    await audit(env,user,'world_civilization',id,'world_civilization_created',{mapId,regionId,name,visibility});return json({ok:true,id},201);
+  }
+  const worldCivilizationMatch=path.match(/^\/api\/world\/civilizations\/([^/]+)$/);
+  if(worldCivilizationMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldCivilizationMatch[1]),d=await bodyJson(request)||{};
+    const old=await env.DB.prepare('SELECT * FROM world_civilizations WHERE id=?').bind(id).first();if(!old)return fail('Civilização não encontrada.',404);
+    const type=['surface','underground','nomadic','hidden','isolated','submerged','aerial'].includes(d.civilization_type)?d.civilization_type:old.civilization_type,visibility=['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:old.visibility,disposition=['friendly','neutral','hostile','wary','unknown'].includes(d.disposition)?d.disposition:old.disposition;
+    await env.DB.prepare(`UPDATE world_civilizations SET name=?,species=?,civilization_type=?,population_estimate=?,government=?,social_structure=?,culture=?,disposition=?,technology_level=?,visibility=?,player_name=?,player_description=?,reveal_conditions_json=?,master_notes=?,updated_at=datetime('now') WHERE id=?`).bind(safeText(d.name,140)||old.name,safeText(d.species,100)||old.species,type,clamp(asInt(d.population_estimate,old.population_estimate),0,2147483647),safeText(d.government,120),safeText(d.social_structure,300),safeText(d.culture,1200),disposition,safeText(d.technology_level,80)||old.technology_level,visibility,safeText(d.player_name,140),safeText(d.player_description,1200),JSON.stringify(worldLoreJson(d.reveal_conditions_json,worldLoreJson(old.reveal_conditions_json,{}))),safeText(d.master_notes,3000),id).run();
+    await audit(env,user,'world_civilization',id,'world_civilization_updated',{visibility});return json({ok:true});
+  }
+  if(worldCivilizationMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldCivilizationMatch[1]);await env.DB.prepare('DELETE FROM world_civilizations WHERE id=?').bind(id).run();await audit(env,user,'world_civilization',id,'world_civilization_deleted',{});return json({ok:true});}
+
+  if(path==='/api/world/settlements'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const mapId=safeText(d.map_id,80),regionId=safeText(d.region_id,80),name=safeText(d.name,140);if(!mapId||!regionId||!name)return fail('Mapa, território e nome do assentamento são obrigatórios.');
+    const region=await env.DB.prepare('SELECT polygon_json FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first();if(!region)return fail('Território não pertence ao mapa selecionado.',404);
+    const civilizationId=safeText(d.civilization_id,80)||null;if(civilizationId&&!await env.DB.prepare('SELECT id FROM world_civilizations WHERE id=? AND map_id=?').bind(civilizationId,mapId).first())return fail('Civilização não encontrada neste mapa.',404);
+    let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}const rng=worldSeedRandom(`${mapId}:${regionId}:${name}:settlement`),pos=worldRandomPointInPolygon(rng,polygon);
+    const x=Number.isFinite(Number(d.x))?clamp(Number(d.x),0,1):pos.x,y=Number.isFinite(Number(d.y))?clamp(Number(d.y),0,1):pos.y,id=uid();
+    const types=['metropolis','city','town','village','outpost','ruins','underground-city','camp','sanctuary','hidden-site'];
+    const states=['inhabited','abandoned','ruins','hidden','underground','nomadic','sealed'],concealments=['none','disguised','underground','magical','illusory','remote','sealed'];
+    await env.DB.prepare(`INSERT INTO world_settlements(id,map_id,region_id,civilization_id,name,settlement_type,surface_status,concealment,x,y,population_estimate,infrastructure,prosperity,visibility,player_name,player_description,access_conditions,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,mapId,regionId,civilizationId,name,types.includes(d.settlement_type)?d.settlement_type:'village',states.includes(d.surface_status)?d.surface_status:'inhabited',concealments.includes(d.concealment)?d.concealment:'none',x,y,clamp(asInt(d.population_estimate),0,2147483647),clamp(asInt(d.infrastructure),0,100),clamp(asInt(d.prosperity),0,100),['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:'public',safeText(d.player_name,140),safeText(d.player_description,1200),safeText(d.access_conditions,1000),safeText(d.master_notes,3000),user.id).run();
+    await audit(env,user,'world_settlement',id,'world_settlement_created',{mapId,regionId,name});return json({ok:true,id,x,y},201);
+  }
+  const worldSettlementMatch=path.match(/^\/api\/world\/settlements\/([^/]+)$/);
+  if(worldSettlementMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldSettlementMatch[1]),d=await bodyJson(request)||{},old=await env.DB.prepare('SELECT * FROM world_settlements WHERE id=?').bind(id).first();if(!old)return fail('Assentamento não encontrado.',404);
+    const allowed=(v,list,fallback)=>list.includes(v)?v:fallback;
+    await env.DB.prepare(`UPDATE world_settlements SET name=?,settlement_type=?,surface_status=?,concealment=?,population_estimate=?,infrastructure=?,prosperity=?,visibility=?,player_name=?,player_description=?,access_conditions=?,master_notes=?,updated_at=datetime('now') WHERE id=?`).bind(safeText(d.name,140)||old.name,allowed(d.settlement_type,['metropolis','city','town','village','outpost','ruins','underground-city','camp','sanctuary','hidden-site'],old.settlement_type),allowed(d.surface_status,['inhabited','abandoned','ruins','hidden','underground','nomadic','sealed'],old.surface_status),allowed(d.concealment,['none','disguised','underground','magical','illusory','remote','sealed'],old.concealment),clamp(asInt(d.population_estimate,old.population_estimate),0,2147483647),clamp(asInt(d.infrastructure,old.infrastructure),0,100),clamp(asInt(d.prosperity,old.prosperity),0,100),allowed(d.visibility,['public','hinted','hidden','secret'],old.visibility),safeText(d.player_name,140),safeText(d.player_description,1200),safeText(d.access_conditions,1000),safeText(d.master_notes,3000),id).run();
+    await audit(env,user,'world_settlement',id,'world_settlement_updated',{visibility:d.visibility||old.visibility});return json({ok:true});
+  }
+  if(worldSettlementMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldSettlementMatch[1]);await env.DB.prepare('DELETE FROM world_settlements WHERE id=?').bind(id).run();await audit(env,user,'world_settlement',id,'world_settlement_deleted',{});return json({ok:true});}
+
+  if(path==='/api/world/rune-networks'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),regionId=safeText(d.region_id,80),name=safeText(d.name,140);if(!mapId||!regionId||!name)return fail('Mapa, território e nome da rede são obrigatórios.');
+    const region=await env.DB.prepare('SELECT polygon_json FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first();if(!region)return fail('Território não pertence ao mapa selecionado.',404);const civId=safeText(d.civilization_id,80)||null;
+    if(civId&&!await env.DB.prepare('SELECT id FROM world_civilizations WHERE id=? AND map_id=?').bind(civId,mapId).first())return fail('Civilização não encontrada.',404);
+    let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}const id=uid(),pairKey=`pair-${uid().slice(0,8)}`,rng=worldSeedRandom(`${id}:runes`),a=worldRandomPointInPolygon(rng,polygon),b=worldRandomPointInPolygon(rng,polygon);
+    await env.DB.prepare(`INSERT INTO world_rune_networks(id,map_id,region_id,civilization_id,name,network_type,activation_requirement,access_rule,visibility,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(id,mapId,regionId,civId,name,['teleportation','communication','warding','transport','unknown'].includes(d.network_type)?d.network_type:'teleportation',safeText(d.activation_requirement,1000),safeText(d.access_rule,1000),['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:'secret',safeText(d.master_notes,3000),user.id).run();
+    const nodes=[{id:uid(),name:safeText(d.origin_name,120)||'Runa de origem',p:a},{id:uid(),name:safeText(d.destination_name,120)||'Runa de destino',p:b}];
+    await env.DB.batch(nodes.map(n=>env.DB.prepare(`INSERT INTO world_rune_nodes(id,network_id,map_id,name,pair_key,x,y,status,activation_hint,master_notes) VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(n.id,id,mapId,n.name,pairKey,n.p.x,n.p.y,'active',safeText(d.activation_requirement,1000),safeText(d.master_notes,3000))));
+    await audit(env,user,'world_rune_network',id,'world_rune_network_created',{mapId,regionId,name,nodes:2});return json({ok:true,id,nodes:nodes.length},201);
+  }
+  const worldRuneNetworkMatch=path.match(/^\/api\/world\/rune-networks\/([^/]+)$/);
+  if(worldRuneNetworkMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldRuneNetworkMatch[1]);await env.DB.prepare('DELETE FROM world_rune_networks WHERE id=?').bind(id).run();await audit(env,user,'world_rune_network',id,'world_rune_network_deleted',{});return json({ok:true});}
+
+  if(path==='/api/world/entities'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),regionId=safeText(d.region_id,80),name=safeText(d.name,140);if(!mapId||!regionId||!name)return fail('Mapa, território e nome da criatura são obrigatórios.');
+    const region=await env.DB.prepare('SELECT polygon_json FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first();if(!region)return fail('Território não pertence ao mapa selecionado.',404);let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}const pos=worldRandomPointInPolygon(worldSeedRandom(`${name}:${mapId}:entity`),polygon),id=uid();
+    const jsonField=v=>JSON.stringify(worldLoreJson(v,{}));
+    await env.DB.prepare(`INSERT INTO world_entities(id,map_id,region_id,name,species,entity_kind,classification,threat_level,x,y,temperament,personality_json,behavior_json,lifecycle_json,cycle_state,next_cycle_at,egg_available_at,reward_json,visibility,player_name,player_description,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,mapId,regionId,name,safeText(d.species,100),['creature','boss','guardian','phenomenon'].includes(d.entity_kind)?d.entity_kind:'creature',safeText(d.classification,100),clamp(asInt(d.threat_level,1),1,10),pos.x,pos.y,safeText(d.temperament,120),jsonField(d.personality_json),jsonField(d.behavior_json),jsonField(d.lifecycle_json),safeText(d.cycle_state,60)||'stable',safeText(d.next_cycle_at,50)||null,safeText(d.egg_available_at,50)||null,jsonField(d.reward_json),['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:'hinted',safeText(d.player_name,140),safeText(d.player_description,1200),safeText(d.master_notes,3000),user.id).run();
+    await audit(env,user,'world_entity',id,'world_entity_created',{mapId,regionId,name,kind:d.entity_kind});return json({ok:true,id},201);
+  }
+  const worldEntityMatch=path.match(/^\/api\/world\/entities\/([^/]+)$/);
+  if(worldEntityMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldEntityMatch[1]),d=await bodyJson(request)||{},old=await env.DB.prepare('SELECT * FROM world_entities WHERE id=?').bind(id).first();if(!old)return fail('Entidade não encontrada.',404);const jsonField=(v,oldValue)=>JSON.stringify(worldLoreJson(v,worldLoreJson(oldValue,{})));
+    await env.DB.prepare(`UPDATE world_entities SET name=?,species=?,entity_kind=?,classification=?,threat_level=?,temperament=?,personality_json=?,behavior_json=?,lifecycle_json=?,cycle_state=?,next_cycle_at=?,egg_available_at=?,reward_json=?,visibility=?,player_name=?,player_description=?,master_notes=?,updated_at=datetime('now') WHERE id=?`).bind(safeText(d.name,140)||old.name,safeText(d.species,100)||old.species,['creature','boss','guardian','phenomenon'].includes(d.entity_kind)?d.entity_kind:old.entity_kind,safeText(d.classification,100)||old.classification,clamp(asInt(d.threat_level,old.threat_level),1,10),safeText(d.temperament,120)||old.temperament,jsonField(d.personality_json,old.personality_json),jsonField(d.behavior_json,old.behavior_json),jsonField(d.lifecycle_json,old.lifecycle_json),safeText(d.cycle_state,60)||old.cycle_state,safeText(d.next_cycle_at,50)||old.next_cycle_at,safeText(d.egg_available_at,50)||old.egg_available_at,jsonField(d.reward_json,old.reward_json),['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:old.visibility,safeText(d.player_name,140),safeText(d.player_description,1200),safeText(d.master_notes,3000),id).run();
+    await audit(env,user,'world_entity',id,'world_entity_updated',{visibility:d.visibility||old.visibility});return json({ok:true});
+  }
+  if(worldEntityMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldEntityMatch[1]);await env.DB.prepare('DELETE FROM world_entities WHERE id=?').bind(id).run();await audit(env,user,'world_entity',id,'world_entity_deleted',{});return json({ok:true});}
+  const worldEntityCycleMatch=path.match(/^\/api\/world\/entities\/([^/]+)\/advance-cycle$/);
+  if(worldEntityCycleMatch&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const id=decodeURIComponent(worldEntityCycleMatch[1]);
+    const entity=await env.DB.prepare('SELECT * FROM world_entities WHERE id=?').bind(id).first();
+    if(!entity)return fail('Entidade não encontrada.',404);
+    const lifecycle=worldLoreJson(entity.lifecycle_json,{}),phases=Array.isArray(lifecycle.phases)?lifecycle.phases:[];
+    if(!phases.length)return fail('Esta entidade ainda não possui etapas de ciclo configuradas.');
+    const found=phases.findIndex(p=>p.id===entity.cycle_state);
+    const currentIndex=found>=0?found:clamp(asInt(lifecycle.phase_index,0),0,phases.length-1),nextIndex=(currentIndex+1)%phases.length,next=phases[nextIndex]||{};
+    const nextState=safeText(next.id,60)||'stable',now=new Date().toISOString(),nextAt=worldLoreDateAfter(clamp(asInt(next.duration_days,1),0,3650));
+    let eggAt=entity.egg_available_at||null;
+    if(nextState==='egg-laid'||nextState==='protecting-egg')eggAt=now;
+    if(nextState==='incubation-complete'||nextState==='away-from-nest')eggAt=null;
+    const updatedLifecycle={...lifecycle,phase:nextState,phase_index:nextIndex,last_advanced_at:now,last_phase_label:safeText(next.label,100)||nextState};
+    await env.DB.prepare(`UPDATE world_entities SET cycle_state=?,lifecycle_json=?,next_cycle_at=?,egg_available_at=?,updated_at=datetime('now') WHERE id=?`).bind(nextState,JSON.stringify(updatedLifecycle),nextAt,eggAt,id).run();
+    await audit(env,user,'world_entity',id,'world_entity_cycle_advanced',{from:entity.cycle_state,to:nextState,phaseIndex:nextIndex,eggAvailable:Boolean(eggAt)});
+    return json({ok:true,id,cycle_state:nextState,next_cycle_at:nextAt,egg_available_at:eggAt,egg_available:['egg-laid','protecting-egg'].includes(nextState),lifecycle:updatedLifecycle});
+  }
+
+  if(path==='/api/world/discoveries'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),regionId=safeText(d.region_id,80),title=safeText(d.title,180);if(!mapId||!regionId||!title)return fail('Mapa, território e título da descoberta são obrigatórios.');
+    const region=await env.DB.prepare('SELECT polygon_json FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first();if(!region)return fail('Território não pertence ao mapa selecionado.',404);let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}const pos=worldRandomPointInPolygon(worldSeedRandom(`${title}:${mapId}:discovery`),polygon),id=uid();
+    const jsonField=v=>JSON.stringify(worldLoreJson(v,{}));
+    await env.DB.prepare(`INSERT INTO world_discoveries(id,map_id,region_id,title,discovery_type,status,visibility,x,y,observation_dc,investigation_dc,magic_dc,conditions_json,reward_json,reveals_json,player_hint,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,mapId,regionId,title,safeText(d.discovery_type,80)||'secret-place',['undiscovered','discovered','sealed','expired'].includes(d.status)?d.status:'undiscovered',['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:'hidden',pos.x,pos.y,clamp(asInt(d.observation_dc,10),0,100),clamp(asInt(d.investigation_dc,10),0,100),clamp(asInt(d.magic_dc),0,100),jsonField(d.conditions_json),jsonField(d.reward_json),jsonField(d.reveals_json),safeText(d.player_hint,1000),safeText(d.master_notes,3000),user.id).run();
+    await audit(env,user,'world_discovery',id,'world_discovery_created',{mapId,regionId,title});return json({ok:true,id},201);
+  }
+  const worldDiscoveryMatch=path.match(/^\/api\/world\/discoveries\/([^/]+)(?:\/(record))?$/);
+  if(worldDiscoveryMatch&&method==='POST'&&worldDiscoveryMatch[2]==='record'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldDiscoveryMatch[1]),d=await bodyJson(request)||{},old=await env.DB.prepare('SELECT * FROM world_discoveries WHERE id=?').bind(id).first();if(!old)return fail('Descoberta não encontrada.',404);
+    const outcome=['success','partial','failed','master-granted'].includes(d.outcome)?d.outcome:'success';
+    const recordId=uid();await env.DB.batch([env.DB.prepare(`INSERT INTO world_discovery_records(id,discovery_id,recorded_by,character_name,method,outcome,notes) VALUES(?,?,?,?,?,?,?)`).bind(recordId,id,user.id,safeText(d.character_name,140),safeText(d.method,120),outcome,safeText(d.notes,1200)),env.DB.prepare(`UPDATE world_discoveries SET status=?,discovered_at=CASE WHEN ? IN ('success','master-granted') THEN datetime('now') ELSE discovered_at END,updated_at=datetime('now') WHERE id=?`).bind(['success','master-granted'].includes(outcome)?'discovered':old.status,outcome,id)]);
+    if(['success','master-granted'].includes(outcome)){
+      const reveals=worldLoreJson(old.reveals_json,{});
+      for(const ref of (reveals.civilization_ids||[]))await env.DB.prepare("UPDATE world_civilizations SET visibility='public',updated_at=datetime('now') WHERE id=?").bind(ref).run();
+      for(const ref of (reveals.settlement_ids||[]))await env.DB.prepare("UPDATE world_settlements SET visibility='public',updated_at=datetime('now') WHERE id=?").bind(ref).run();
+      for(const ref of (reveals.network_ids||[]))await env.DB.prepare("UPDATE world_rune_networks SET visibility='public' WHERE id=?").bind(ref).run();
+      for(const ref of (reveals.entity_ids||[]))await env.DB.prepare("UPDATE world_entities SET visibility='public',updated_at=datetime('now') WHERE id=?").bind(ref).run();
+    }
+    await audit(env,user,'world_discovery',id,'world_discovery_recorded',{characterName:safeText(d.character_name,140),outcome:d.outcome||'success',recordId});return json({ok:true,id:recordId});
+  }
+  if(worldDiscoveryMatch&&method==='PATCH'&&!worldDiscoveryMatch[2]){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldDiscoveryMatch[1]),d=await bodyJson(request)||{},old=await env.DB.prepare('SELECT * FROM world_discoveries WHERE id=?').bind(id).first();if(!old)return fail('Descoberta não encontrada.',404);const j=(v,oldV)=>JSON.stringify(worldLoreJson(v,worldLoreJson(oldV,{})));
+    await env.DB.prepare(`UPDATE world_discoveries SET title=?,discovery_type=?,status=?,visibility=?,observation_dc=?,investigation_dc=?,magic_dc=?,conditions_json=?,reward_json=?,reveals_json=?,player_hint=?,master_notes=?,updated_at=datetime('now') WHERE id=?`).bind(safeText(d.title,180)||old.title,safeText(d.discovery_type,80)||old.discovery_type,['undiscovered','discovered','sealed','expired'].includes(d.status)?d.status:old.status,['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:old.visibility,clamp(asInt(d.observation_dc,old.observation_dc),0,100),clamp(asInt(d.investigation_dc,old.investigation_dc),0,100),clamp(asInt(d.magic_dc,old.magic_dc),0,100),j(d.conditions_json,old.conditions_json),j(d.reward_json,old.reward_json),j(d.reveals_json,old.reveals_json),safeText(d.player_hint,1000),safeText(d.master_notes,3000),id).run();
+    await audit(env,user,'world_discovery',id,'world_discovery_updated',{status:d.status||old.status,visibility:d.visibility||old.visibility});return json({ok:true});
+  }
+  if(worldDiscoveryMatch&&method==='DELETE'&&!worldDiscoveryMatch[2]){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldDiscoveryMatch[1]);await env.DB.prepare('DELETE FROM world_discoveries WHERE id=?').bind(id).run();await audit(env,user,'world_discovery',id,'world_discovery_deleted',{});return json({ok:true});}
+
+  // PARTE 4 — ECONOMIA REGIONAL, RECURSOS, ECOLOGIA, ENCONTROS E EXPLORAÇÃO.
+  if(path==='/api/world/economy/generate'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80);if(!mapId)return fail('Selecione um mapa.');
+    const map=await env.DB.prepare('SELECT id,name,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();if(!map)return fail('Mapa não encontrado.',404);
+    const regions=await env.DB.prepare('SELECT * FROM world_map_regions WHERE map_id=? ORDER BY name').bind(mapId).all();
+    let createdResources=0,createdEconomies=0;
+    for(const region of regions.results||[]){
+      const biomeRows=await env.DB.prepare('SELECT * FROM world_map_biomes WHERE map_id=? AND region_id=? ORDER BY is_primary DESC').bind(mapId,region.id).all();
+      const biomes=biomeRows.results||[],fertility=biomes.length?Math.round(biomes.reduce((n,b)=>n+Number(b.fertility||50),0)/biomes.length):50;
+      const wealth=clamp(asInt(region.wealth,50),0,100),development=clamp(asInt(region.development,50),0,100),commerce=clamp(asInt(region.commerce,30),0,100),crime=clamp(asInt(region.crime,10),0,100),security=clamp(asInt(region.security,50),0,100);
+      const foodSecurity=clamp(Math.round(fertility*.55+(wealth*.2)+(100-crime)*.25),0,100),stability=clamp(Math.round(security*.65+(100-crime)*.35),0,100);
+      const ecoId=uid();
+      const ecoInsert=await env.DB.prepare(`INSERT OR IGNORE INTO world_region_economy(id,map_id,region_id,prosperity_index,food_security,resource_availability,infrastructure_index,trade_access,crime_index,stability_index,population_pressure,price_modifier,public_summary,master_notes,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(ecoId,mapId,region.id,wealth,foodSecurity,50,development,commerce,crime,stability,clamp(100-wealth+Math.floor(Math.max(0,100-development)/2),0,100),100,'Economia regional em acompanhamento.','Indicadores iniciais derivados dos dados territoriais e dos biomas.',user.id).run();
+      if(Number(ecoInsert.meta?.changes||0)>0)createdEconomies++;
+      const resourceNames=[];
+      for(const biome of biomes){let list=[];try{list=JSON.parse(biome.resources_json||'[]');}catch{}for(const name of list)if(typeof name==='string'&&name.trim())resourceNames.push({name:name.trim(),biome});}
+      for(const name of String(region.resources_text||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean))resourceNames.push({name,biome:null});
+      const unique=new Map();for(const item of resourceNames){const key=worldResourceKey(item.name);if(!unique.has(key))unique.set(key,item);}
+      for(const [key,item] of unique){
+        const biome=item.biome,rng=worldSeedRandom(`${mapId}:${region.id}:${key}:resource`),category=worldResourceCategory(item.name),abundance=clamp(Math.round((biome?.fertility??fertility)*.45+25+rng()*30),5,100),maxStock=Math.floor(250+rng()*1750),stock=Math.floor(maxStock*abundance/100);
+        const regen=category==='food'||category==='herb'||category==='wood'?Math.floor(1+rng()*5):category==='water'?Math.floor(2+rng()*8):category==='mineral'?Math.floor(rng()*2):0;
+        const value=category==='food'?1+Math.floor(rng()*4):category==='herb'?3+Math.floor(rng()*8):category==='wood'?2+Math.floor(rng()*5):category==='mineral'?6+Math.floor(rng()*20):category==='crystal'||category==='arcane'?15+Math.floor(rng()*50):2+Math.floor(rng()*8);
+        const visibility=biome?.visibility&&['hidden','secret','hinted'].includes(biome.visibility)?biome.visibility:'public';
+        const inserted=await env.DB.prepare(`INSERT OR IGNORE INTO world_resources(id,map_id,region_id,biome_id,resource_key,name,category,abundance,stock,max_stock,regeneration_per_day,extraction_difficulty,unit_value,visibility,public_description,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .bind(uid(),mapId,region.id,biome?.id||null,key,item.name,category,abundance,stock,maxStock,regen,clamp(15+Math.floor((100-abundance)*.45),5,90),value,visibility,`Recurso regional: ${item.name}.`,biome?`Origem ecológica: ${biome.name}. Estoque inicial determinístico pela semente do mundo.`:'Recurso territorial cadastrado a partir das anotações da região.',user.id).run();
+        if(Number(inserted.meta?.changes||0)>0)createdResources++;
+      }
+      const stockStats=await env.DB.prepare('SELECT COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS max_stock,COUNT(*) AS total FROM world_resources WHERE region_id=? AND active=1').bind(region.id).first();
+      const availability=Number(stockStats?.max_stock||0)>0?clamp(Math.round(Number(stockStats.stock||0)/Number(stockStats.max_stock)*100),0,100):fertility;
+      const priceModifier=clamp(Math.round(175-availability*.75+(100-commerce)*.2+crime*.12),50,300);
+      await env.DB.prepare(`UPDATE world_region_economy SET resource_availability=?,price_modifier=?,updated_by=?,updated_at=datetime('now') WHERE map_id=? AND region_id=?`).bind(availability,priceModifier,user.id,mapId,region.id).run();
+    }
+    await audit(env,user,'world_map',mapId,'world_economy_generated',{createdEconomies,createdResources,regions:(regions.results||[]).length});
+    return json({ok:true,regions:(regions.results||[]).length,createdEconomies,createdResources});
+  }
+
+  if(path==='/api/world/economy/advance-cycle'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),days=clamp(asInt(d.days,1),1,365);if(!mapId)return fail('Selecione um mapa.');
+    const map=await env.DB.prepare('SELECT id FROM world_maps WHERE id=?').bind(mapId).first();if(!map)return fail('Mapa não encontrado.',404);
+    await env.DB.prepare(`UPDATE world_resources SET stock=MIN(max_stock,stock+(regeneration_per_day*?)),updated_at=datetime('now') WHERE map_id=? AND active=1`).bind(days,mapId).run();
+    const regions=await env.DB.prepare('SELECT id FROM world_map_regions WHERE map_id=?').bind(mapId).all();
+    for(const region of regions.results||[]){
+      const stats=await env.DB.prepare('SELECT COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS cap FROM world_resources WHERE region_id=? AND active=1').bind(region.id).first();
+      const availability=Number(stats?.cap||0)>0?clamp(Math.round(Number(stats.stock||0)/Number(stats.cap)*100),0,100):50;
+      const price=clamp(Math.round(175-availability*.75),50,300);
+      await env.DB.prepare(`UPDATE world_region_economy SET resource_availability=?,price_modifier=?,last_simulated_at=datetime('now'),updated_by=?,updated_at=datetime('now') WHERE map_id=? AND region_id=?`).bind(availability,price,user.id,mapId,region.id).run();
+    }
+    await audit(env,user,'world_map',mapId,'world_economy_cycle_advanced',{days,regions:(regions.results||[]).length});
+    return json({ok:true,days,regions:(regions.results||[]).length});
+  }
+
+  if(path==='/api/world/ecology/generate'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80);if(!mapId)return fail('Selecione um mapa.');
+    const map=await env.DB.prepare('SELECT id,name FROM world_maps WHERE id=?').bind(mapId).first();if(!map)return fail('Mapa não encontrado.',404);
+    const [biomeRows,entityRows]=await Promise.all([
+      env.DB.prepare('SELECT * FROM world_map_biomes WHERE map_id=? ORDER BY region_id,name').bind(mapId).all(),
+      env.DB.prepare('SELECT * FROM world_entities WHERE map_id=? ORDER BY name').bind(mapId).all()
+    ]);
+    let createdEntities=0,createdProfiles=0;const known=new Set((entityRows.results||[]).map(e=>`${e.region_id}:${String(e.species||e.name).toLowerCase()}`));
+    const entityProfile=async(entity,biome)=>{
+      const existing=await env.DB.prepare('SELECT id FROM world_ecology_profiles WHERE entity_id=?').bind(entity.id).first();if(existing)return false;
+      const behavior=worldLoreJson(entity.behavior_json,{}),danger=clamp(asInt(entity.threat_level,1),1,10),kind=String(behavior.behavior||behavior.style||'').toLowerCase();
+      const mode=/passiv|amig|symbi/.test(kind)?'passive':/migrat/.test(kind)?'migratory':/agress|predad|hostil/.test(kind)?'aggressive':danger>=7?'territorial':'defensive';
+      const profileId=uid();
+      await env.DB.prepare(`INSERT INTO world_ecology_profiles(id,map_id,region_id,biome_id,entity_id,population_estimate,behavior,activity_state,diet,habitat_dependency,territory_radius,tameness,reproduction_rate,danger_modifier,population_trend,seasonality_json,behavior_json,public_summary,master_notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(profileId,mapId,entity.region_id,entity.biome_id||biome?.id||null,entity.id,Math.max(1,Math.floor(12+(100-danger*8))),mode,'active','variada',biome?.name||'Habitat regional',clamp(danger*8,0,100),mode==='passive'?45:5,mode==='migratory'?35:12,clamp(danger-5,-5,5),'stable','{}',JSON.stringify(behavior),entity.player_description||'Espécie integrada ao ecossistema regional.',entity.master_notes||'Perfil ecológico criado automaticamente; ajuste conforme a campanha.').run();
+      createdProfiles++;return true;
+    };
+    for(const biome of biomeRows.results||[]){
+      let fauna=[];try{fauna=JSON.parse(biome.fauna_json||'[]');}catch{}if(!Array.isArray(fauna))fauna=[];
+      let polygon=[];try{polygon=JSON.parse(biome.polygon_json||'[]');}catch{}
+      const rng=worldSeedRandom(`${mapId}:${biome.id}:fauna`);
+      for(const speciesRaw of fauna.slice(0,4)){
+        const species=safeText(speciesRaw,100);if(!species)continue;const key=`${biome.region_id}:${species.toLowerCase()}`;if(known.has(key))continue;known.add(key);
+        const id=uid(),point=Array.isArray(polygon)&&polygon.length>=3?worldRandomPointInPolygon(rng,polygon):{x:.5,y:.5};
+        const danger=clamp(asInt(biome.danger_level,2)+(rng()<.2?2:0),1,10),aggressive=/predador|hostil|agress|caçador/i.test(species)||danger>=7,visibility=['hidden','secret'].includes(biome.visibility)?biome.visibility:biome.visibility==='hinted'?'hinted':'public';
+        const playerName=visibility==='hinted'?'Presença da fauna local':species;
+        const description=visibility==='hinted'?'Há sinais de uma criatura adaptada a este ambiente.':`Espécie que habita ${biome.name}.`;
+        await env.DB.prepare(`INSERT INTO world_entities(id,map_id,region_id,biome_id,name,species,entity_kind,classification,threat_level,x,y,temperament,personality_json,behavior_json,lifecycle_json,cycle_state,reward_json,visibility,player_name,player_description,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .bind(id,mapId,biome.region_id,biome.id,`${species} de ${safeText(biome.name,80)}`,species,'creature',danger>=8?'Rara':'Fauna regional',danger,point.x,point.y,aggressive?'territorial':'variável',JSON.stringify({temperament:aggressive?'territorial':'adaptável',intelligence:'instintiva',sociality:'variável'}),JSON.stringify({behavior:aggressive?'aggressive':'territorial',diet:'conforme bioma',territorial:true}),JSON.stringify({phases:[]}), 'stable','{}',visibility,playerName,description,`Fauna procedural gerada a partir do bioma ${biome.name}.`,user.id).run();
+        const entity=await env.DB.prepare('SELECT * FROM world_entities WHERE id=?').bind(id).first();await entityProfile(entity,biome);createdEntities++;
+      }
+    }
+    for(const entity of entityRows.results||[])await entityProfile(entity,null);
+    await audit(env,user,'world_map',mapId,'world_ecology_generated',{createdEntities,createdProfiles});
+    return json({ok:true,createdEntities,createdProfiles});
+  }
+
+
+  if(path==='/api/world/ecology/advance-cycle'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),days=clamp(asInt(d.days,1),1,365);
+    if(!mapId)return fail('Selecione um mapa.');
+    const map=await env.DB.prepare('SELECT id FROM world_maps WHERE id=?').bind(mapId).first();if(!map)return fail('Mapa não encontrado.',404);
+    const profiles=await env.DB.prepare(`SELECT ep.*,b.fertility,b.magic_intensity,b.danger_level,e.name AS entity_name FROM world_ecology_profiles ep JOIN world_entities e ON e.id=ep.entity_id LEFT JOIN world_map_biomes b ON b.id=ep.biome_id WHERE ep.map_id=? ORDER BY ep.id`).bind(mapId).all();
+    let increased=0,decreased=0,extinct=0,unchanged=0;
+    for(const profile of profiles.results||[]){
+      const [economy,resources]=await Promise.all([
+        env.DB.prepare('SELECT food_security,resource_availability FROM world_region_economy WHERE region_id=?').bind(profile.region_id).first(),
+        env.DB.prepare(`SELECT COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS cap FROM world_resources WHERE region_id=? AND active=1 AND category IN ('food','herb','water')`).bind(profile.region_id).first()
+      ]);
+      const food=Number(economy?.food_security??50),stockCap=Number(resources?.cap||0),foodStock=Number(resources?.stock||0),foodSupply=stockCap>0?clamp(Math.round(foodStock/stockCap*100),0,100):food;
+      const fertility=Number(profile.fertility??50),danger=Number(profile.danger_level??0),magic=Number(profile.magic_intensity??0);
+      const habitatScore=clamp(Math.round(fertility*.42+food*.28+foodSupply*.20+Math.min(100,magic)*.10-danger*2),0,100);
+      const before=Math.max(0,Number(profile.population_estimate||0)),rate=clamp(Number(profile.reproduction_rate||0),0,100)/10000;
+      const environmentalFactor=clamp((habitatScore-22)/45,-1,1.6);
+      const stressLoss=habitatScore<28?before*((28-habitatScore)/10000)*days:0;
+      const rawDelta=before*rate*environmentalFactor*days-stressLoss;
+      let after=clamp(Math.round(before+rawDelta),0,2147483647);
+      if(before>0&&after===before&&habitatScore<18)after=Math.max(0,before-1);
+      const delta=after-before,trend=delta>0?'growing':delta<0?'declining':'stable';
+      let activity=profile.activity_state;
+      if(after===0){activity='extinct';extinct++;}
+      else if(habitatScore<20&&delta<0)activity='declining';
+      else if(activity==='declining'&&habitatScore>=45)activity='active';
+      if(delta>0)increased++;else if(delta<0)decreased++;else unchanged++;
+      const note=habitatScore<25?'Estresse ambiental: baixa fertilidade, alimento ou condições do habitat.':habitatScore>72?'Condições favoráveis de habitat e disponibilidade de recursos.':'Condições ambientais relativamente estáveis.';
+      await env.DB.prepare(`UPDATE world_ecology_profiles SET population_estimate=?,population_trend=?,activity_state=?,last_simulated_at=datetime('now'),updated_at=datetime('now') WHERE id=?`).bind(after,trend,activity,profile.id).run();
+      await env.DB.prepare(`INSERT INTO world_ecology_history(id,map_id,profile_id,entity_id,days_advanced,population_before,population_after,population_delta,habitat_score,trend_before,trend_after,simulation_note,advanced_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uid(),mapId,profile.id,profile.entity_id,days,before,after,delta,habitatScore,profile.population_trend||'stable',trend,note,user.id).run();
+    }
+    await audit(env,user,'world_map',mapId,'world_ecology_cycle_advanced',{days,profiles:(profiles.results||[]).length,increased,decreased,extinct});
+    return json({ok:true,days,profiles:(profiles.results||[]).length,increased,decreased,unchanged,extinct});
+  }
+
+  // Política, guerras, pontos de conflito e simulação temporal do Hylex World.
+  if(path==='/api/world/political-relations'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),aId=safeText(d.civilization_a_id,80),bId=safeText(d.civilization_b_id,80);
+    if(!mapId||!aId||!bId||aId===bId)return fail('Selecione duas civilizações diferentes.');
+    const [a,b]=await Promise.all([
+      env.DB.prepare('SELECT id,name,map_id FROM world_civilizations WHERE id=? AND map_id=?').bind(aId,mapId).first(),
+      env.DB.prepare('SELECT id,name,map_id FROM world_civilizations WHERE id=? AND map_id=?').bind(bId,mapId).first()
+    ]);
+    if(!a||!b)return fail('As duas civilizações precisam pertencer ao mapa selecionado.',404);
+    const relationType=['alliance','trade','neutral','rivalry','hostile','vassal','war'].includes(d.relation_type)?d.relation_type:'neutral';
+    const tension=clamp(asInt(d.tension,25),0,100),id=uid(),pair=[aId,bId].sort();
+    await env.DB.prepare(`INSERT INTO world_political_relations(id,map_id,civilization_a_id,civilization_b_id,relation_type,tension,treaty_name,public_summary,master_notes,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(map_id,civilization_a_id,civilization_b_id) DO UPDATE SET relation_type=excluded.relation_type,tension=excluded.tension,treaty_name=excluded.treaty_name,public_summary=excluded.public_summary,master_notes=excluded.master_notes,updated_by=excluded.updated_by,updated_at=datetime('now')`)
+      .bind(id,mapId,pair[0],pair[1],relationType,tension,safeText(d.treaty_name,120),safeText(d.public_summary,1000),safeText(d.master_notes,3000),user.id).run();
+    await audit(env,user,'world_political_relation',id,'world_political_relation_saved',{mapId,civilizationA:a.name,civilizationB:b.name,relationType,tension});
+    return json({ok:true,id,relation_type:relationType,tension},201);
+  }
+  const worldRelationMatch=path.match(/^\/api\/world\/political-relations\/([^/]+)$/);
+  if(worldRelationMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldRelationMatch[1]);
+    const row=await env.DB.prepare('SELECT id,map_id FROM world_political_relations WHERE id=?').bind(id).first();if(!row)return fail('Relação política não encontrada.',404);
+    await env.DB.prepare('DELETE FROM world_political_relations WHERE id=?').bind(id).run();await audit(env,user,'world_political_relation',id,'world_political_relation_removed',{mapId:row.map_id});return json({ok:true});
+  }
+
+  if(path==='/api/world/wars'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),name=safeText(d.name,140),attackerId=safeText(d.aggressor_civilization_id,80),defenderId=safeText(d.defender_civilization_id,80);
+    if(!mapId||!name||!attackerId||!defenderId||attackerId===defenderId)return fail('Informe a guerra e selecione dois participantes diferentes.');
+    const [attacker,defender,map,state]=await Promise.all([
+      env.DB.prepare('SELECT * FROM world_civilizations WHERE id=? AND map_id=?').bind(attackerId,mapId).first(),
+      env.DB.prepare('SELECT * FROM world_civilizations WHERE id=? AND map_id=?').bind(defenderId,mapId).first(),
+      env.DB.prepare('SELECT id FROM world_maps WHERE id=?').bind(mapId).first(),
+      env.DB.prepare('SELECT world_day FROM world_simulation_state WHERE map_id=?').bind(mapId).first()
+    ]);
+    if(!map)return fail('Mapa não encontrado.',404);if(!attacker||!defender)return fail('As duas civilizações precisam pertencer ao mapa selecionado.',404);
+    const alreadyAtWar=await env.DB.prepare(`SELECT id,name FROM world_wars WHERE map_id=? AND status='active' AND ((aggressor_civilization_id=? AND defender_civilization_id=?) OR (aggressor_civilization_id=? AND defender_civilization_id=?)) LIMIT 1`).bind(mapId,attackerId,defenderId,defenderId,attackerId).first();
+    if(alreadyAtWar)return fail(`Já existe uma guerra ativa entre estas civilizações: ${alreadyAtWar.name}. Adicione novas frentes à guerra existente.`,409);
+    await env.DB.prepare(`INSERT OR IGNORE INTO world_simulation_state(map_id) VALUES(?)`).bind(mapId).run();
+    const seedA=worldSimulationStatDefaults(attacker),seedD=worldSimulationStatDefaults(defender);
+    const statements=[
+      env.DB.prepare(`INSERT OR IGNORE INTO world_civilization_stats(id,civilization_id,population,military_power,treasury,morale,supplies,stability) VALUES(?,?,?,?,?,?,?,?)`).bind(uid(),attackerId,seedA.population,Math.max(0,asInt(d.aggressor_military_power,seedA.military_power)),seedA.treasury,clamp(asInt(d.aggressor_morale,seedA.morale),0,100),clamp(asInt(d.aggressor_supplies,seedA.supplies),0,100),seedA.stability),
+      env.DB.prepare(`INSERT OR IGNORE INTO world_civilization_stats(id,civilization_id,population,military_power,treasury,morale,supplies,stability) VALUES(?,?,?,?,?,?,?,?)`).bind(uid(),defenderId,seedD.population,Math.max(0,asInt(d.defender_military_power,seedD.military_power)),seedD.treasury,clamp(asInt(d.defender_morale,seedD.morale),0,100),clamp(asInt(d.defender_supplies,seedD.supplies),0,100),seedD.stability)
+    ];
+    // Se a ficha militar já existia, somente os valores expressamente enviados pelo Mestre são alterados.
+    if(d.aggressor_military_power!==undefined||d.aggressor_morale!==undefined||d.aggressor_supplies!==undefined)statements.push(env.DB.prepare(`UPDATE world_civilization_stats SET military_power=COALESCE(?,military_power),morale=COALESCE(?,morale),supplies=COALESCE(?,supplies),updated_by=?,updated_at=datetime('now') WHERE civilization_id=?`).bind(d.aggressor_military_power===undefined?null:clamp(asInt(d.aggressor_military_power),0,2147483647),d.aggressor_morale===undefined?null:clamp(asInt(d.aggressor_morale),0,100),d.aggressor_supplies===undefined?null:clamp(asInt(d.aggressor_supplies),0,100),user.id,attackerId));
+    if(d.defender_military_power!==undefined||d.defender_morale!==undefined||d.defender_supplies!==undefined)statements.push(env.DB.prepare(`UPDATE world_civilization_stats SET military_power=COALESCE(?,military_power),morale=COALESCE(?,morale),supplies=COALESCE(?,supplies),updated_by=?,updated_at=datetime('now') WHERE civilization_id=?`).bind(d.defender_military_power===undefined?null:clamp(asInt(d.defender_military_power),0,2147483647),d.defender_morale===undefined?null:clamp(asInt(d.defender_morale),0,100),d.defender_supplies===undefined?null:clamp(asInt(d.defender_supplies),0,100),user.id,defenderId));
+    const id=uid(),worldDay=Number(state?.world_day||1);
+    statements.push(env.DB.prepare(`INSERT INTO world_wars(id,map_id,name,cause,aggressor_civilization_id,defender_civilization_id,status,started_world_day,escalation_level,visibility,public_summary,master_notes,created_by) VALUES(?,?,?,?,?,?,'active',?,?,?,?,?,?)`)
+      .bind(id,mapId,name,safeText(d.cause,2000),attackerId,defenderId,worldDay,clamp(asInt(d.escalation_level,40),0,100),['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:'public',safeText(d.public_summary,1200),safeText(d.master_notes,3000),user.id));
+    const pair=[attackerId,defenderId].sort();
+    statements.push(env.DB.prepare(`INSERT INTO world_political_relations(id,map_id,civilization_a_id,civilization_b_id,relation_type,tension,public_summary,master_notes,updated_by) VALUES(?,?,?,?,'war',100,?,?,?) ON CONFLICT(map_id,civilization_a_id,civilization_b_id) DO UPDATE SET relation_type='war',tension=100,public_summary=excluded.public_summary,master_notes=excluded.master_notes,updated_by=excluded.updated_by,updated_at=datetime('now')`)
+      .bind(uid(),mapId,pair[0],pair[1],`Em guerra: ${name}.`,safeText(d.master_notes,3000),user.id));
+    statements.push(env.DB.prepare(`INSERT INTO world_world_events(id,map_id,war_id,event_type,world_day,visibility,public_summary,master_notes,created_by) VALUES(?,?,?,'war_declared',?,?,?,?,?)`)
+      .bind(uid(),mapId,id,worldDay,['public','hinted'].includes(d.visibility)?d.visibility:'hidden',(['public'].includes(d.visibility)?(safeText(d.public_summary,1200)||`Uma guerra foi declarada entre ${attacker.name} e ${defender.name}.`):'Há sinais de conflito entre forças não identificadas.'),safeText(d.master_notes,3000),user.id));
+    await env.DB.batch(statements);await audit(env,user,'world_war',id,'world_war_created',{mapId,name,aggressor:attacker.name,defender:defender.name});return json({ok:true,id,started_world_day:worldDay},201);
+  }
+
+  const worldWarStatusMatch=path.match(/^\/api\/world\/wars\/([^/]+)\/status$/);
+  if(worldWarStatusMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldWarStatusMatch[1]),d=await bodyJson(request)||{};
+    const status=['active','ceasefire','ended'].includes(d.status)?d.status:'';if(!status)return fail('Estado da guerra inválido.');
+    const war=await env.DB.prepare('SELECT * FROM world_wars WHERE id=?').bind(id).first();if(!war)return fail('Guerra não encontrada.',404);
+    const currentDay=await env.DB.prepare('SELECT world_day FROM world_simulation_state WHERE map_id=?').bind(war.map_id).first(),day=Number(currentDay?.world_day||1);
+    const pair=[war.aggressor_civilization_id,war.defender_civilization_id];
+    const statements=[
+      env.DB.prepare(`UPDATE world_wars SET status=?,ended_world_day=?,updated_at=datetime('now') WHERE id=?`).bind(status,status==='active'?null:day,id),
+      env.DB.prepare(`INSERT INTO world_world_events(id,map_id,war_id,event_type,world_day,visibility,public_summary,master_notes,created_by) VALUES(?,?,?,'war_status_changed',?,?,?,?,?)`).bind(uid(),war.map_id,id,day,war.visibility==='public'?'public':war.visibility==='hinted'?'hinted':'hidden',war.visibility==='public'?(status==='ended'?`A guerra ${war.name} foi encerrada.`:status==='ceasefire'?`A guerra ${war.name} entrou em cessar-fogo.`:`A guerra ${war.name} voltou a ficar ativa.`):'Há uma mudança na situação de um conflito.',safeText(d.master_notes,3000),user.id),
+      env.DB.prepare(`UPDATE world_political_relations SET relation_type=?,tension=?,updated_by=?,updated_at=datetime('now') WHERE map_id=? AND ((civilization_a_id=? AND civilization_b_id=?) OR (civilization_a_id=? AND civilization_b_id=?))`).bind(status==='active'?'war':status==='ceasefire'?'rivalry':'hostile',status==='active'?100:status==='ceasefire'?65:45,user.id,war.map_id,pair[0],pair[1],pair[1],pair[0])
+    ];
+    if(status==='ended')statements.push(env.DB.prepare(`UPDATE world_war_fronts SET status='withdrawn',updated_at=datetime('now') WHERE war_id=? AND status IN ('active','attacker_advance','defender_advance')`).bind(id));
+    await env.DB.batch(statements);
+    await audit(env,user,'world_war',id,'world_war_status_changed',{status});return json({ok:true,status,open_fronts_archived:status==='ended'});
+  }
+
+  const worldWarFrontCreateMatch=path.match(/^\/api\/world\/wars\/([^/]+)\/fronts$/);
+  if(worldWarFrontCreateMatch&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const warId=decodeURIComponent(worldWarFrontCreateMatch[1]),d=await bodyJson(request)||{},war=await env.DB.prepare('SELECT * FROM world_wars WHERE id=?').bind(warId).first();
+    if(!war)return fail('Guerra não encontrada.',404);if(war.status!=='active')return fail('Só é possível adicionar pontos a uma guerra ativa.',409);
+    const regionId=safeText(d.region_id,80),name=safeText(d.name,140);if(!regionId||!name)return fail('Informe o território e o nome do ponto de conflito.');
+    const region=await env.DB.prepare('SELECT polygon_json FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,war.map_id).first();if(!region)return fail('Território não pertence ao mapa da guerra.',404);
+    let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}const rng=worldSeedRandom(`${war.id}:${regionId}:${name}:front`),point=worldRandomPointInPolygon(rng,polygon),id=uid();
+    await env.DB.prepare(`INSERT INTO world_war_fronts(id,war_id,map_id,region_id,name,status,control_side,frontline_score,intensity,danger_level,x,y,is_public,public_summary,master_notes,created_by) VALUES(?,?,?,? ,?,'active',?,?,?,?,?,?,?,?,?,?)`)
+      .bind(id,war.id,war.map_id,regionId,name,d.control_side==='attacker'?'attacker':d.control_side==='neutral'?'neutral':'defender',clamp(asInt(d.frontline_score,0),-100,100),clamp(asInt(d.intensity,3),1,5),clamp(asInt(d.danger_level,3),1,5),point.x,point.y,d.is_public===false?0:1,safeText(d.public_summary,1000),safeText(d.master_notes,3000),user.id).run();
+    const sim=await env.DB.prepare('SELECT world_day FROM world_simulation_state WHERE map_id=?').bind(war.map_id).first();
+    await env.DB.prepare(`INSERT INTO world_world_events(id,map_id,war_id,front_id,region_id,event_type,world_day,visibility,public_summary,master_notes,created_by) VALUES(?,?,?, ?,?,'front_opened',?,?,?,?,?)`)
+      .bind(uid(),war.map_id,war.id,id,regionId,Number(sim?.world_day||1),d.is_public!==false&&war.visibility==='public'?'public':'hidden',d.is_public!==false&&war.visibility==='public'?(safeText(d.public_summary,1000)||`Um novo ponto de conflito foi registrado em ${name}.`):'Há movimentação em uma região de conflito.',safeText(d.master_notes,3000),user.id).run();
+    await audit(env,user,'world_war_front',id,'world_war_front_created',{warId,regionId,name});return json({ok:true,id,x:point.x,y:point.y},201);
+  }
+
+  const worldFrontResolveMatch=path.match(/^\/api\/world\/war-fronts\/([^/]+)\/resolve$/);
+  if(worldFrontResolveMatch&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldFrontResolveMatch[1]),d=await bodyJson(request)||{},front=await env.DB.prepare(`SELECT f.*,w.aggressor_civilization_id,w.defender_civilization_id,w.name AS war_name,w.visibility AS war_visibility FROM world_war_fronts f JOIN world_wars w ON w.id=f.war_id WHERE f.id=?`).bind(id).first();
+    if(!front)return fail('Ponto de conflito não encontrado.',404);if(['resolved','withdrawn'].includes(front.status))return fail('Este ponto de conflito já foi encerrado.',409);
+    const outcome=['attacker_won','defender_won','withdrawn'].includes(d.outcome)?d.outcome:'';if(!outcome)return fail('Selecione o resultado do ponto de conflito.');
+    const day=Number((await env.DB.prepare('SELECT world_day FROM world_simulation_state WHERE map_id=?').bind(front.map_id).first())?.world_day||1);
+    const controller=outcome==='attacker_won'?front.aggressor_civilization_id:outcome==='defender_won'?front.defender_civilization_id:null;
+    const old=await env.DB.prepare('SELECT controller_civilization_id FROM world_territory_control WHERE map_id=? AND region_id=?').bind(front.map_id,front.region_id).first();
+    const newStatus=outcome==='withdrawn'?'withdrawn':'resolved',controlSide=outcome==='attacker_won'?'attacker':outcome==='defender_won'?'defender':'neutral';
+    const statements=[env.DB.prepare(`UPDATE world_war_fronts SET status=?,control_side=?,frontline_score=?,updated_at=datetime('now') WHERE id=?`).bind(newStatus,controlSide,outcome==='attacker_won'?100:outcome==='defender_won'?-100:front.frontline_score,id)];
+    if(controller){
+      statements.push(env.DB.prepare(`INSERT INTO world_territory_control(id,map_id,region_id,controller_civilization_id,control_status,visibility,changed_world_day,notes,updated_by) VALUES(?,?,?,?,'occupied',?,?,?,?) ON CONFLICT(map_id,region_id) DO UPDATE SET controller_civilization_id=excluded.controller_civilization_id,control_status='occupied',visibility=excluded.visibility,changed_world_day=excluded.changed_world_day,notes=excluded.notes,updated_by=excluded.updated_by,updated_at=datetime('now')`).bind(uid(),front.map_id,front.region_id,controller,front.is_public&&front.war_visibility==='public'?'public':'hidden',day,`Conquista manual registrada na frente ${front.name}.`,user.id));
+      statements.push(env.DB.prepare(`INSERT INTO world_territory_history(id,map_id,region_id,previous_controller_id,new_controller_id,control_status,reason,world_day,changed_by) VALUES(?,?,?,?,?,'occupied',?,?,?)`).bind(uid(),front.map_id,front.region_id,old?.controller_civilization_id||null,controller,`Conquista registrada pelo Mestre na frente ${front.name}.`,day,user.id));
+    }
+    const publicSummary=outcome==='withdrawn'?`O ponto de conflito ${front.name} foi removido.`:`O controle territorial de ${front.name} foi alterado após o confronto.`;
+    statements.push(env.DB.prepare(`INSERT INTO world_world_events(id,map_id,war_id,front_id,region_id,event_type,world_day,visibility,public_summary,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(uid(),front.map_id,front.war_id,id,front.region_id,outcome==='withdrawn'?'front_withdrawn':'territory_captured',day,front.is_public&&front.war_visibility==='public'?'public':'hidden',publicSummary,safeText(d.master_notes,3000),user.id));
+    await env.DB.batch(statements);
+    if(outcome==='withdrawn'){
+      const regionalFronts=await env.DB.prepare(`SELECT COUNT(*) AS n FROM world_war_fronts WHERE map_id=? AND region_id=? AND status IN ('active','attacker_advance','defender_advance')`).bind(front.map_id,front.region_id).first();
+      if(Number(regionalFronts?.n||0)===0)await env.DB.batch([
+        env.DB.prepare(`UPDATE world_map_regions SET security=MIN(100,security+8),crime=MAX(0,crime-5) WHERE map_id=? AND id=?`).bind(front.map_id,front.region_id),
+        env.DB.prepare(`UPDATE world_region_economy SET stability_index=MIN(100,stability_index+5),crime_index=MAX(0,crime_index-5),prosperity_index=MIN(100,prosperity_index+2),updated_at=datetime('now') WHERE map_id=? AND region_id=?`).bind(front.map_id,front.region_id)
+      ]);
+    }
+    const remaining=await env.DB.prepare(`SELECT COUNT(*) AS n FROM world_war_fronts WHERE war_id=? AND status IN ('active','attacker_advance','defender_advance')`).bind(front.war_id).first();
+    if(Number(remaining?.n||0)===0){await env.DB.batch([env.DB.prepare(`UPDATE world_wars SET status='ceasefire',ended_world_day=?,updated_at=datetime('now') WHERE id=? AND status='active'`).bind(day,front.war_id),env.DB.prepare(`UPDATE world_political_relations SET relation_type='rivalry',tension=MAX(tension,65),updated_at=datetime('now') WHERE map_id=? AND ((civilization_a_id=? AND civilization_b_id=?) OR (civilization_a_id=? AND civilization_b_id=?))`).bind(front.map_id,front.aggressor_civilization_id,front.defender_civilization_id,front.defender_civilization_id,front.aggressor_civilization_id)]);}
+    await audit(env,user,'world_war_front',id,'world_war_front_resolved',{outcome,controller});return json({ok:true,id,outcome,territory_control_changed:Boolean(controller)});
+  }
+  const worldFrontDeleteMatch=path.match(/^\/api\/world\/war-fronts\/([^/]+)$/);
+  if(worldFrontDeleteMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldFrontDeleteMatch[1]);
+    const front=await env.DB.prepare('SELECT id,status FROM world_war_fronts WHERE id=?').bind(id).first();if(!front)return fail('Ponto de conflito não encontrado.',404);
+    if(['resolved','withdrawn'].includes(front.status))return fail('Este ponto de conflito já está encerrado.',409);
+    // Remoção administrativa encerra o ponto e preserva o registro/evento histórico.
+    const row=await env.DB.prepare(`SELECT f.*,w.visibility AS war_visibility FROM world_war_fronts f JOIN world_wars w ON w.id=f.war_id WHERE f.id=?`).bind(id).first();
+    const day=Number((await env.DB.prepare('SELECT world_day FROM world_simulation_state WHERE map_id=?').bind(row.map_id).first())?.world_day||1);
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE world_war_fronts SET status='withdrawn',updated_at=datetime('now') WHERE id=?`).bind(id),
+      env.DB.prepare(`INSERT INTO world_world_events(id,map_id,war_id,front_id,region_id,event_type,world_day,visibility,public_summary,master_notes,created_by) VALUES(?,?,?, ?,?,'front_withdrawn',?,?,?,?,?)`).bind(uid(),row.map_id,row.war_id,id,row.region_id,day,row.is_public&&row.war_visibility==='public'?'public':'hidden',`O ponto de conflito ${row.name} foi removido.`, 'Remoção administrativa pelo Mestre.',user.id)
+    ]);
+    const regionalFronts=await env.DB.prepare(`SELECT COUNT(*) AS n FROM world_war_fronts WHERE map_id=? AND region_id=? AND status IN ('active','attacker_advance','defender_advance')`).bind(row.map_id,row.region_id).first();
+    if(Number(regionalFronts?.n||0)===0)await env.DB.batch([
+      env.DB.prepare(`UPDATE world_map_regions SET security=MIN(100,security+8),crime=MAX(0,crime-5) WHERE map_id=? AND id=?`).bind(row.map_id,row.region_id),
+      env.DB.prepare(`UPDATE world_region_economy SET stability_index=MIN(100,stability_index+5),crime_index=MAX(0,crime_index-5),prosperity_index=MIN(100,prosperity_index+2),updated_at=datetime('now') WHERE map_id=? AND region_id=?`).bind(row.map_id,row.region_id)
+    ]);
+    const remaining=await env.DB.prepare(`SELECT COUNT(*) AS n FROM world_war_fronts WHERE war_id=? AND status IN ('active','attacker_advance','defender_advance')`).bind(row.war_id).first();
+    if(Number(remaining?.n||0)===0){const war=await env.DB.prepare('SELECT aggressor_civilization_id,defender_civilization_id FROM world_wars WHERE id=?').bind(row.war_id).first();await env.DB.batch([env.DB.prepare(`UPDATE world_wars SET status='ceasefire',ended_world_day=?,updated_at=datetime('now') WHERE id=? AND status='active'`).bind(day,row.war_id),env.DB.prepare(`UPDATE world_political_relations SET relation_type='rivalry',tension=MAX(tension,65),updated_at=datetime('now') WHERE map_id=? AND ((civilization_a_id=? AND civilization_b_id=?) OR (civilization_a_id=? AND civilization_b_id=?))`).bind(row.map_id,war.aggressor_civilization_id,war.defender_civilization_id,war.defender_civilization_id,war.aggressor_civilization_id)]);}
+    await audit(env,user,'world_war_front',id,'world_war_front_removed',{warId:row.war_id});return json({ok:true,archived:true,war_ceasefire:Number(remaining?.n||0)===0});
+  }
+
+  if(path==='/api/world/territory-control'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),regionId=safeText(d.region_id,80),civilizationId=safeText(d.controller_civilization_id,80)||null;
+    if(!mapId||!regionId)return fail('Mapa e território são obrigatórios.');
+    if(!await env.DB.prepare('SELECT id FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first())return fail('Território não pertence ao mapa selecionado.',404);
+    if(civilizationId&&!await env.DB.prepare('SELECT id FROM world_civilizations WHERE id=? AND map_id=?').bind(civilizationId,mapId).first())return fail('A civilização controladora precisa pertencer ao mesmo mapa.',404);
+    const status=['controlled','occupied','disputed','uncontrolled'].includes(d.control_status)?d.control_status:'controlled',sim=await env.DB.prepare('SELECT world_day FROM world_simulation_state WHERE map_id=?').bind(mapId).first(),day=Number(sim?.world_day||1),previous=await env.DB.prepare('SELECT controller_civilization_id FROM world_territory_control WHERE map_id=? AND region_id=?').bind(mapId,regionId).first();
+    const id=uid();
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO world_territory_control(id,map_id,region_id,controller_civilization_id,control_status,visibility,changed_world_day,notes,updated_by) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(map_id,region_id) DO UPDATE SET controller_civilization_id=excluded.controller_civilization_id,control_status=excluded.control_status,visibility=excluded.visibility,changed_world_day=excluded.changed_world_day,notes=excluded.notes,updated_by=excluded.updated_by,updated_at=datetime('now')`).bind(id,mapId,regionId,civilizationId,status,['public','hidden','secret'].includes(d.visibility)?d.visibility:'public',day,safeText(d.notes,2000),user.id),
+      env.DB.prepare(`INSERT INTO world_territory_history(id,map_id,region_id,previous_controller_id,new_controller_id,control_status,reason,world_day,changed_by) VALUES(?,?,?,?,?,?,?,?,?)`).bind(uid(),mapId,regionId,previous?.controller_civilization_id||null,civilizationId,status,safeText(d.notes,1000)||'Controle territorial atualizado pelo Mestre.',day,user.id)
+    ]);
+    await audit(env,user,'world_territory_control',id,'world_territory_control_updated',{mapId,regionId,civilizationId,status});return json({ok:true,id,world_day:day});
+  }
+
+  const worldCivStatsMatch=path.match(/^\/api\/world\/civilization-stats\/([^/]+)$/);
+  if(worldCivStatsMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;const civilizationId=decodeURIComponent(worldCivStatsMatch[1]),d=await bodyJson(request)||{},civ=await env.DB.prepare('SELECT * FROM world_civilizations WHERE id=?').bind(civilizationId).first();if(!civ)return fail('Civilização não encontrada.',404);
+    const defaults=worldSimulationStatDefaults(civ),values={population:clamp(asInt(d.population,defaults.population),0,2147483647),military_power:clamp(asInt(d.military_power,defaults.military_power),0,2147483647),treasury:clamp(asInt(d.treasury,defaults.treasury),0,2147483647),morale:clamp(asInt(d.morale,55),0,100),supplies:clamp(asInt(d.supplies,60),0,100),stability:clamp(asInt(d.stability,55),0,100)};
+    await env.DB.prepare(`INSERT INTO world_civilization_stats(id,civilization_id,population,military_power,treasury,morale,supplies,stability,updated_by) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(civilization_id) DO UPDATE SET population=excluded.population,military_power=excluded.military_power,treasury=excluded.treasury,morale=excluded.morale,supplies=excluded.supplies,stability=excluded.stability,updated_by=excluded.updated_by,updated_at=datetime('now')`).bind(uid(),civilizationId,values.population,values.military_power,values.treasury,values.morale,values.supplies,values.stability,user.id).run();
+    await audit(env,user,'world_civilization',civilizationId,'world_civilization_stats_updated',values);return json({ok:true,stats:values});
+  }
+
+  if(path==='/api/world/simulation/settings'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),mode=['paused','manual','automatic'].includes(d.mode)?d.mode:'paused';
+    if(!mapId||!await env.DB.prepare('SELECT id FROM world_maps WHERE id=?').bind(mapId).first())return fail('Mapa não encontrado.',404);
+    const days=clamp(asInt(d.days_per_tick,1),1,365),interval=[15,30,60,120,360,720,1440,10080].includes(asInt(d.interval_minutes,60))?asInt(d.interval_minutes,60):60;
+    const next=mode==='automatic'?new Date(Date.now()+interval*60000).toISOString():null;
+    await env.DB.prepare(`INSERT INTO world_simulation_state(map_id,world_day,current_cycle,mode,days_per_tick,interval_minutes,next_tick_at,updated_by) VALUES(?,1,0,?,?,?,?,?) ON CONFLICT(map_id) DO UPDATE SET mode=excluded.mode,days_per_tick=excluded.days_per_tick,interval_minutes=excluded.interval_minutes,next_tick_at=excluded.next_tick_at,updated_by=excluded.updated_by,updated_at=datetime('now')`).bind(mapId,mode,days,interval,next,user.id).run();
+    await audit(env,user,'world_simulation',mapId,'world_simulation_settings_updated',{mode,daysPerTick:days,intervalMinutes:interval});return json({ok:true,mode,days_per_tick:days,interval_minutes:interval,next_tick_at:next});
+  }
+  if(path==='/api/world/simulation/advance'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),days=clamp(asInt(d.days,1),1,365);if(!mapId)return fail('Selecione um mapa.');
+    const result=await worldAdvanceSimulationCycle(env,mapId,days,user.id,'manual',new Date());if(!result.ok)return fail(result.message,result.status||400);
+    await audit(env,user,'world_simulation',mapId,'world_simulation_cycle_advanced',{days,cycle:result.cycle_number,dayEnd:result.day_end,summary:result.summary});return json(result);
+  }
+
+  if(path==='/api/world/resources'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};
+    const mapId=safeText(d.map_id,80),regionId=safeText(d.region_id,80),name=safeText(d.name,120);if(!mapId||!regionId||!name)return fail('Mapa, território e recurso são obrigatórios.');
+    if(!await env.DB.prepare('SELECT id FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first())return fail('Território não pertence ao mapa selecionado.',404);
+    const category=['food','herb','mineral','wood','crystal','arcane','water','creature','material','misc'].includes(d.category)?d.category:worldResourceCategory(name),maxStock=clamp(asInt(d.max_stock,100),0,2147483647),stock=clamp(asInt(d.stock,maxStock),0,maxStock),visibility=['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:'public',id=uid();
+    await env.DB.prepare(`INSERT INTO world_resources(id,map_id,region_id,resource_key,name,category,abundance,stock,max_stock,regeneration_per_day,extraction_difficulty,unit_value,visibility,public_description,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,mapId,regionId,worldResourceKey(name),name,category,clamp(asInt(d.abundance,50),0,100),stock,maxStock,clamp(asInt(d.regeneration_per_day,0),0,100000),clamp(asInt(d.extraction_difficulty,20),0,100),clamp(asInt(d.unit_value,1),0,2147483647),visibility,safeText(d.public_description,1000),safeText(d.master_notes,3000),user.id).run();
+    await audit(env,user,'world_resource',id,'world_resource_created',{mapId,regionId,name,category});return json({ok:true,id},201);
+  }
+  const worldResourceMatch=path.match(/^\/api\/world\/resources\/([^/]+)$/);
+  if(worldResourceMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldResourceMatch[1]),d=await bodyJson(request)||{},old=await env.DB.prepare('SELECT * FROM world_resources WHERE id=?').bind(id).first();if(!old)return fail('Recurso não encontrado.',404);
+    const maxStock=clamp(asInt(d.max_stock,old.max_stock),0,2147483647),stock=clamp(asInt(d.stock,old.stock),0,maxStock);
+    await env.DB.prepare(`UPDATE world_resources SET name=?,category=?,abundance=?,stock=?,max_stock=?,regeneration_per_day=?,extraction_difficulty=?,unit_value=?,visibility=?,public_description=?,master_notes=?,active=?,updated_at=datetime('now') WHERE id=?`).bind(safeText(d.name,120)||old.name,['food','herb','mineral','wood','crystal','arcane','water','creature','material','misc'].includes(d.category)?d.category:old.category,(d.abundance===undefined?old.abundance:clamp(asInt(d.abundance,old.abundance),0,100)),stock,maxStock,clamp(asInt(d.regeneration_per_day,old.regeneration_per_day),0,100000),clamp(asInt(d.extraction_difficulty,old.extraction_difficulty),0,100),clamp(asInt(d.unit_value,old.unit_value),0,2147483647),['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:old.visibility,d.public_description===undefined?old.public_description:safeText(d.public_description,1000),d.master_notes===undefined?old.master_notes:safeText(d.master_notes,3000),d.active===false?0:old.active,id).run();
+    await audit(env,user,'world_resource',id,'world_resource_updated',{});return json({ok:true});
+  }
+  if(worldResourceMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldResourceMatch[1]);await env.DB.prepare(`UPDATE world_resources SET active=0,updated_at=datetime('now') WHERE id=?`).bind(id).run();await audit(env,user,'world_resource',id,'world_resource_archived',{});return json({ok:true,archived:true});
+  }
+  const worldResourceHarvestMatch=path.match(/^\/api\/world\/resources\/([^/]+)\/harvest$/);
+  if(worldResourceHarvestMatch&&method==='POST'){
+    const authError=requireRole(user);if(authError)return authError;const id=decodeURIComponent(worldResourceHarvestMatch[1]),d=await bodyJson(request)||{},characterId=safeText(d.character_id,80),rawRoll=asInt(d.raw_roll,0),requested=clamp(asInt(d.quantity,1),1,20);
+    if(rawRoll<1||rawRoll>100)return fail('Informe o resultado de d100 entre 1 e 100.');
+    const [resource,character]=await Promise.all([
+      env.DB.prepare('SELECT * FROM world_resources WHERE id=? AND active=1').bind(id).first(),
+      env.DB.prepare(`SELECT sc.id,sc.user_id,sc.name,sa.strength,sa.perception,sa.intelligence,sa.vigor FROM scene_characters sc LEFT JOIN scene_attributes sa ON sa.character_id=sc.id WHERE sc.id=?`).bind(characterId).first()
+    ]);
+    if(!resource)return fail('Recurso não encontrado ou indisponível.',404);if(!character)return fail('Personagem não encontrado.',404);if(user.role!=='master'&&character.user_id!==user.id)return fail('Você só pode coletar recursos com seu próprio personagem.',403);if(user.role!=='master'&&!['public','hinted'].includes(resource.visibility))return fail('Este recurso ainda não está disponível para exploração.',404);if(resource.stock<=0)return fail('O estoque deste recurso está esgotado.');
+    const attributeKey=['mineral','wood','crystal','material'].includes(resource.category)?'strength':['arcane'].includes(resource.category)?'intelligence':'perception',attributeValue=Number(character[attributeKey]??10),chance=worldCheckChance(attributeValue,resource.extraction_difficulty),success=rawRoll>=(101-chance);
+    const quantity=success?Math.min(resource.stock,requested,clamp(1+Math.floor(attributeValue/30),1,10)):0;
+    const harvestId=uid(),outcome=success?'success':'failed';
+    if(quantity>0){
+      const itemDescription=resource.public_description||'Recurso coletado no Hylex World.';
+      const batchResults=await env.DB.batch([
+        env.DB.prepare("UPDATE world_resources SET stock=stock-?,updated_at=datetime('now') WHERE id=? AND stock>=?").bind(quantity,id,quantity),
+        env.DB.prepare(`INSERT INTO world_resource_harvests(id,resource_id,map_id,region_id,user_id,character_id,method,attribute_key,attribute_value,raw_roll,success_chance,quantity,outcome) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'success' WHERE changes()=1`).bind(harvestId,id,resource.map_id,resource.region_id,user.id,character.id,safeText(d.method,100)||'coleta',attributeKey,attributeValue,rawRoll,chance,quantity),
+        env.DB.prepare(`INSERT OR IGNORE INTO scene_items(id,name,category,description,stackable) SELECT ?,?,'Recurso',?,1 WHERE EXISTS(SELECT 1 FROM world_resource_harvests WHERE id=?)`).bind(uid(),resource.name,itemDescription,harvestId),
+        env.DB.prepare(`INSERT INTO scene_inventory(id,character_id,item_id,item_name,category,quantity,description) SELECT ?,?,id,?,'Recurso',?,? FROM scene_items WHERE name=? AND EXISTS(SELECT 1 FROM world_resource_harvests WHERE id=?) ON CONFLICT(character_id,item_name) DO UPDATE SET quantity=scene_inventory.quantity+excluded.quantity,updated_at=datetime('now')`).bind(uid(),character.id,resource.name,quantity,itemDescription,resource.name,harvestId)
+      ]);
+      if(Number(batchResults?.[0]?.meta?.changes||0)!==1)return fail('O estoque mudou durante a coleta. Atualize o mapa e tente novamente.',409);
+    }else{
+      await env.DB.prepare(`INSERT INTO world_resource_harvests(id,resource_id,map_id,region_id,user_id,character_id,method,attribute_key,attribute_value,raw_roll,success_chance,quantity,outcome) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(harvestId,id,resource.map_id,resource.region_id,user.id,character.id,safeText(d.method,100)||'coleta',attributeKey,attributeValue,rawRoll,chance,0,'failed').run();
+    }
+    const stocks=await env.DB.prepare('SELECT COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS cap FROM world_resources WHERE region_id=? AND active=1').bind(resource.region_id).first();const availability=Number(stocks?.cap||0)>0?clamp(Math.round(Number(stocks.stock||0)/Number(stocks.cap)*100),0,100):0;
+    await env.DB.prepare('UPDATE world_region_economy SET resource_availability=?,updated_at=datetime(\'now\') WHERE region_id=?').bind(availability,resource.region_id).run();
+    await audit(env,user,'world_resource',id,'world_resource_harvested',{characterId:character.id,rawRoll,chance,quantity,outcome});
+    return json({ok:true,outcome,raw_roll:rawRoll,success_chance:chance,quantity,item_name:quantity?resource.name:'',remaining_stock:Math.max(0,Number(resource.stock)-quantity),message:success?`${character.name} coletou ${quantity} × ${resource.name}.`:`A tentativa de coleta não teve sucesso.`});
+  }
+
+  if(path==='/api/world/rewards'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),name=safeText(d.name,140),entityId=safeText(d.entity_id,80)||null,discoveryId=safeText(d.discovery_id,80)||null,regionId=safeText(d.region_id,80)||null;
+    if(!mapId||!name||(!entityId&&!discoveryId&&!regionId))return fail('Mapa, nome e vínculo da recompensa são obrigatórios.');
+    if(entityId&&!await env.DB.prepare('SELECT id FROM world_entities WHERE id=? AND map_id=?').bind(entityId,mapId).first())return fail('Entidade não encontrada neste mapa.',404);
+    if(discoveryId&&!await env.DB.prepare('SELECT id FROM world_discoveries WHERE id=? AND map_id=?').bind(discoveryId,mapId).first())return fail('Descoberta não encontrada neste mapa.',404);
+    if(regionId&&!await env.DB.prepare('SELECT id FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first())return fail('Território não encontrado neste mapa.',404);
+    const id=uid(),type=['item','currency','resource','unlock','custom'].includes(d.reward_type)?d.reward_type:'item';
+    await env.DB.prepare(`INSERT INTO world_rewards(id,map_id,region_id,entity_id,discovery_id,name,reward_type,item_name,quantity,currency_amount,description,conditions_json,visibility,repeatable,active,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,mapId,regionId,entityId,discoveryId,name,type,safeText(d.item_name,140),clamp(asInt(d.quantity,1),0,1000000),clamp(asInt(d.currency_amount,0),0,2147483647),safeText(d.description,1000),JSON.stringify(worldLoreJson(d.conditions_json,{})),['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:'hinted',d.repeatable===true?1:0,d.active===false?0:1,safeText(d.master_notes,3000),user.id).run();
+    await audit(env,user,'world_reward',id,'world_reward_created',{mapId,entityId,discoveryId,type});return json({ok:true,id},201);
+  }
+  const worldRewardMatch=path.match(/^\/api\/world\/rewards\/([^/]+)$/);
+  if(worldRewardMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldRewardMatch[1]);await env.DB.prepare(`UPDATE world_rewards SET active=0,updated_at=datetime('now') WHERE id=?`).bind(id).run();await audit(env,user,'world_reward',id,'world_reward_archived',{});return json({ok:true,archived:true});
+  }
+
+  if(path==='/api/world/encounters'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),regionId=safeText(d.region_id,80),entityId=safeText(d.entity_id,80)||null;if(!mapId||!regionId)return fail('Mapa e território são obrigatórios.');
+    if(!await env.DB.prepare('SELECT id FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first())return fail('Território não encontrado neste mapa.',404);
+    if(entityId&&!await env.DB.prepare('SELECT id FROM world_entities WHERE id=? AND map_id=? AND region_id=?').bind(entityId,mapId,regionId).first())return fail('Entidade não pertence a este território.',404);
+    const id=uid(),type=['creature','boss','social','environmental','discovery'].includes(d.encounter_type)?d.encounter_type:'creature',characterId=safeText(d.character_id,80)||null;
+    if(characterId&&!await env.DB.prepare('SELECT id FROM scene_characters WHERE id=?').bind(characterId).first())return fail('Personagem não encontrado.',404);
+    await env.DB.prepare(`INSERT INTO world_encounters(id,map_id,region_id,entity_id,character_id,initiated_by,encounter_type,status,difficulty,is_public,player_summary,master_notes) VALUES(?,?,?,?,?,?,?,'planned',?,?,?,?)`)
+      .bind(id,mapId,regionId,entityId,characterId,user.id,type,clamp(asInt(d.difficulty,1),1,10),d.is_public===true?1:0,safeText(d.player_summary,1000),safeText(d.master_notes,3000)).run();
+    await audit(env,user,'world_encounter',id,'world_encounter_created',{mapId,regionId,entityId,type});return json({ok:true,id},201);
+  }
+  const worldEncounterResolveMatch=path.match(/^\/api\/world\/encounters\/([^/]+)\/resolve$/);
+  if(worldEncounterResolveMatch&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldEncounterResolveMatch[1]),d=await bodyJson(request)||{},encounter=await env.DB.prepare('SELECT * FROM world_encounters WHERE id=?').bind(id).first();if(!encounter)return fail('Encontro não encontrado.',404);if(encounter.status==='resolved')return fail('Este encontro já foi encerrado.',409);
+    const outcome=['victory','retreat','negotiated','failed'].includes(d.outcome)?d.outcome:'failed',characterId=safeText(d.character_id,80)||encounter.character_id||null;
+    let character=null;if(characterId){character=await env.DB.prepare('SELECT sc.id,sc.name,sc.user_id FROM scene_characters sc WHERE sc.id=?').bind(characterId).first();if(!character)return fail('Personagem não encontrado.',404);}
+    let rewardResult=null;const rewardId=safeText(d.reward_id,80);
+    if(outcome==='victory'&&rewardId){const reward=await env.DB.prepare('SELECT * FROM world_rewards WHERE id=? AND map_id=? AND active=1 AND (entity_id=? OR region_id=?)').bind(rewardId,encounter.map_id,encounter.entity_id||'',encounter.region_id).first();if(!reward)return fail('Recompensa não está vinculada a este encontro ou território.',404);if(!character)return fail('Selecione um personagem para receber a recompensa.');rewardResult=await worldDeliverReward(env,reward,character,character.user_id,{encounterId:id});}
+    await env.DB.prepare(`UPDATE world_encounters SET character_id=?,status='resolved',outcome=?,master_notes=CASE WHEN ?<>'' THEN ? ELSE master_notes END,resolved_at=datetime('now'),updated_at=datetime('now') WHERE id=?`).bind(characterId,outcome,safeText(d.master_notes,3000),safeText(d.master_notes,3000),id).run();
+    await audit(env,user,'world_encounter',id,'world_encounter_resolved',{outcome,characterId,rewardId,rewardStatus:rewardResult?.status||''});return json({ok:true,id,outcome,reward:rewardResult});
+  }
+
+  if(path==='/api/world/exploration/attempt'&&method==='POST'){
+    const authError=requireRole(user);if(authError)return authError;const d=await bodyJson(request)||{},discoveryId=safeText(d.discovery_id,80),characterId=safeText(d.character_id,80),methodKey=['observation','investigation','arcana','survival'].includes(d.method)?d.method:'observation',rawRoll=asInt(d.raw_roll,0);
+    if(rawRoll<1||rawRoll>100)return fail('Informe o resultado de d100 entre 1 e 100.');
+    const [discovery,character]=await Promise.all([
+      env.DB.prepare('SELECT * FROM world_discoveries WHERE id=?').bind(discoveryId).first(),
+      env.DB.prepare(`SELECT sc.id,sc.name,sc.user_id,sa.perception,sa.intelligence,sa.vigor FROM scene_characters sc LEFT JOIN scene_attributes sa ON sa.character_id=sc.id WHERE sc.id=?`).bind(characterId).first()
+    ]);
+    if(!discovery)return fail('Pista não encontrada.',404);if(!character)return fail('Personagem não encontrado.',404);
+    if(user.role!=='master'&&character.user_id!==user.id)return fail('Você só pode explorar com seu próprio personagem.',403);
+    if(user.role!=='master'&&!['public','hinted'].includes(discovery.visibility))return fail('Esta descoberta ainda não está disponível para seu personagem.',404);
+    if(discovery.status==='discovered')return fail('Esta descoberta já foi registrada como descoberta.',409);
+    const attributeKey=methodKey==='observation'?'perception':methodKey==='survival'?'vigor':'intelligence',attributeValue=Number(character[attributeKey]??10),dc=methodKey==='observation'||methodKey==='survival'?Number(discovery.observation_dc||10):methodKey==='arcana'?Number(discovery.magic_dc||discovery.investigation_dc||10):Number(discovery.investigation_dc||10),chance=worldCheckChance(attributeValue,dc),successThreshold=101-chance,partialThreshold=Math.max(1,successThreshold-10),outcome=rawRoll>=successThreshold?'success':rawRoll>=partialThreshold?'partial':'failed';
+    const attemptId=uid(),characterName=character.name;
+    await env.DB.prepare(`INSERT INTO world_exploration_attempts(id,map_id,region_id,discovery_id,user_id,character_id,method,attribute_key,attribute_value,raw_roll,target_chance,outcome,player_result) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(attemptId,discovery.map_id,discovery.region_id,discovery.id,user.id,character.id,methodKey,attributeKey,attributeValue,rawRoll,chance,outcome,outcome==='success'?'A descoberta foi identificada.':outcome==='partial'?'Você encontrou sinais, mas ainda não compreendeu completamente.':'A tentativa não revelou a descoberta.').run();
+    await env.DB.prepare(`INSERT INTO world_discovery_records(id,discovery_id,recorded_by,character_name,method,outcome,notes) VALUES(?,?,?,?,?,?,?)`).bind(uid(),discovery.id,user.id,characterName,methodKey,outcome,safeText(d.notes,1000)).run();
+    const rewards=[];
+    if(outcome==='success'){
+      await env.DB.prepare("UPDATE world_discoveries SET status='discovered',discovered_at=datetime('now'),updated_at=datetime('now') WHERE id=?").bind(discovery.id).run();
+      const reveals=worldLoreJson(discovery.reveals_json,{});
+      for(const ref of (reveals.civilization_ids||[]))await env.DB.prepare("UPDATE world_civilizations SET visibility='public',updated_at=datetime('now') WHERE id=?").bind(ref).run();
+      for(const ref of (reveals.settlement_ids||[]))await env.DB.prepare("UPDATE world_settlements SET visibility='public',updated_at=datetime('now') WHERE id=?").bind(ref).run();
+      for(const ref of (reveals.network_ids||[]))await env.DB.prepare("UPDATE world_rune_networks SET visibility='public' WHERE id=?").bind(ref).run();
+      for(const ref of (reveals.entity_ids||[]))await env.DB.prepare("UPDATE world_entities SET visibility='public',updated_at=datetime('now') WHERE id=?").bind(ref).run();
+      const rewardRows=await env.DB.prepare('SELECT * FROM world_rewards WHERE discovery_id=? AND active=1').bind(discovery.id).all();
+      for(const reward of rewardRows.results||[])rewards.push(await worldDeliverReward(env,reward,character,character.user_id,{discoveryId:discovery.id}));
+    }
+    await audit(env,user,'world_discovery',discovery.id,'world_exploration_attempted',{characterId,method:methodKey,rawRoll,targetChance:chance,outcome,attemptId});
+    return json({ok:true,attempt_id:attemptId,method:methodKey,attribute_value:attributeValue,raw_roll:rawRoll,target_chance:chance,outcome,discovery_name:outcome==='success'?discovery.title:'',message:outcome==='success'?`Descoberta realizada: ${discovery.title}.`:outcome==='partial'?'Você percebeu algo incomum, mas precisa investigar melhor.':'A tentativa não revelou o segredo.',rewards});
+  }
+
   const worldMarkerMatch=path.match(/^\/api\/world\/markers\/([^/]+)$/);if(worldMarkerMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;await env.DB.prepare('DELETE FROM world_map_markers WHERE id=?').bind(decodeURIComponent(worldMarkerMatch[1])).run();return json({ok:true});}
   if(path==='/api/world/markers'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const mapId=safeText(d.map_id,80),name=safeText(d.name,100);if(!mapId||!name)return fail('Selecione o mapa e informe o ponto.');const id=uid();
     await env.DB.prepare('INSERT INTO world_map_markers(id,map_id,name,category,x,y,description) VALUES(?,?,?,?,?,?,?)').bind(id,mapId,name,safeText(d.category,40)||'poi',clamp(Number(d.x)||0.5,0,1),clamp(Number(d.y)||0.5,0,1),safeText(d.description,1500)).run();return json({ok:true,id},201);
+  }
+
+  // PARTE 6 — Mestres compartilhados, reservas de edição e reversão segura.
+  if(path==='/api/admin/platform-admins'&&method==='GET'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const [admins,candidates]=await Promise.all([
+      env.DB.prepare(`SELECT pa.id,pa.user_id,pa.access_level,pa.status,pa.created_at,pa.updated_at,pa.granted_by,
+        u.username,u.display_name,u.status AS account_status,g.display_name AS granted_by_name
+        FROM hv_platform_admins pa JOIN users u ON u.id=pa.user_id LEFT JOIN users g ON g.id=pa.granted_by
+        ORDER BY CASE pa.access_level WHEN 'owner' THEN 0 ELSE 1 END,pa.created_at`).all(),
+      env.DB.prepare(`SELECT u.id,u.username,u.display_name FROM users u LEFT JOIN hv_platform_admins pa ON pa.user_id=u.id
+        WHERE u.status='active' AND pa.user_id IS NULL ORDER BY u.display_name LIMIT 100`).all()
+    ]);
+    return json({admins:admins.results||[],candidates:candidates.results||[],activeCount:(admins.results||[]).filter(a=>a.status==='active').length,maxActive:3,isOwner:Boolean(user.is_platform_owner)});
+  }
+  if(path==='/api/admin/platform-admins'&&method==='POST'){
+    const authError=requirePlatformOwner(user);if(authError)return authError;
+    const d=await bodyJson(request)||{},targetId=safeText(d.user_id,80);
+    if(!targetId)return fail('Selecione uma conta para adicionar como Mestre.');
+    const target=await env.DB.prepare("SELECT id,status FROM users WHERE id=? AND status='active'").bind(targetId).first();
+    if(!target)return fail('A conta selecionada não existe ou está suspensa.',404);
+    const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM hv_platform_admins WHERE status='active'").first();
+    if(Number(count?.n||0)>=3)return fail('O limite de três Mestres ativos já foi atingido.',409);
+    try{
+      const id=uid();
+      await env.DB.prepare(`INSERT INTO hv_platform_admins(id,user_id,access_level,status,granted_by) VALUES(?,?,'master','active',?)`).bind(id,targetId,user.id).run();
+      await audit(env,user,'platform_admin',id,'platform_master_added',{userId:targetId});
+      return json({ok:true,id});
+    }catch(error){return fail(String(error?.message||'Não foi possível adicionar o Mestre.').includes('Limite')?'O limite de três Mestres ativos foi atingido.':'Esta conta já possui acesso de Mestre ou não pode ser adicionada.',409);}
+  }
+  const platformAdminMatch=path.match(/^\/api\/admin\/platform-admins\/([^/]+)$/);
+  if(platformAdminMatch&&method==='DELETE'){
+    const authError=requirePlatformOwner(user);if(authError)return authError;
+    const id=decodeURIComponent(platformAdminMatch[1]);
+    const target=await env.DB.prepare('SELECT pa.*,u.display_name FROM hv_platform_admins pa JOIN users u ON u.id=pa.user_id WHERE pa.id=?').bind(id).first();
+    if(!target)return fail('Acesso de Mestre não encontrado.',404);
+    if(target.access_level==='owner')return fail('O responsável principal não pode ser removido.',403);
+    await env.DB.prepare('DELETE FROM hv_platform_admins WHERE id=? AND access_level=\'master\'').bind(id).run();
+    await audit(env,user,'platform_admin',id,'platform_master_removed',{userId:target.user_id,displayName:target.display_name});
+    return json({ok:true});
+  }
+  if(platformAdminMatch&&method==='PATCH'){
+    const authError=requirePlatformOwner(user);if(authError)return authError;
+    const id=decodeURIComponent(platformAdminMatch[1]),d=await bodyJson(request)||{},status=d.status==='suspended'?'suspended':'active';
+    const target=await env.DB.prepare('SELECT * FROM hv_platform_admins WHERE id=?').bind(id).first();
+    if(!target)return fail('Acesso de Mestre não encontrado.',404);
+    if(target.access_level==='owner'&&status!=='active')return fail('O responsável principal não pode ser suspenso.',403);
+    try{await env.DB.prepare("UPDATE hv_platform_admins SET status=?,updated_at=datetime('now') WHERE id=? AND access_level='master'").bind(status,id).run();}
+    catch{return fail('Não é possível ativar: o limite de três Mestres ativos foi atingido.',409);}
+    await audit(env,user,'platform_admin',id,'platform_master_status_changed',{userId:target.user_id,before:target.status,after:status});
+    return json({ok:true});
+  }
+
+  if(path==='/api/admin/edit-locks'&&method==='GET'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    await env.DB.prepare("DELETE FROM hv_admin_edit_locks WHERE expires_at<=datetime('now')").run();
+    const rows=await env.DB.prepare(`SELECT l.*,u.display_name AS holder_name,u.username AS holder_username
+      FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id WHERE l.expires_at>datetime('now')
+      ORDER BY l.target_type,l.target_id`).all();
+    return json({locks:rows.results||[]});
+  }
+  if(path==='/api/admin/edit-locks'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},targetType=['role','world_map','user'].includes(d.target_type)?d.target_type:'',targetId=safeText(d.target_id,120);
+    if(!targetType||!targetId)return fail('Tipo e identificador do registro são obrigatórios.');
+    const exists=targetType==='role'?await env.DB.prepare('SELECT id FROM hv_roles WHERE id=?').bind(targetId).first():targetType==='world_map'?await env.DB.prepare('SELECT id FROM world_maps WHERE id=?').bind(targetId).first():await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(targetId).first();
+    if(!exists)return fail('O registro selecionado não existe.',404);
+    await env.DB.prepare("DELETE FROM hv_admin_edit_locks WHERE expires_at<=datetime('now')").run();
+    const id=uid(),token=uid();
+    await env.DB.prepare(`INSERT INTO hv_admin_edit_locks(id,target_type,target_id,holder_user_id,lock_token,expires_at)
+      VALUES(?,?,?,?,?,datetime('now','+12 minutes'))
+      ON CONFLICT(target_type,target_id) DO UPDATE SET id=excluded.id,holder_user_id=excluded.holder_user_id,lock_token=excluded.lock_token,
+        expires_at=excluded.expires_at,updated_at=datetime('now')
+      WHERE hv_admin_edit_locks.expires_at<=datetime('now') OR hv_admin_edit_locks.holder_user_id=excluded.holder_user_id`)
+      .bind(id,targetType,targetId,user.id,token).run();
+    const lock=await env.DB.prepare(`SELECT l.*,u.display_name AS holder_name FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id WHERE l.target_type=? AND l.target_id=?`).bind(targetType,targetId).first();
+    if(!lock||lock.holder_user_id!==user.id)return fail(`Registro reservado por ${lock?.holder_name||'outro Mestre'}.`,423);
+    await audit(env,user,'admin_lock',id,'admin_edit_lock_acquired',{targetType,targetId,expiresAt:lock.expires_at});
+    return json({ok:true,lock});
+  }
+  const adminLockMatch=path.match(/^\/api\/admin\/edit-locks\/([^/]+)$/);
+  if(adminLockMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const id=decodeURIComponent(adminLockMatch[1]);
+    const existing=await env.DB.prepare('SELECT * FROM hv_admin_edit_locks WHERE id=?').bind(id).first();
+    if(!existing)return json({ok:true,released:false});
+    if(existing.holder_user_id!==user.id&&!user.is_platform_owner)return fail('Somente quem reservou ou o responsável principal pode liberar esta edição.',403);
+    await env.DB.prepare('DELETE FROM hv_admin_edit_locks WHERE id=?').bind(id).run();
+    await audit(env,user,'admin_lock',id,'admin_edit_lock_released',{targetType:existing.target_type,targetId:existing.target_id});
+    return json({ok:true,released:true});
+  }
+
+  if(path==='/api/admin/change-sets'&&method==='GET'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const rows=await env.DB.prepare(`SELECT c.*,u.display_name AS actor,r.display_name AS reverted_by_name
+      FROM hv_admin_change_sets c LEFT JOIN users u ON u.id=c.actor_user_id LEFT JOIN users r ON r.id=c.reverted_by
+      ORDER BY c.created_at DESC LIMIT 100`).all();
+    return json({changes:rows.results||[]});
+  }
+  const revertChangeMatch=path.match(/^\/api\/admin\/change-sets\/([^/]+)\/revert$/);
+  if(revertChangeMatch&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const id=decodeURIComponent(revertChangeMatch[1]);
+    const change=await env.DB.prepare("SELECT * FROM hv_admin_change_sets WHERE id=? AND status='applied' AND reversible=1").bind(id).first();
+    if(!change)return fail('Esta alteração não existe, já foi revertida ou não permite reversão automática.',409);
+    const lockError=await adminEditLockError(env,user,change.target_type,change.target_id);if(lockError)return lockError;
+    let before,after;try{before=JSON.parse(change.before_json);after=JSON.parse(change.after_json);}catch{return fail('Snapshots de reversão inválidos.',409);}
+    const statements=[];
+    if(change.action==='world_map_updated'&&change.target_type==='world_map'){
+      const current=await env.DB.prepare('SELECT name,description,style,image_url FROM world_maps WHERE id=?').bind(change.target_id).first();
+      const fields=['name','description','style','image_url'];
+      const currentSnapshot=Object.fromEntries(fields.map(k=>[k,current?.[k]]));
+      if(!current||stableAdminJson(currentSnapshot)!==stableAdminJson(after)){
+        await env.DB.prepare("UPDATE hv_admin_change_sets SET status='conflict' WHERE id=? AND status='applied'").bind(id).run();
+        await audit(env,user,'admin_change_set',id,'admin_change_revert_conflict',{targetType:change.target_type,targetId:change.target_id});
+        return fail('Os metadados do mapa mudaram depois desta edição. A reversão foi bloqueada para preservar alterações mais recentes.',409);
+      }
+      statements.push(env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,updated_at=datetime('now') WHERE id=?`)
+        .bind(before.name,before.description,before.style,before.image_url,change.target_id));
+    } else if(change.action==='role_updated'&&change.target_type==='role'){
+      const current=await env.DB.prepare('SELECT * FROM hv_roles WHERE id=?').bind(change.target_id).first();
+      const fields=['name','description','category','mode_scope','organization_key','hierarchy_order','display_section','is_functional','daily_salary','stack_salary','active'];
+      const currentSnapshot=Object.fromEntries(fields.map(k=>[k,current?.[k]]));
+      if(!current||stableAdminJson(currentSnapshot)!==stableAdminJson(after)){await env.DB.prepare("UPDATE hv_admin_change_sets SET status='conflict' WHERE id=? AND status='applied'").bind(id).run();await audit(env,user,'admin_change_set',id,'admin_change_revert_conflict',{targetType:change.target_type,targetId:change.target_id});return fail('O cargo mudou depois desta alteração. A reversão foi bloqueada para não sobrescrever trabalho mais recente.',409);}
+      statements.push(env.DB.prepare(`UPDATE hv_roles SET name=?,description=?,category=?,mode_scope=?,organization_key=?,hierarchy_order=?,display_section=?,is_functional=?,daily_salary=?,stack_salary=?,active=?,updated_at=datetime('now') WHERE id=?`)
+        .bind(before.name,before.description,before.category,before.mode_scope,before.organization_key,before.hierarchy_order,before.display_section,before.is_functional,before.daily_salary,before.stack_salary,before.active,change.target_id));
+    } else if(change.action==='role_permissions_updated'&&change.target_type==='role'){
+      const currentRows=await env.DB.prepare('SELECT module,action,mode_scope FROM hv_role_permissions WHERE role_id=? ORDER BY module,action,mode_scope').bind(change.target_id).all();
+      const normalized=(currentRows.results||[]).map(x=>({module:x.module,action:x.action,mode_scope:x.mode_scope}));
+      const sortedAfter=sortAdminPermissions(after||[]);
+      if(stableAdminJson(normalized)!==stableAdminJson(sortedAfter)){await env.DB.prepare("UPDATE hv_admin_change_sets SET status='conflict' WHERE id=? AND status='applied'").bind(id).run();await audit(env,user,'admin_change_set',id,'admin_change_revert_conflict',{targetType:change.target_type,targetId:change.target_id});return fail('As permissões mudaram depois desta alteração. A reversão foi bloqueada para preservar a edição mais recente.',409);}
+      statements.push(env.DB.prepare('DELETE FROM hv_role_permissions WHERE role_id=?').bind(change.target_id));
+      for(const p of before||[])statements.push(env.DB.prepare('INSERT INTO hv_role_permissions(id,role_id,module,action,mode_scope) VALUES(?,?,?,?,?)').bind(uid(),change.target_id,p.module,p.action,p.mode_scope));
+    } else return fail('Este tipo de alteração ainda não possui reversão automática segura.',409);
+    statements.push(env.DB.prepare("UPDATE hv_admin_change_sets SET status='reverted',reverted_by=?,reverted_at=datetime('now') WHERE id=? AND status='applied'").bind(user.id,id));
+    statements.push(env.DB.prepare(`INSERT INTO audit_logs(id,actor_user_id,target_type,target_id,action,details_json) VALUES(?,?,?,?,?,?)`)
+      .bind(uid(),user.id,change.target_type,change.target_id,'admin_change_reverted',JSON.stringify({changeSetId:id,originalAction:change.action})));
+    await env.DB.batch(statements);
+    const check=await env.DB.prepare('SELECT status FROM hv_admin_change_sets WHERE id=?').bind(id).first();
+    if(check?.status!=='reverted')return fail('A reversão não foi confirmada pelo banco.',409);
+    return json({ok:true,reverted:id});
   }
 
   // CARGOS — cadastro central e vínculos pertencentes à conta do usuário.
@@ -1241,28 +2760,56 @@ async function api(request, env) {
   if(roleEditMatch&&method==='PATCH'){
     const authError=requireRole(user,'master');if(authError)return authError;
     const id=decodeURIComponent(roleEditMatch[1]),d=await bodyJson(request)||{};
+    const lockError=await adminEditLockError(env,user,'role',id);if(lockError)return lockError;
     const old=await env.DB.prepare('SELECT * FROM hv_roles WHERE id=?').bind(id).first();if(!old)return fail('Cargo não encontrado.',404);
     const name=safeText(d.name,80)||old.name,category=['hierarchical','functional'].includes(d.category)?d.category:old.category;
     const modeScope=['scene','card','both'].includes(d.mode_scope)?d.mode_scope:old.mode_scope;
     const duplicate=await env.DB.prepare('SELECT id FROM hv_roles WHERE name=? COLLATE NOCASE AND id<>?').bind(name,id).first();if(duplicate)return fail('Já existe outro cargo com esse nome.');
-    await env.DB.prepare(`UPDATE hv_roles SET name=?,description=?,category=?,mode_scope=?,organization_key=?,hierarchy_order=?,display_section=?,is_functional=?,daily_salary=?,stack_salary=?,active=?,updated_at=datetime('now') WHERE id=?`)
-      .bind(name,safeText(d.description,1000),category,modeScope,safeText(d.organization_key,80)||'shared',clamp(asInt(d.hierarchy_order,old.hierarchy_order),0,9999),safeText(d.display_section,80)||'Membros',category==='functional'?1:0,category==='hierarchical'?clamp(asInt(d.daily_salary),0,2147483647):0,category==='hierarchical'&&d.stack_salary?1:0,d.active===false?0:1,id).run();
-    await audit(env,user,'role',id,'role_updated',{before:old,after:{name,category,modeScope,organization_key:d.organization_key,hierarchy_order:d.hierarchy_order,display_section:d.display_section,daily_salary:d.daily_salary,stack_salary:!!d.stack_salary,active:d.active!==false}});
-    return json({ok:true});
+    const values={
+      name,description:safeText(d.description,1000),category,mode_scope:modeScope,
+      organization_key:safeText(d.organization_key,80)||'shared',
+      hierarchy_order:clamp(asInt(d.hierarchy_order,old.hierarchy_order),0,9999),
+      display_section:safeText(d.display_section,80)||'Membros',is_functional:category==='functional'?1:0,
+      daily_salary:category==='hierarchical'?clamp(asInt(d.daily_salary),0,2147483647):0,
+      stack_salary:category==='hierarchical'&&d.stack_salary?1:0,active:d.active===false?0:1
+    };
+    const fields=['name','description','category','mode_scope','organization_key','hierarchy_order','display_section','is_functional','daily_salary','stack_salary','active'];
+    const beforeSnapshot=Object.fromEntries(fields.map(k=>[k,old[k]])),afterSnapshot=Object.fromEntries(fields.map(k=>[k,values[k]]));
+    const changeId=uid(),auditId=uid();
+    // Cargo, auditoria e snapshot são confirmados numa única transação D1.
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE hv_roles SET name=?,description=?,category=?,mode_scope=?,organization_key=?,hierarchy_order=?,display_section=?,is_functional=?,daily_salary=?,stack_salary=?,active=?,updated_at=datetime('now') WHERE id=?`)
+        .bind(values.name,values.description,values.category,values.mode_scope,values.organization_key,values.hierarchy_order,values.display_section,values.is_functional,values.daily_salary,values.stack_salary,values.active,id),
+      env.DB.prepare(`INSERT INTO audit_logs(id,actor_user_id,target_type,target_id,action,details_json) VALUES(?,?,'role',?,'role_updated',?)`)
+        .bind(auditId,user.id,id,JSON.stringify({before:beforeSnapshot,after:afterSnapshot})),
+      env.DB.prepare(`INSERT INTO hv_admin_change_sets(id,actor_user_id,target_type,target_id,action,before_json,after_json,reversible,status) VALUES(?,?,'role',?,'role_updated',?,?,1,'applied')`)
+        .bind(changeId,user.id,id,JSON.stringify(beforeSnapshot),JSON.stringify(afterSnapshot))
+    ]);
+    return json({ok:true,changeSetId:changeId});
   }
 
   const rolePermissionMatch=path.match(/^\/api\/admin\/roles\/([^/]+)\/permissions$/);
   if(rolePermissionMatch&&method==='PUT'){
     const authError=requireRole(user,'master');if(authError)return authError;const roleId=decodeURIComponent(rolePermissionMatch[1]),d=await bodyJson(request)||{};
+    const lockError=await adminEditLockError(env,user,'role',roleId);if(lockError)return lockError;
     const role=await env.DB.prepare('SELECT id FROM hv_roles WHERE id=?').bind(roleId).first();if(!role)return fail('Cargo não encontrado.',404);
     const permissions=Array.isArray(d.permissions)?d.permissions:[];
+    const beforeRows=await env.DB.prepare('SELECT module,action,mode_scope FROM hv_role_permissions WHERE role_id=? ORDER BY module,action,mode_scope').bind(roleId).all();
+    const beforePermissions=(beforeRows.results||[]).map(p=>({module:p.module,action:p.action,mode_scope:p.mode_scope}));
+    const permissionMap=new Map();
+    for(const item of permissions){const module=safeText(item.module,60),action=safeText(item.action,60),scope=['scene','card','both'].includes(item.mode_scope)?item.mode_scope:'both';if(module&&action)permissionMap.set(`${module}\u0000${action}\u0000${scope}`,{module,action,mode_scope:scope});}
+    const normalizedPermissions=sortAdminPermissions([...permissionMap.values()]);
+    const changeId=uid(),auditId=uid();
     const statements=[env.DB.prepare('DELETE FROM hv_role_permissions WHERE role_id=?').bind(roleId)];
-    for(const item of permissions){const module=safeText(item.module,60),action=safeText(item.action,60),scope=['scene','card','both'].includes(item.mode_scope)?item.mode_scope:'both';if(!module||!action)continue;statements.push(env.DB.prepare('INSERT OR IGNORE INTO hv_role_permissions(id,role_id,module,action,mode_scope) VALUES(?,?,?,?,?)').bind(uid(),roleId,module,action,scope));}
-    await env.DB.batch(statements);await audit(env,user,'role',roleId,'role_permissions_updated',{count:permissions.length});return json({ok:true});
+    for(const item of normalizedPermissions)statements.push(env.DB.prepare('INSERT INTO hv_role_permissions(id,role_id,module,action,mode_scope) VALUES(?,?,?,?,?)').bind(uid(),roleId,item.module,item.action,item.mode_scope));
+    statements.push(env.DB.prepare(`INSERT INTO audit_logs(id,actor_user_id,target_type,target_id,action,details_json) VALUES(?,?,'role',?,'role_permissions_updated',?)`).bind(auditId,user.id,roleId,JSON.stringify({count:normalizedPermissions.length})));
+    statements.push(env.DB.prepare(`INSERT INTO hv_admin_change_sets(id,actor_user_id,target_type,target_id,action,before_json,after_json,reversible,status) VALUES(?,?,'role',?,'role_permissions_updated',?,?,1,'applied')`).bind(changeId,user.id,roleId,JSON.stringify(beforePermissions),JSON.stringify(normalizedPermissions)));
+    await env.DB.batch(statements);return json({ok:true,changeSetId:changeId});
   }
   const roleDeleteMatch=path.match(/^\/api\/admin\/roles\/([^/]+)$/);
   if(roleDeleteMatch&&method==='DELETE'){
     const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(roleDeleteMatch[1]);
+    const lockError=await adminEditLockError(env,user,'role',id);if(lockError)return lockError;
     const row=await env.DB.prepare('SELECT id,name FROM hv_roles WHERE id=?').bind(id).first();if(!row)return fail('Cargo não encontrado.',404);
     const assigned=await env.DB.prepare('SELECT COUNT(*) AS n FROM hv_user_roles WHERE role_id=?').bind(id).first();if(Number(assigned?.n||0)>0)return fail('Esse cargo ainda está vinculado a contas. Remova os vínculos antes de excluir.',409);
     await env.DB.prepare('DELETE FROM hv_roles WHERE id=?').bind(id).run();await audit(env,user,'role',id,'role_deleted',{name:row.name});return json({ok:true});
@@ -2570,9 +4117,19 @@ export default {
   async scheduled(event, env, ctx) {
     const at = new Date(event.scheduledTime || Date.now());
     ctx.waitUntil((async()=>{
-      const payroll = await processDailyCardPayroll(env, at);
-      const closing = await createDailyCardClosing(env, at);
-      console.log(JSON.stringify({component:'harex-daily-close',periodKey:payroll.periodKey,paidUsers:payroll.paidUsers,closingId:closing.closingId}));
+      // O fechamento diário do HAREX continua ocorrendo apenas no cron diário 23:00 UTC.
+      // Os crons de 15 minutos usados pela simulação não repetem pagamentos/fechamentos.
+      if(at.getUTCMinutes()===0 && at.getUTCHours()===23){
+        const payroll = await processDailyCardPayroll(env, at);
+        const closing = await createDailyCardClosing(env, at);
+        console.log(JSON.stringify({component:'harex-daily-close',periodKey:payroll.periodKey,paidUsers:payroll.paidUsers,closingId:closing.closingId}));
+      }
+      try {
+        const world = await processWorldAutomaticCycles(env,at);
+        if(world.processed||world.skipped)console.log(JSON.stringify({component:'hylex-world-simulation',...world,at:at.toISOString()}));
+      } catch(error) {
+        console.error(JSON.stringify({component:'hylex-world-simulation',error:String(error?.message||error).slice(0,500)}));
+      }
     })());
   },
   async fetch(request, env) {

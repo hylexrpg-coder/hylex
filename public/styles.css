@@ -1439,3 +1439,197 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .scene-character-empty{grid-column:1/-1}
 @media(max-width:650px){.scene-character-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px}.scene-character-visual{height:270px;min-height:230px}.scene-character-card-tools{align-items:flex-start;flex-direction:column}.scene-character-quick-actions{width:100%;justify-content:flex-end}}
 @media(min-width:1200px){.scene-character-grid{grid-template-columns:repeat(auto-fill,minmax(255px,1fr))}}
+
+
+/* v0.3.6 — Navegação por finalidade e central de atalhos organizada */
+.workspace-launcher-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:14px;margin-top:16px;align-items:stretch}
+.workspace-launcher{position:relative;display:flex;flex-direction:column;min-width:0;padding:19px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,#151d2c,#0d121d);box-shadow:0 12px 30px rgba(0,0,0,.16);overflow:hidden}
+.workspace-launcher:before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,var(--launcher-accent,#dc3c5d),transparent);opacity:.85}
+.workspace-launcher-scene{--launcher-accent:#dc3c5d}
+.workspace-launcher-card{--launcher-accent:#a77cf0;background:linear-gradient(145deg,#1d1830,#10121f)}
+.workspace-launcher-world{--launcher-accent:#55b8c8;background:linear-gradient(145deg,#11232a,#0d151e)}
+.workspace-launcher-admin{--launcher-accent:#c9a45e;background:linear-gradient(145deg,#272116,#11151d)}
+.workspace-launcher-heading{display:flex;align-items:center;gap:10px;min-height:29px}
+.workspace-launcher-icon{display:grid;place-items:center;width:37px;height:37px;border:1px solid color-mix(in srgb,var(--launcher-accent) 40%,transparent);border-radius:11px;background:color-mix(in srgb,var(--launcher-accent) 12%,transparent);color:var(--launcher-accent)}
+.workspace-launcher h2{margin:14px 0 5px;font-size:18px;color:var(--text)}
+.workspace-launcher p{min-height:53px;margin:0 0 15px;color:var(--muted);font-size:12px;line-height:1.55}
+.workspace-launcher-actions{display:grid;gap:7px;margin-top:auto}
+.workspace-launcher-actions button{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;padding:8px 10px;border:1px solid rgba(170,180,205,.13);border-radius:9px;background:rgba(5,8,14,.28);color:var(--text);text-align:left;font-size:11px;font-weight:750;transition:background .15s,border-color .15s,transform .15s}
+.workspace-launcher-actions button:hover{border-color:color-mix(in srgb,var(--launcher-accent) 52%,transparent);background:color-mix(in srgb,var(--launcher-accent) 12%,#10131c);transform:translateX(2px)}
+.workspace-launcher-actions button .icon{color:var(--launcher-accent)}
+.workspace-utility-row{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin-top:16px}
+.workspace-utility-row .panel{min-width:0}
+.workspace-utility-actions{display:flex;gap:8px;flex-wrap:wrap}
+.workspace-utility-actions .btn{display:inline-flex;align-items:center;gap:7px}
+@media(max-width:760px){.workspace-launcher-grid{grid-template-columns:minmax(0,1fr)}.workspace-launcher p{min-height:0}.workspace-utility-row{grid-template-columns:minmax(0,1fr)}.workspace-utility-actions .btn{flex:1 1 145px;justify-content:center}}
+@media(max-width:420px){.workspace-launcher{padding:16px}.workspace-launcher-heading .eyebrow{font-size:9px;letter-spacing:1.3px}}
+
+
+/* v0.3.7 — Hylex World: assistente de geração automática e atlas vetorial */
+.world-generator-panel{padding:clamp(16px,2.5vw,26px);border-color:rgba(104,177,190,.25);background:linear-gradient(145deg,rgba(22,45,54,.94),rgba(13,19,31,.98) 58%)}
+.world-generator-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}
+.world-generator-heading h2{margin:5px 0 7px;font-size:clamp(20px,2vw,27px);color:var(--text)}
+.world-generator-heading p{max-width:720px;margin:0;color:var(--muted);font-size:13px;line-height:1.65}
+.world-generator-emblem{display:grid;place-items:center;flex:0 0 62px;width:62px;height:62px;border-radius:18px;border:1px solid rgba(93,191,203,.35);background:rgba(68,165,181,.13);color:#8edbe3}
+.world-generator-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 15px}
+.world-generator-fields>label{min-width:0}
+.world-generator-fields input,.world-generator-fields select{width:100%;min-width:0}
+.world-generator-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap;margin-top:16px;padding-top:15px;border-top:1px solid var(--line)}
+.world-generator-actions .btn{display:inline-flex;align-items:center;gap:8px;justify-content:center}
+.world-generator-preview{margin-top:17px}
+.world-preview-empty{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;min-height:140px;padding:20px;border:1px dashed var(--line);border-radius:13px;background:rgba(3,9,16,.2);text-align:center}
+.world-preview-empty>span{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;background:rgba(87,170,184,.12);color:#8edbe3}
+.world-preview-empty small{color:var(--muted)}
+.world-preview-summary{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.world-preview-summary>div{display:grid;gap:4px}.world-preview-summary strong{font-size:16px}.world-preview-summary small{color:var(--muted);font-size:11px}
+.world-vector-canvas{position:relative;overflow:hidden;border:1px solid rgba(130,178,196,.26);border-radius:14px;background:#0b1826;isolation:isolate}
+.world-map-svg{display:block;width:100%;height:auto;min-height:260px;max-height:680px}
+.world-map-svg text{fill:#fff;font-size:16px;font-weight:800;paint-order:stroke;stroke:rgba(13,20,29,.82);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.world-region-shape polygon{transition:filter .15s ease}.world-region-shape:hover polygon{filter:brightness(1.18)}
+.world-map-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.world-map-toolbar #world-zoom-label{min-width:45px;text-align:center;color:var(--muted);font-size:10px;font-weight:800;font-variant-numeric:tabular-nums}
+.world-map-toolbar .btn{min-width:32px;padding:7px 9px}
+.world-canvas-panel>.panel-head{align-items:center;gap:12px;flex-wrap:wrap}
+.world-canvas-panel>.panel-head>div:first-child{min-width:0;flex:1}
+.world-child-card small{line-height:1.4}
+.world-generator-panel .field,.world-generator-panel label{color:var(--text)}
+@media(max-width:650px){.world-generator-fields{grid-template-columns:1fr}.world-generator-heading{gap:10px}.world-generator-emblem{flex-basis:46px;width:46px;height:46px}.world-generator-actions{display:grid;grid-template-columns:1fr}.world-generator-actions .btn{width:100%}.world-preview-summary{flex-direction:column}.world-map-toolbar{width:100%;justify-content:flex-start}.world-map-svg{min-height:190px}}
+
+.world-map-svg.is-picking,.world-map-overlay.is-picking{cursor:crosshair;pointer-events:auto!important}
+.world-marker-pick-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0}
+.world-marker-pick-row .hint{margin:0}
+.world-marker-pick-row .btn{display:inline-flex;align-items:center;gap:7px}
+
+/* v0.3.8 — Hylex World: biomas naturais, fantásticos e camadas de visibilidade */
+.world-biomes-panel{display:grid;gap:13px}
+.world-biomes-panel>.panel-head{margin-bottom:0}
+.world-biome-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.world-biome-card{display:grid;gap:11px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:13px;background:linear-gradient(150deg,var(--panel2),rgba(12,18,29,.82))}
+.world-biome-card.is-secret{border-style:dashed;border-color:rgba(190,143,238,.55);background:linear-gradient(145deg,rgba(76,48,92,.18),var(--panel2))}
+.world-biome-card-head{display:flex;align-items:center;gap:10px;min-width:0}
+.world-biome-swatch{display:block;flex:0 0 35px;width:35px;height:35px;border:2px solid rgba(255,255,255,.35);border-radius:11px;box-shadow:0 3px 12px rgba(0,0,0,.2)}
+.world-biome-card-title{display:grid;gap:3px;flex:1;min-width:0}
+.world-biome-card-title strong{font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.world-biome-card-title small,.world-biome-card>p{color:var(--muted);font-size:11px;line-height:1.5}
+.world-biome-card-head .badge{flex:0 0 auto;max-width:110px;white-space:normal;text-align:center}
+.world-biome-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.world-biome-stats>span{display:grid;gap:4px;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:rgba(5,10,18,.22)}
+.world-biome-stats small{color:var(--muted);font-size:9px}
+.world-biome-stats strong{font-size:12px;text-transform:capitalize;overflow-wrap:anywhere}
+.world-biome-card>p{margin:0;min-height:34px}
+.world-biome-master-data{display:grid;gap:5px;padding:10px;border-left:2px solid var(--hylex-accent,var(--gold));border-radius:0 8px 8px 0;background:rgba(4,9,16,.24)}
+.world-biome-master-data small{color:var(--muted);font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+.world-biome-master-data b{color:var(--text)}
+.world-biome-edit summary{cursor:pointer;padding:8px 0;color:var(--text);font-size:11px;font-weight:700}
+.world-biome-create{margin:0}
+.world-biome-create form{margin-top:14px}
+.world-biome-card .btn{justify-self:start}
+.world-biome-shape polygon{transition:fill-opacity .15s ease,filter .15s ease}
+.world-biome-shape:hover polygon{fill-opacity:.7;filter:brightness(1.12)}
+.world-biome-shape.is-secret polygon{stroke-dasharray:7 5}
+.world-biome-create .hint{display:block;margin-top:8px}
+@media(max-width:620px){.world-biome-grid{grid-template-columns:1fr}.world-biome-card-head{align-items:flex-start}.world-biome-card-head .badge{font-size:9px}}
+.world-biome-generate-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid rgba(104,177,190,.25);border-radius:12px;background:rgba(35,83,91,.12)}
+.world-biome-generate-row>div{display:grid;gap:3px;flex:1;min-width:180px}
+.world-biome-generate-row>div strong{font-size:12px}
+.world-biome-generate-row>div small{color:var(--muted);font-size:10px;line-height:1.4}
+.world-biome-generate-row select{min-width:145px;max-width:190px;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text)}
+.world-biome-generate-row .btn{white-space:nowrap}
+@media(max-width:560px){.world-biome-generate-row{align-items:stretch}.world-biome-generate-row>div,.world-biome-generate-row select,.world-biome-generate-row .btn{width:100%;max-width:none}}
+
+/* v0.3.9 — Hylex World: civilizações, descobertas e entidades vivas */
+.world-lore-panel{display:grid;gap:18px}
+.world-lore-panel>.panel-head{align-items:flex-start;margin-bottom:0}
+.world-lore-panel>.panel-head>div{min-width:0}
+.world-lore-panel>.panel-head p{max-width:680px;margin:6px 0 0}
+.world-lore-section{display:grid;gap:11px}
+.world-lore-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.world-lore-section-head h3{margin:0;font-size:14px}
+.world-lore-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:11px}
+.world-lore-card{display:grid;align-content:start;gap:10px;min-width:0;padding:13px;border:1px solid var(--line);border-radius:13px;background:linear-gradient(150deg,var(--panel2),rgba(10,16,27,.78))}
+.world-lore-card.is-secret{border-style:dashed;border-color:rgba(183,147,220,.48);background:linear-gradient(145deg,rgba(79,53,96,.16),var(--panel2))}
+.world-lore-card.is-boss{border-color:rgba(226,119,91,.5);background:linear-gradient(145deg,rgba(120,48,40,.16),var(--panel2))}
+.world-lore-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:9px;min-width:0}
+.world-lore-card-head>div{display:grid;gap:3px;min-width:0}
+.world-lore-card-head strong{font-size:13px;overflow-wrap:anywhere}
+.world-lore-card-head small,.world-lore-card>p{color:var(--muted);font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+.world-lore-card>p{margin:0}
+.world-lore-card-head .badge{flex:0 0 auto;max-width:120px;white-space:normal;text-align:center}
+.world-lore-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.world-lore-facts>span{display:grid;gap:4px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:9px;background:rgba(5,10,18,.2)}
+.world-lore-facts small{font-size:9px;color:var(--muted)}
+.world-lore-facts b{font-size:11px;overflow-wrap:anywhere}
+.world-lore-master-data{display:grid;gap:7px;padding:10px;border:1px solid rgba(199,161,104,.2);border-left:2px solid var(--gold);border-radius:0 9px 9px 0;background:rgba(6,11,18,.24)}
+.world-lore-master-data small{font-size:10px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.world-lore-master-data b{color:var(--text)}
+.world-lore-master-data pre{max-width:100%;margin:5px 0 0;padding:8px;overflow:auto;border-radius:7px;background:rgba(0,0,0,.18);font:10px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+.world-lore-card details>summary,.world-lore-panel .world-editor>summary{cursor:pointer;padding:7px 0;color:var(--text);font-size:11px;font-weight:700}
+.world-lore-card details form{margin-top:10px}
+.world-lore-card .btn{justify-self:start}
+.world-lore-create-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:10px}
+.world-lore-create-grid>.world-editor{padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--panel2)}
+.world-lore-create-grid form{margin-top:12px}
+.world-lore-generate{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid rgba(104,177,190,.25);border-radius:12px;background:rgba(35,83,91,.12)}
+.world-lore-generate>div{display:grid;gap:3px;flex:1;min-width:180px}
+.world-lore-generate strong{font-size:12px}
+.world-lore-generate small{font-size:10px;color:var(--muted);line-height:1.4}
+.world-rune-node-list{display:grid;gap:7px}
+.world-rune-node-list>div{padding:9px;border:1px solid rgba(125,224,210,.22);border-radius:9px;background:rgba(33,101,94,.1)}
+.world-rune-node-list strong{display:block;font-size:11px}
+.world-rune-node-list small,.world-rune-node-list p{font-size:9px;color:var(--muted);line-height:1.45}
+.world-rune-node-list p{margin:4px 0 0}
+.world-entity-actions{display:flex;gap:8px;flex-wrap:wrap}
+.world-map-svg .world-map-rune{fill:#7de0d2}
+@media(max-width:620px){.world-lore-grid,.world-lore-create-grid{grid-template-columns:1fr}.world-lore-panel>.panel-head{align-items:flex-start}.world-lore-generate,.world-entity-actions{align-items:stretch}.world-lore-generate .btn,.world-entity-actions .btn{width:100%}}
+
+/* Hylex World Part 4 — economia, ecologia e exploração. */
+.world-systems-panel{display:grid;gap:18px}
+.world-system-section{display:grid;gap:12px}
+.world-system-section-head,.world-system-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.world-system-section-head h3{margin:0;font-size:15px}
+.world-system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.world-system-card{display:grid;gap:10px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2, var(--surface))}
+.world-system-card-head>div{display:grid;gap:3px;min-width:0}
+.world-system-card-head strong{font-size:13px;overflow-wrap:anywhere}
+.world-system-card-head small,.world-system-card>small{color:var(--muted);font-size:11px}
+.world-system-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.world-system-metrics>span{display:grid;gap:3px;padding:8px;border-radius:9px;background:var(--surface-3,rgba(127,127,127,.08));min-width:0}
+.world-system-metrics small{font-size:10px;color:var(--muted)}
+.world-system-metrics b{font-size:12px;overflow-wrap:anywhere}
+.world-system-card p{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+.world-system-admin-tools{display:grid;gap:12px;padding-top:8px;border-top:1px solid var(--line)}
+.world-system-actions{display:flex;flex-wrap:wrap;gap:8px}
+.world-system-admin-tools>.world-editor{border:1px solid var(--line);border-radius:12px;padding:12px}
+.world-system-admin-tools>.world-editor>summary{cursor:pointer;font-weight:700;font-size:12px}
+.world-resource-harvest-form,.world-exploration-attempt-form,.world-encounter-resolve-form{padding-top:8px;border-top:1px solid var(--line)}
+.world-systems-panel .form-grid.compact-form{gap:9px}
+.world-systems-panel .hint{font-size:11px}
+@media(max-width:760px){.world-system-grid{grid-template-columns:1fr}.world-system-actions{display:grid;grid-template-columns:1fr}.world-system-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* v0.4.0 — Hylex World: economia, ecologia, exploração e recompensas */
+.world-systems-panel .world-resource-update-form{margin-top:10px}
+.world-systems-panel .world-system-card details{margin-top:10px}
+.world-systems-panel .world-system-card details>summary{cursor:pointer;color:var(--text-secondary);font-size:12px;padding:6px 0}
+.world-systems-panel .world-system-card .muted{display:block}
+
+/* v0.5.0 — Política, guerras e calendário do mundo. */
+.world-politics-panel{border-top:2px solid rgba(210,74,82,.28)}
+.world-simulation-status{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:13px;background:var(--surface-2,var(--surface))}
+.world-simulation-status h3{margin:4px 0;font-size:22px;font-variant-numeric:tabular-nums}
+.world-simulation-status p{margin:0;font-size:11px;line-height:1.5}
+.world-simulation-player-day{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:10px 13px;border-radius:10px;background:var(--surface-2,var(--surface))}
+.world-simulation-player-day strong{font-size:17px;font-variant-numeric:tabular-nums}
+.world-simulation-player-day span{font-size:11px;color:var(--muted)}
+.world-war-progress{display:grid;gap:5px}
+.world-war-progress-label,.world-war-progress-legend{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.world-war-progress-label small,.world-war-progress-legend small{font-size:10px;color:var(--muted)}
+.world-war-progress-label b{font-size:11px;font-variant-numeric:tabular-nums}
+.world-war-progress-track{position:relative;height:9px;overflow:hidden;border-radius:999px;background:var(--surface-3,rgba(127,127,127,.14))}
+.world-war-progress-center{position:absolute;z-index:2;left:50%;top:0;bottom:0;width:1px;background:var(--muted);opacity:.65}
+.world-war-progress-value{position:absolute;top:0;bottom:0;border-radius:999px;min-width:2px}
+.world-war-progress-legend{margin-top:-2px}
+.world-systems-panel .world-system-card summary{display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.world-systems-panel .world-system-card summary small{font-size:10px;color:var(--muted)}
+.world-systems-panel .world-front-resolve-form{padding-top:8px;border-top:1px solid var(--line)}
+@media(max-width:650px){.world-simulation-status{align-items:flex-start}.world-simulation-status h3{font-size:19px}.world-simulation-status>.badge{white-space:nowrap}}
