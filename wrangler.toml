@@ -15,3 +15,15 @@ migrations_dir = "migrations"
 
 [vars]
 ACADEMY_URL = "https://chat.whatsapp.com/FWF6Kq1H8rRKPKl6jAIrIV"
+
+{
+  // ...
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "persist": true
+    }
+  },
+  // ...
+}
