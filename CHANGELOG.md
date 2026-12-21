@@ -173,3 +173,11 @@
 ## v0.3.1 — HAREX BANK
 - Folha diária idempotente, cargos remunerados, fechamento oficial para WhatsApp e extratos por período com cópia.
 - Migration 0015 adiciona tabelas da folha, snapshots e chave de origem para ledger.
+
+
+## v0.3.2 — Correção do HAREX BANK e Biblioteca de Regras
+- Corrigida a leitura do identificador de formulários em toda a camada de formulários, usando o atributo HTML `id` em vez da propriedade nomeada do formulário; isso evita `form.id.includes is not a function` e falhas de submissão em formulários com campos chamados `id`.
+- Reorganizada a área Regras e Instruções como biblioteca de categorias navegáveis e páginas explicativas.
+- Categorias iniciais: Atributos, Cards, Combate, Personagens, Economia, Itens e Inventário, Missões e Eventos, Crafting e Comunidade.
+- Mestre e usuários com cargo funcional Conselheiro atribuído no HAREX BANK podem criar/editar/excluir categorias e páginas; a permissão de Conselheiro não concede administração geral da plataforma.
+- Adicionados endpoints de edição e exclusão de páginas e categorias e migration 0016.

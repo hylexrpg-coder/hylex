@@ -85,6 +85,18 @@ function requireRole(user, role = 'player') {
   if (role === 'master' && user.role !== 'master') return fail('Acesso exclusivo do Mestre.', 403);
   return null;
 }
+async function canManageRules(env, user) {
+  if (!user) return false;
+  if (user.role === 'master') return true;
+  // O cargo funcional de Conselheiro é reconhecido pelo vínculo hierárquico
+  // já cadastrado no HAREX BANK; não transforma o usuário em administrador da plataforma.
+  const row = await env.DB.prepare(`SELECT 1 AS allowed FROM harex_user_pay_roles ur
+    JOIN harex_pay_roles r ON r.id=ur.role_id
+    WHERE ur.user_id=? AND r.active=1
+      AND (lower(r.name) LIKE '%conselheiro%' OR lower(r.name) LIKE '%conselho%')
+    LIMIT 1`).bind(user.id).first();
+  return !!row;
+}
 async function audit(env, actor, targetType, targetId, action, details = {}) {
   await env.DB.prepare(`INSERT INTO audit_logs (id, actor_user_id, target_type, target_id, action, details_json)
     VALUES (?, ?, ?, ?, ?, ?)`).bind(uid(), actor?.id || null, targetType, targetId, action, JSON.stringify(details)).run();
@@ -295,7 +307,7 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     // Report only the presence of required tables; never expose credentials or secret values.
-    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows'];
+    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows'];
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -381,7 +393,7 @@ async function api(request, env) {
     }));
     logSetup('attempt_started');
     try {
-      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows'];
+      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows'];
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -1799,21 +1811,58 @@ async function api(request, env) {
 
   if (path === '/api/rules' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
-    const rows = user.role === 'master'
-      ? await env.DB.prepare('SELECT * FROM rules_pages ORDER BY category,title').all()
-      : await env.DB.prepare('SELECT id,title,category,content,version,updated_at FROM rules_pages WHERE is_published=1 ORDER BY category,title').all();
-    return json({ rules: rows.results || [] });
+    const canManage = await canManageRules(env,user);
+    const [categories,rows] = await Promise.all([
+      env.DB.prepare('SELECT * FROM rules_categories ORDER BY sort_order,name').all(),
+      canManage
+        ? env.DB.prepare(`SELECT rp.*,rc.name AS category_name FROM rules_pages rp LEFT JOIN rules_categories rc ON rc.id=rp.category_id ORDER BY COALESCE(rc.sort_order,999),rp.title`).all()
+        : env.DB.prepare(`SELECT rp.id,rp.title,rp.category,rp.category_id,rp.content,rp.version,rp.updated_at,rp.is_published,rc.name AS category_name FROM rules_pages rp LEFT JOIN rules_categories rc ON rc.id=rp.category_id WHERE rp.is_published=1 ORDER BY COALESCE(rc.sort_order,999),rp.title`).all()
+    ]);
+    return json({ categories: categories.results || [], rules: rows.results || [], canManage });
+  }
+  if (path === '/api/admin/rules/categories' && method === 'POST') {
+    if (!await canManageRules(env,user)) return fail('Apenas o Mestre ou um Conselheiro autorizado pode administrar a biblioteca.',403);
+    const d=await bodyJson(request)||{};const name=safeText(d.name,80);if(!name)return fail('Informe o nome da categoria.');
+    const id=uid();try{await env.DB.prepare('INSERT INTO rules_categories(id,name,description,sort_order,created_by) VALUES(?,?,?,?,?)').bind(id,name,safeText(d.description,300),clamp(asInt(d.sort_order,0),0,9999),user.id).run();}
+    catch(e){return fail('Já existe uma categoria com esse nome.');}
+    await audit(env,user,'rules_category',id,'rules_category_created',{name});return json({ok:true,id},201);
+  }
+  const rulesCategoryMatch=path.match(/^\/api\/admin\/rules\/categories\/([^/]+)$/);
+  if(rulesCategoryMatch&&method==='PATCH'){
+    if(!await canManageRules(env,user))return fail('Apenas o Mestre ou um Conselheiro autorizado pode administrar a biblioteca.',403);
+    const id=decodeURIComponent(rulesCategoryMatch[1]),d=await bodyJson(request)||{},name=safeText(d.name,80);if(!name)return fail('Informe o nome da categoria.');
+    try{await env.DB.prepare("UPDATE rules_categories SET name=?,description=?,sort_order=?,updated_at=datetime('now') WHERE id=?").bind(name,safeText(d.description,300),clamp(asInt(d.sort_order,0),0,9999),id).run();}
+    catch(e){return fail('Já existe uma categoria com esse nome.');}
+    await env.DB.prepare('UPDATE rules_pages SET category=? WHERE category_id=?').bind(name,id).run();await audit(env,user,'rules_category',id,'rules_category_updated',{name});return json({ok:true});
+  }
+  if(rulesCategoryMatch&&method==='DELETE'){
+    if(!await canManageRules(env,user))return fail('Apenas o Mestre ou um Conselheiro autorizado pode administrar a biblioteca.',403);
+    const id=decodeURIComponent(rulesCategoryMatch[1]);const count=await env.DB.prepare('SELECT COUNT(*) AS n FROM rules_pages WHERE category_id=?').bind(id).first();if(Number(count?.n||0)>0)return fail('Mova ou exclua as explicações desta categoria antes de removê-la.');
+    await env.DB.prepare('DELETE FROM rules_categories WHERE id=?').bind(id).run();await audit(env,user,'rules_category',id,'rules_category_deleted',{});return json({ok:true});
   }
   if (path === '/api/admin/rules' && method === 'POST') {
-    const authError = requireRole(user, 'master'); if (authError) return authError;
-    const data = await bodyJson(request);
-    const title = safeText(data?.title, 150); const content = safeText(data?.content, 20000);
+    if (!await canManageRules(env,user)) return fail('Apenas o Mestre ou um Conselheiro autorizado pode administrar a biblioteca.',403);
+    const data = await bodyJson(request); const title = safeText(data?.title, 150); const content = safeText(data?.content, 20000);
     if (!title || !content) return fail('Título e conteúdo são obrigatórios.');
+    let categoryId=safeText(data.category_id,80);let category=await env.DB.prepare('SELECT id,name FROM rules_categories WHERE id=?').bind(categoryId).first();
+    if(!category){const legacy=safeText(data.category,80)||'Geral';category=await env.DB.prepare('SELECT id,name FROM rules_categories WHERE name=? COLLATE NOCASE').bind(legacy).first();if(!category){const id=uid();await env.DB.prepare('INSERT INTO rules_categories(id,name,description,sort_order,created_by) VALUES(?,?,?,?,?)').bind(id,legacy,'',999,user.id).run();category={id,name:legacy};}}
     const id = uid();
-    await env.DB.prepare('INSERT INTO rules_pages (id,title,category,content,version,is_published,created_by) VALUES (?,?,?,?,?,?,?)')
-      .bind(id, title, safeText(data.category, 80) || 'Geral', content, safeText(data.version, 20) || '1.0', data.is_published === false ? 0 : 1, user.id).run();
-    await audit(env, user, 'rule', id, 'rule_created', { title });
+    await env.DB.prepare('INSERT INTO rules_pages (id,title,category,category_id,content,version,is_published,created_by) VALUES (?,?,?,?,?,?,?,?)')
+      .bind(id, title, category.name, category.id, content, safeText(data.version, 20) || '1.0', data.is_published === false ? 0 : 1, user.id).run();
+    await audit(env, user, 'rule', id, 'rule_created', { title,category:category.name });
     return json({ ok: true, id }, 201);
+  }
+  const rulePageMatch=path.match(/^\/api\/admin\/rules\/([^/]+)$/);
+  if(rulePageMatch&&method==='PATCH'){
+    if(!await canManageRules(env,user))return fail('Apenas o Mestre ou um Conselheiro autorizado pode administrar a biblioteca.',403);
+    const id=decodeURIComponent(rulePageMatch[1]),d=await bodyJson(request)||{},title=safeText(d.title,150),content=safeText(d.content,20000);if(!title||!content)return fail('Título e conteúdo são obrigatórios.');
+    const category=await env.DB.prepare('SELECT id,name FROM rules_categories WHERE id=?').bind(safeText(d.category_id,80)).first();if(!category)return fail('Selecione uma categoria válida.');
+    await env.DB.prepare("UPDATE rules_pages SET title=?,category=?,category_id=?,content=?,version=?,is_published=?,updated_at=datetime('now') WHERE id=?").bind(title,category.name,category.id,content,safeText(d.version,20)||'1.0',d.is_published===false?0:1,id).run();
+    await audit(env,user,'rule',id,'rule_updated',{title,category:category.name});return json({ok:true});
+  }
+  if(rulePageMatch&&method==='DELETE'){
+    if(!await canManageRules(env,user))return fail('Apenas o Mestre ou um Conselheiro autorizado pode administrar a biblioteca.',403);
+    const id=decodeURIComponent(rulePageMatch[1]);await env.DB.prepare('DELETE FROM rules_pages WHERE id=?').bind(id).run();await audit(env,user,'rule',id,'rule_deleted',{});return json({ok:true});
   }
 
   if (path === '/api/teams' && method === 'GET') {

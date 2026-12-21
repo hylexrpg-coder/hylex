@@ -1,7 +1,13 @@
-# Hylex Verse RPG Manager — v0.3.1
+# Hylex Verse RPG Manager — v0.3.2
 
 Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta central de jogador, painel do Mestre e infraestrutura Cloudflare Workers + D1 + R2. O projeto é preparado para atualização pelo navegador, sem CMD ou PowerShell.
 
+
+## v0.3.2 — Correção do HAREX BANK e biblioteca de regras
+- Corrigido o acesso à propriedade `id` de formulários, evitando a exceção no modo Card.
+- Regras e Instruções agora é uma biblioteca por categorias navegáveis, com páginas de explicação.
+- Mestre e Conselheiro (cargo funcional atribuído no HAREX BANK) podem gerenciar categorias e páginas.
+- Migration nova: `0016_rules_library_categories.sql`.
 
 ## v0.3.1 — HAREX BANK: folha diária e extratos
 Execute `migrations/0015_harex_payroll_statements.sql` uma única vez depois da 0014. Esta atualização adiciona cargos remunerados do Card, atribuição de múltiplos cargos, folha diária idempotente às 20h de Brasília, fechamento congelado para a lista Portadores do Pataco e extratos diários/semanais/mensais com botão de cópia.

@@ -1,6 +1,6 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
-const state = { user: null, profile: null, preferences: {theme_key:'crimson',accent_color:'',ui_zoom:100}, page: 'dashboard', mode: localStorage.getItem('hylex.mode') === 'card' ? 'card' : 'scene', inventoryTargetCharacter: '', walletStatementUser: '', walletStatementPeriod: 'daily', walletStatementData: null, harexPayrollData: null, harexClosingData: null, academyUrl: '', bootstrapConfigured: false, mediaConfigured: false, schemaReady: null, missingTables: [], missingColumns: [], cardDetails: null, ruleFocus: null, players: [], characters: [], characterAbilities: [], inventoryItems: [], sceneList: [], rules: [], createdPlayerCredential: null, selectedPlayerId: '', playerDetailTab: 'profile', playerCardOwnershipId: '', playerDetail: null, raceSubraces: [], sceneProfileId: '', sceneProfileTab: 'profile', sceneItemDetailsId: '', inventoryItemDetailsId: '', showInventoryForm: false, showSceneCreateForm: false, showSubraceForm: false, showSecretForm: false, showCardCatalogForm: false, showCardOwnershipForm: false, showCardSkillSheetForm: false, showCardTreeForm:false, showCardTreeNodeForm:false, showCardTreeEdgeForm:false, selectedCardTreeId:'', petDetailsId: '', selectedWorldMapId:'', harexTargetPlayer:'' };
+const state = { user: null, profile: null, preferences: {theme_key:'crimson',accent_color:'',ui_zoom:100}, page: 'dashboard', mode: localStorage.getItem('hylex.mode') === 'card' ? 'card' : 'scene', inventoryTargetCharacter: '', walletStatementUser: '', walletStatementPeriod: 'daily', walletStatementData: null, harexPayrollData: null, harexClosingData: null, academyUrl: '', bootstrapConfigured: false, mediaConfigured: false, schemaReady: null, missingTables: [], missingColumns: [], cardDetails: null, ruleFocus: null, ruleCategoryFocus: null, ruleEditId: null, ruleCategoryEditId: null, rulesCategories: [], canManageRules: false, players: [], characters: [], characterAbilities: [], inventoryItems: [], sceneList: [], rules: [], createdPlayerCredential: null, selectedPlayerId: '', playerDetailTab: 'profile', playerCardOwnershipId: '', playerDetail: null, raceSubraces: [], sceneProfileId: '', sceneProfileTab: 'profile', sceneItemDetailsId: '', inventoryItemDetailsId: '', showInventoryForm: false, showSceneCreateForm: false, showSubraceForm: false, showSecretForm: false, showCardCatalogForm: false, showCardOwnershipForm: false, showCardSkillSheetForm: false, showCardTreeForm:false, showCardTreeNodeForm:false, showCardTreeEdgeForm:false, selectedCardTreeId:'', petDetailsId: '', selectedWorldMapId:'', harexTargetPlayer:'' };
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate = value => value ? new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', {dateStyle:'short',timeStyle:'short'}) : '—';
@@ -681,13 +681,14 @@ function initPageFormDisclosures(root, page){
     'card-skill-sheet-form':'Cadastrar ficha de habilidade','team-form':'Criar time','event-form':'Criar evento','player-form':'Cadastrar jogador','player-card-add-form':'Adicionar Card ao jogador','player-scene-form':'Cadastrar personagem de Cena','player-card-ability-form':'Adicionar habilidade de Card','player-scene-ability-form':'Adicionar habilidade de Cena','player-card-attribute-form':'Editar atributos do Card','player-scene-attributes-form':'Editar atributos de Cena','player-card-item-form':'Adicionar item ao Card','player-scene-item-form':'Adicionar item de Cena'
   };
   root.querySelectorAll('form[id]').forEach(form=>{
-    if(form.id==='world-map-form') return;
+    if(form.getAttribute('id')==='world-map-form') return;
     if(form.dataset.disclosureReady==='true' || form.closest('.master-tools-content,.list-row,.compact-form')) return;
     const parent=form.parentElement;
     if(!parent) return;
     form.dataset.disclosureReady='true';
     form.hidden=true;
-    const label=labels[form.id] || (form.id.includes('credit')?'Configurar crédito':form.id.includes('loan')?'Solicitar empréstimo':form.id.includes('bank')?'Adicionar banco':'Abrir formulário');
+    const formId = form.getAttribute('id') || '';
+    const label=labels[formId] || (formId.includes('credit')?'Configurar crédito':formId.includes('loan')?'Solicitar empréstimo':formId.includes('bank')?'Adicionar banco':'Abrir formulário');
     const button=document.createElement('button');
     button.type='button'; button.className='btn primary form-launch-button'; button.textContent=`＋ ${label}`;
     button.setAttribute('aria-expanded','false');
@@ -1087,11 +1088,18 @@ async function pagePlayerDetail(){
 }
 
 async function pageRules() {
-  const d=await api('/api/rules'); state.rules=d.rules;
-  const visibleRules=state.ruleFocus?d.rules.filter(r=>r.id===state.ruleFocus):d.rules;
-  return `${pageHeader('BIBLIOTECA','Regras e instruções','Central de documentação do Hylex Verse. Requisitos de cards podem apontar diretamente para estas páginas.')}
-    ${state.user.role==='master'?`<div class="panel"><h2>Publicar regra / instrução</h2><form id="rule-form" class="form-grid">${field('Título','title','text','','required')}${field('Categoria','category','text','Geral')}${field('Versão','version','text','1.0')}<div class="full">${textarea('Conteúdo','content','','required')}</div><div class="full"><button class="btn primary">Salvar página</button></div></form></div>`:''}
-    ${state.ruleFocus?'<button class="btn ghost small" data-clear-rule>← Ver todas as regras</button>':''}<div class="grid two" style="margin-top:15px">${visibleRules.length?visibleRules.map(r=>`<article class="panel"><div class="panel-head"><span class="badge gold">${esc(r.category)}</span><small class="muted">v${esc(r.version)}</small></div><h2>${esc(r.title)}</h2><p class="hint" style="white-space:pre-wrap">${esc(r.content)}</p><small class="muted">Atualizado: ${fmtDate(r.updated_at)}</small></article>`).join(''):empty(state.ruleFocus?'Regra não encontrada ou sem permissão.':'Nenhuma regra publicada.')}</div>`;
+  const d=await api('/api/rules'); state.rules=d.rules||[]; state.rulesCategories=d.categories||[]; state.canManageRules=!!d.canManage;
+  const focusedRule=state.ruleFocus?state.rules.find(r=>r.id===state.ruleFocus):null;
+  const focusedCategory=state.ruleCategoryFocus?state.rulesCategories.find(c=>c.id===state.ruleCategoryFocus):null;
+  const editing=state.ruleEditId?state.rules.find(r=>r.id===state.ruleEditId):null;
+  const editingCategory=state.ruleCategoryEditId?state.rulesCategories.find(c=>c.id===state.ruleCategoryEditId):null;
+  const categoryCards=state.rulesCategories.map(c=>{const count=state.rules.filter(r=>r.category_id===c.id||r.category===c.name).length;return `<article class="rules-category-card"><button type="button" class="rules-category-open" data-rule-category="${esc(c.id)}"><span class="rules-category-icon">${icon('book-open',22)}</span><strong>${esc(c.name)}</strong><small>${esc(c.description||'Consultar explicações e funcionamento.')}</small><span class="rules-category-count">${count} ${count===1?'página':'páginas'} <b>→</b></span></button>${state.canManageRules?`<div class="rules-category-actions"><button class="btn ghost small" type="button" data-rule-category-edit="${esc(c.id)}">Editar categoria</button><button class="btn danger small" type="button" data-rule-category-delete="${esc(c.id)}">Excluir</button></div>`:''}</article>`;}).join('');
+  const docs=state.rules.filter(r=>focusedRule?r.id===focusedRule.id:(focusedCategory?(r.category_id===focusedCategory.id||r.category===focusedCategory.name):false));
+  const ruleEditor=(r=null)=>`<form id="rule-form" class="form-grid"><input type="hidden" name="id" value="${esc(r?.id||'')}">${field('Título da explicação','title','text',r?.title||'','required maxlength="150"')}<label>Categoria<select name="category_id" required>${state.rulesCategories.map(c=>`<option value="${esc(c.id)}" ${(r?.category_id===c.id||r?.category===c.name||(!r&&state.ruleCategoryFocus===c.id))?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>${field('Versão','version','text',r?.version||'1.0')}<div class="full">${textarea('Explicação completa','content',r?.content||'','required')}</div><label class="full rules-publish-toggle"><input type="checkbox" name="is_published" ${r?.is_published===0?'':'checked'}> Publicar para os jogadores</label><div class="full inline"><button class="btn primary">${r?'Salvar alterações':'Publicar explicação'}</button><button class="btn ghost" type="button" data-rule-editor-cancel>Cancelar</button></div></form>`;
+  const categoryEditor=(c=null)=>`<form id="rule-category-form" class="form-grid"><input type="hidden" name="id" value="${esc(c?.id||'')}">${field('Nome da categoria','name','text',c?.name||'','required maxlength="80"') }<div class="full">${textarea('Descrição curta','description',c?.description||'','maxlength="300"')}</div>${field('Ordem de exibição','sort_order','number',String(c?.sort_order??(state.rulesCategories.length+1)),'min="0"')}<div class="full inline"><button class="btn primary">${c?'Salvar categoria':'Criar categoria'}</button><button class="btn ghost" type="button" data-rule-editor-cancel>Cancelar</button></div></form>`;
+  return `${pageHeader('BIBLIOTECA DO RPG','Regras e instruções','Um manual organizado do Hylex Verse: cada categoria reúne páginas que explicam as regras, mecânicas e o funcionamento do RPG.')}
+    ${state.canManageRules?`<div class="panel rules-management-panel"><div class="panel-head"><div><span class="eyebrow">GESTÃO DA BIBLIOTECA</span><h2>Administrar conteúdo</h2></div><span class="badge green">Conselho / Mestre</span></div><p class="hint">Crie categorias como Atributos e Cards, depois adicione quantas páginas explicativas forem necessárias dentro de cada uma.</p><div class="inline"><button type="button" class="btn primary" data-rule-new-category>＋ Nova categoria</button><button type="button" class="btn secondary" data-rule-new-page ${state.rulesCategories.length?'':'disabled'}>＋ Nova explicação</button></div>${state.ruleCategoryEditId!==null?categoryEditor(editingCategory):''}${state.ruleEditId!==null?ruleEditor(editing):''}</div>`:''}
+    ${focusedRule?`<div class="inline rules-breadcrumb"><button class="btn ghost small" data-rule-back-category="${esc(state.rulesCategories.find(c=>c.name===focusedRule.category)?.id||'')}">← ${esc(focusedRule.category)}</button><span class="muted">/ ${esc(focusedRule.title)}</span></div><article class="panel rules-article"><div class="panel-head"><span class="badge gold">${esc(focusedRule.category)}</span><small class="muted">v${esc(focusedRule.version)}</small></div><h2>${esc(focusedRule.title)}</h2><div class="rules-article-content">${esc(focusedRule.content).replace(/\n/g,'<br>')}</div><small class="muted">Atualizado: ${fmtDate(focusedRule.updated_at)}</small>${state.canManageRules?`<div class="inline" style="margin-top:14px"><button class="btn secondary small" data-rule-edit="${esc(focusedRule.id)}">Editar explicação</button><button class="btn danger small" data-rule-delete="${esc(focusedRule.id)}">Excluir</button></div>`:''}</article>`:focusedCategory?`<div class="inline rules-breadcrumb"><button class="btn ghost small" data-rule-back>← Todas as categorias</button><span class="muted">/ ${esc(focusedCategory.name)}</span></div><div class="panel rules-category-heading"><span class="eyebrow">CATEGORIA</span><h2>${esc(focusedCategory.name)}</h2><p class="hint">${esc(focusedCategory.description||'Consulte as páginas desta categoria.')}</p></div><div class="rules-page-list">${docs.length?docs.map(r=>`<article class="rules-page-card"><button type="button" data-rule-open="${esc(r.id)}"><span><strong>${esc(r.title)}</strong><small>${esc(r.content.slice(0,180))}${r.content.length>180?'…':''}</small></span><b>→</b></button></article>`).join(''):empty('Ainda não há explicações nesta categoria.')}</div>`:`<div class="rules-library-grid">${categoryCards||empty('Nenhuma categoria cadastrada ainda.')}</div>`}`;
 }
 
 function pageSettings() {
@@ -1151,6 +1159,17 @@ function syncSidebarToggleState(){
 
 // Delegated interaction handlers keep the app lightweight and avoid inline script injection.
 document.addEventListener('click', async event => {
+  const ruleCategory=event.target.closest('[data-rule-category]');if(ruleCategory){state.ruleCategoryFocus=ruleCategory.dataset.ruleCategory;state.ruleFocus=null;state.ruleEditId=null;state.ruleCategoryEditId=null;loadPage();return;}
+  const ruleOpen=event.target.closest('[data-rule-open]');if(ruleOpen){state.ruleFocus=ruleOpen.dataset.ruleOpen;state.ruleEditId=null;loadPage();return;}
+  const ruleBack=event.target.closest('[data-rule-back]');if(ruleBack){state.ruleCategoryFocus=null;state.ruleFocus=null;state.ruleEditId=null;loadPage();return;}
+  const ruleBackCategory=event.target.closest('[data-rule-back-category]');if(ruleBackCategory){state.ruleCategoryFocus=ruleBackCategory.dataset.ruleBackCategory||null;state.ruleFocus=null;state.ruleEditId=null;loadPage();return;}
+  if(event.target.closest('[data-rule-new-category]')){state.ruleCategoryEditId='new';state.ruleEditId=null;loadPage();return;}
+  if(event.target.closest('[data-rule-new-page]')){state.ruleEditId='new';state.ruleCategoryEditId=null;loadPage();return;}
+  const ruleEdit=event.target.closest('[data-rule-edit]');if(ruleEdit){state.ruleEditId=ruleEdit.dataset.ruleEdit;state.ruleCategoryEditId=null;loadPage();return;}
+  const ruleCategoryEdit=event.target.closest('[data-rule-category-edit]');if(ruleCategoryEdit){state.ruleCategoryEditId=ruleCategoryEdit.dataset.ruleCategoryEdit;state.ruleEditId=null;loadPage();return;}
+  if(event.target.closest('[data-rule-editor-cancel]')){state.ruleEditId=null;state.ruleCategoryEditId=null;loadPage();return;}
+  const ruleDelete=event.target.closest('[data-rule-delete]');if(ruleDelete){if(!confirm('Excluir esta explicação permanentemente?'))return;try{await api(`/api/admin/rules/${encodeURIComponent(ruleDelete.dataset.ruleDelete)}`,{method:'DELETE'});state.ruleFocus=null;toast('Explicação excluída.');loadPage();}catch(e){toast(e.message,true);}return;}
+  const ruleCategoryDelete=event.target.closest('[data-rule-category-delete]');if(ruleCategoryDelete){if(!confirm('Excluir esta categoria? Ela precisa estar vazia.'))return;try{await api(`/api/admin/rules/categories/${encodeURIComponent(ruleCategoryDelete.dataset.ruleCategoryDelete)}`,{method:'DELETE'});toast('Categoria excluída.');loadPage();}catch(e){toast(e.message,true);}return;}
   const worldSelect=event.target.closest('[data-world-select]');if(worldSelect){state.selectedWorldMapId=worldSelect.dataset.worldSelect;loadPage();return;}
   const markerDelete=event.target.closest('[data-world-marker-delete]');if(markerDelete){if(!confirm('Remover este ponto de interesse?'))return;try{await api(`/api/world/markers/${encodeURIComponent(markerDelete.dataset.worldMarkerDelete)}`,{method:'DELETE'});toast('Ponto removido.');loadPage();}catch(e){toast(e.message,true);}return;}
   const regionDelete=event.target.closest('[data-world-region-delete]');if(regionDelete){if(!confirm('Remover esta região?'))return;try{await api(`/api/world/regions/${encodeURIComponent(regionDelete.dataset.worldRegionDelete)}`,{method:'DELETE'});toast('Região removida.');loadPage();}catch(e){toast(e.message,true);}return;}
@@ -1323,83 +1342,83 @@ document.addEventListener('submit', async event => {
   const submit= form.querySelector('button[type="submit"],button:not([type])');
   if(submit){submit.disabled=true;submit.textContent='Salvando...';}
   try {
-    if(form.querySelector('input[type="file"][data-upload-kind]')) { const uploadOwner=['player-scene-form','player-admin-profile-form'].includes(form.id)?state.selectedPlayerId:(values.owner_user_id||values.user_id||''); await uploadImagesFromForm(form,values,uploadOwner); }
-    if(form.id==='setup-form'){
+    if(form.querySelector('input[type="file"][data-upload-kind]')) { const uploadOwner=['player-scene-form','player-admin-profile-form'].includes(form.getAttribute('id'))?state.selectedPlayerId:(values.owner_user_id||values.user_id||''); await uploadImagesFromForm(form,values,uploadOwner); }
+    if(form.getAttribute('id')==='setup-form'){
       await api('/api/setup',{method:'POST',body:values});toast('Conta de Mestre criada. Faça login.');renderLogin();return;
     }
-    if(form.id==='login-form'){
+    if(form.getAttribute('id')==='login-form'){
       const result=await api('/api/auth/login',{method:'POST',body:values});state.user=result.user;const me=await api('/api/me');state.profile=me;applyPreferences(me.preferences);if(me.mustChangePassword||result.mustChangePassword){renderForcePasswordChange();return;}state.page='dashboard';renderShell();return;
     }
-    if(form.id==='force-password-form'){
+    if(form.getAttribute('id')==='force-password-form'){
       if(values.new_password!==values.confirm_password) throw new Error('A confirmação da nova senha não corresponde.');
       await api('/api/auth/change-password',{method:'POST',body:values});const me=await api('/api/me');state.user=me.user;state.profile=me;applyPreferences(me.preferences);state.page='dashboard';toast('Senha atualizada. Bem-vindo ao Hylex Verse!');renderShell();return;
     }
-    if(form.id==='scene-character-form'){
+    if(form.getAttribute('id')==='scene-character-form'){
       if(!values.sub_race)throw new Error('Escolha uma sub-raça para continuar.');
       values.power_category='F-';
       await api('/api/characters/scene',{method:'PUT',body:values});state.showSceneCreateForm=false;toast('Personagem criado/atualizado.');loadPage();refreshCharacterDock();return;
     }
-    if(form.id==='scene-profile-settings-form'){
+    if(form.getAttribute('id')==='scene-profile-settings-form'){
       const id=values.character_id;delete values.character_id;
       values.show_attributes_public=form.elements.show_attributes_public.checked;values.show_abilities_public=form.elements.show_abilities_public.checked;values.show_pets_public=form.elements.show_pets_public.checked;
       await api(`/api/scene-characters/${encodeURIComponent(id)}/profile`,{method:'PATCH',body:values});toast('Privacidade e informações do perfil atualizadas.');loadPage();return;
     }
-    if(form.id==='race-subrace-form'){
+    if(form.getAttribute('id')==='race-subrace-form'){
       await api('/api/admin/race-subraces',{method:'POST',body:values});state.showSubraceForm=false;toast('Sub-raça cadastrada no catálogo.');state.raceSubraces=(await api('/api/race-subraces')).subraces||[];loadPage();return;
     }
-    if(form.id==='player-form'){
+    if(form.getAttribute('id')==='player-form'){
       const created=await api('/api/admin/players',{method:'POST',body:values});state.createdPlayerCredential={username:created.username,displayName:values.display_name,password:created.temporaryPassword};toast('Jogador criado. Copie a senha provisória e entregue em particular.');loadPage();return;
     }
-    if(form.id==='player-admin-profile-form'){
+    if(form.getAttribute('id')==='player-admin-profile-form'){
       values.whatsapp_visible=form.elements.whatsapp_visible.checked;
       await api(`/api/admin/players/${encodeURIComponent(state.selectedPlayerId)}/profile`,{method:'PATCH',body:values});
       if(state.selectedPlayerId===state.user.id){const me=await api('/api/me');state.profile=me;state.user=me.user;applyPreferences(me.preferences);renderShell();}
       else loadPage();
       toast('Perfil da conta atualizado.');return;
     }
-    if(form.id==='player-scene-form'){
+    if(form.getAttribute('id')==='player-scene-form'){
       values.show_attributes_public=form.elements.show_attributes_public.checked;values.show_abilities_public=form.elements.show_abilities_public.checked;values.show_pets_public=form.elements.show_pets_public.checked;
       await api(`/api/admin/players/${encodeURIComponent(state.selectedPlayerId)}/scene`,{method:'PATCH',body:values});
       toast('Ficha do personagem de Cena salva.');loadPage();return;
     }
-    if(form.id==='player-scene-attributes-form'){
+    if(form.getAttribute('id')==='player-scene-attributes-form'){
       const characterId=values.character_id;delete values.character_id;
       const numeric=Object.fromEntries(Object.entries(values).filter(([,v])=>v!=='').map(([k,v])=>[k,Number(v)]));
       await api(`/api/admin/characters/${encodeURIComponent(characterId)}/attributes`,{method:'PATCH',body:numeric});
       toast('Atributos e barras atualizados.');loadPage();return;
     }
-    if(form.id==='player-scene-ability-form'){
+    if(form.getAttribute('id')==='player-scene-ability-form'){
       await api('/api/admin/character-abilities',{method:'POST',body:values});toast('Habilidade adicionada à ficha de Cena.');loadPage();return;
     }
-    if(form.id==='player-scene-item-form'){
+    if(form.getAttribute('id')==='player-scene-item-form'){
       values.quantity=Number(values.quantity);await api('/api/admin/inventory',{method:'POST',body:values});toast('Item adicionado ao inventário de Cena.');loadPage();return;
     }
-    if(form.id==='player-card-add-form'){
+    if(form.getAttribute('id')==='player-card-add-form'){
       values.user_id=state.selectedPlayerId;values.make_active=values.make_active==='true';
       await api('/api/admin/card-ownership',{method:'POST',body:values});state.playerCardOwnershipId='';toast('Card adicionado à coleção.');loadPage();return;
     }
-    if(form.id==='player-card-attribute-form'){
+    if(form.getAttribute('id')==='player-card-attribute-form'){
       await api('/api/admin/card-character/attributes',{method:'POST',body:values});toast('Atributo do Card salvo.');loadPage();return;
     }
-    if(form.id==='player-card-name-form'){
+    if(form.getAttribute('id')==='player-card-name-form'){
       await api(`/api/admin/card-ownership/${encodeURIComponent(values.ownership_id)}`,{method:'PATCH',body:{custom_name:values.custom_name}});toast('Nome do personagem de Card atualizado.');loadPage();return;
     }
-    if(form.id==='player-card-attribute-adjust-form'){
+    if(form.getAttribute('id')==='player-card-attribute-adjust-form'){
       values.delta=Number(values.delta);await api('/api/admin/card-character/attributes/adjust',{method:'POST',body:values});toast('Pontos do atributo de Card ajustados.');loadPage();return;
     }
-    if(form.id==='player-card-ability-form'){
+    if(form.getAttribute('id')==='player-card-ability-form'){
       await api('/api/admin/card-character/abilities',{method:'POST',body:values});toast('Habilidade do Card adicionada.');loadPage();return;
     }
-    if(form.id==='player-card-item-form'){
+    if(form.getAttribute('id')==='player-card-item-form'){
       values.quantity=Number(values.quantity);await api('/api/admin/card-character/items',{method:'POST',body:values});toast('Item do Card adicionado.');loadPage();return;
     }
-    if(form.id==='secret-form'){
+    if(form.getAttribute('id')==='secret-form'){
       await api('/api/admin/secrets/observations',{method:'POST',body:values});state.showSecretForm=false;toast('Observação secreta registrada.');loadPage();return;
     }
-    if(form.id==='secret-unlock-form'){
+    if(form.getAttribute('id')==='secret-unlock-form'){
       await api('/api/admin/secrets/unlock',{method:'POST',body:values});toast('Atributo especial desbloqueado.');loadPage();return;
     }
-    if(form.id==='engine-preview-form'){
+    if(form.getAttribute('id')==='engine-preview-form'){
       values.raw_roll=Number(values.raw_roll);values.modifier=Number(values.modifier);values.hours=Number(values.hours);values.heavy_action=form.elements.heavy_action.checked;values.complex_action=form.elements.complex_action.checked;values.ambush=form.elements.ambush.checked;
       const result=await api('/api/engine/preview',{method:'POST',body:values});
       const a=result.attributes, s=result.survival, r=result.roll;
@@ -1414,100 +1433,110 @@ document.addEventListener('submit', async event => {
     if(form.matches('[data-character-ability]')){
       await api('/api/admin/character-abilities',{method:'POST',body:values});toast('Habilidade adicionada à ficha.');loadPage();return;
     }
-    if(form.id==='attribute-form'){
+    if(form.getAttribute('id')==='attribute-form'){
       const {character_id,...raw}=values;const data=Object.fromEntries(Object.entries(raw).filter(([,v])=>v!=='' ).map(([k,v])=>[k,Number(v)]));
       await api(`/api/admin/characters/${character_id}/attributes`,{method:'PATCH',body:data});toast('Ficha atualizada.');loadPage();return;
     }
-    if(form.id==='world-map-update-form'){const id=values.id;delete values.id;await api(`/api/world/maps/${encodeURIComponent(id)}`,{method:'PATCH',body:values});toast('Mapa atualizado.');loadPage();return;}
+    if(form.getAttribute('id')==='world-map-update-form'){const id=values.id;delete values.id;await api(`/api/world/maps/${encodeURIComponent(id)}`,{method:'PATCH',body:values});toast('Mapa atualizado.');loadPage();return;}
     if(form.matches('.world-region-update-form')){for(const k of ['wealth','security','development','commerce','cost_of_living','crime'])values[k]=Number(values[k]||0);await api(`/api/world/regions/${encodeURIComponent(form.dataset.regionId)}`,{method:'PATCH',body:values});toast('Região atualizada.');loadPage();return;}
     if(form.matches('.harex-bank-edit-form')){for(const k of ['annual_interest','monthly_fee','service_fee','reputation'])values[k]=Number(values[k]||0);await api(`/api/harex/banks/${encodeURIComponent(form.dataset.bankId)}`,{method:'PATCH',body:values});toast('Condições do banco atualizadas.');loadPage();return;}
-    if(form.id==='world-map-form'){await api('/api/world/maps',{method:'POST',body:values});state.selectedWorldMapId='';toast('Mapa adicionado ao Hylex World.');loadPage();return;}
-    if(form.id==='world-marker-form'){values.x=Number(values.x);values.y=Number(values.y);await api('/api/world/markers',{method:'POST',body:values});toast('Ponto de interesse adicionado.');loadPage();return;}
-    if(form.id==='world-region-form'){ for(const k of ['wealth','security','development','commerce','cost_of_living','crime'])values[k]=Number(values[k]||0);await api('/api/world/regions',{method:'POST',body:values});toast('Região cadastrada.');loadPage();return;}
-    if(form.id==='harex-pay-role-form'){values.hierarchy_order=Number(values.hierarchy_order||999);values.daily_salary=Number(values.daily_salary||0);values.stack_salary=form.elements.stack_salary.checked;await api('/api/harex/payroll/roles',{method:'POST',body:values});toast('Cargo remunerado salvo.');loadPage();return;}
-    if(form.id==='harex-pay-assignment-form'){await api('/api/harex/payroll/assignments',{method:'POST',body:values});toast('Cargo vinculado à pessoa.');loadPage();return;}
-    if(form.id==='harex-bank-form'){for(const k of ['annual_interest','monthly_fee','service_fee','reputation'])values[k]=Number(values[k]||0);await api('/api/harex/banks',{method:'POST',body:values});toast('Banco regional cadastrado.');loadPage();return;}
-    if(form.id==='harex-factor-form'){values.points=Number(values.points);await api('/api/harex/factors',{method:'POST',body:values});toast('Pontuação registrada com justificativa.');loadPage();return;}
-    if(form.id==='harex-approval-form'){values.approved=form.elements.approved.checked;values.manual_adjustment=Number(values.manual_adjustment||0);await api('/api/harex/approval',{method:'POST',body:values});toast('Perfil de crédito atualizado.');loadPage();return;}
-    if(form.id==='harex-loan-form'){values.principal=Number(values.principal);values.installments=Number(values.installments);await api('/api/harex/loans',{method:'POST',body:values});toast('Empréstimo liberado e registrado no livro-razão.');loadPage();return;}
+    if(form.getAttribute('id')==='world-map-form'){await api('/api/world/maps',{method:'POST',body:values});state.selectedWorldMapId='';toast('Mapa adicionado ao Hylex World.');loadPage();return;}
+    if(form.getAttribute('id')==='world-marker-form'){values.x=Number(values.x);values.y=Number(values.y);await api('/api/world/markers',{method:'POST',body:values});toast('Ponto de interesse adicionado.');loadPage();return;}
+    if(form.getAttribute('id')==='world-region-form'){ for(const k of ['wealth','security','development','commerce','cost_of_living','crime'])values[k]=Number(values[k]||0);await api('/api/world/regions',{method:'POST',body:values});toast('Região cadastrada.');loadPage();return;}
+    if(form.getAttribute('id')==='harex-pay-role-form'){values.hierarchy_order=Number(values.hierarchy_order||999);values.daily_salary=Number(values.daily_salary||0);values.stack_salary=form.elements.stack_salary.checked;await api('/api/harex/payroll/roles',{method:'POST',body:values});toast('Cargo remunerado salvo.');loadPage();return;}
+    if(form.getAttribute('id')==='harex-pay-assignment-form'){await api('/api/harex/payroll/assignments',{method:'POST',body:values});toast('Cargo vinculado à pessoa.');loadPage();return;}
+    if(form.getAttribute('id')==='harex-bank-form'){for(const k of ['annual_interest','monthly_fee','service_fee','reputation'])values[k]=Number(values[k]||0);await api('/api/harex/banks',{method:'POST',body:values});toast('Banco regional cadastrado.');loadPage();return;}
+    if(form.getAttribute('id')==='harex-factor-form'){values.points=Number(values.points);await api('/api/harex/factors',{method:'POST',body:values});toast('Pontuação registrada com justificativa.');loadPage();return;}
+    if(form.getAttribute('id')==='harex-approval-form'){values.approved=form.elements.approved.checked;values.manual_adjustment=Number(values.manual_adjustment||0);await api('/api/harex/approval',{method:'POST',body:values});toast('Perfil de crédito atualizado.');loadPage();return;}
+    if(form.getAttribute('id')==='harex-loan-form'){values.principal=Number(values.principal);values.installments=Number(values.installments);await api('/api/harex/loans',{method:'POST',body:values});toast('Empréstimo liberado e registrado no livro-razão.');loadPage();return;}
     if(form.matches('.harex-criteria-form')){await api('/api/harex/criteria',{method:'PATCH',body:{id:form.dataset.criterion,...values,weight:Number(values.weight)}});toast('Critério atualizado.');loadPage();return;}
-    if(form.id==='wallet-form'){
+    if(form.getAttribute('id')==='wallet-form'){
       await api('/api/admin/wallet-transactions',{method:'POST',body:{...values,delta:Number(values.delta)}});toast('Movimentação registrada.');loadPage();return;
     }
-    if(form.id==='inventory-form'){
+    if(form.getAttribute('id')==='inventory-form'){
       await api('/api/admin/inventory',{method:'POST',body:{...values,quantity:Number(values.quantity)}});state.showInventoryForm=false;state.inventoryItemDetailsId='';toast('Item adicionado ao inventário.');loadPage();return;
     }
-    if(form.id==='recipe-form'){
+    if(form.getAttribute('id')==='recipe-form'){
       values.ingredients=(values.ingredients_text||'').split('\n').map(x=>x.trim()).filter(Boolean).map(line=>{const [item_name,quantity]=line.split('|').map(v=>v.trim());return {item_name,quantity:Number(quantity)}});delete values.ingredients_text;
       values.result_quantity=Number(values.result_quantity);await api('/api/admin/recipes',{method:'POST',body:values});toast('Receita cadastrada.');loadPage();return;
     }
-    if(form.id==='recipe-unlock-form'){
+    if(form.getAttribute('id')==='recipe-unlock-form'){
       await api('/api/admin/recipes/unlock',{method:'POST',body:values});toast('Receita desbloqueada para o personagem.');loadPage();return;
     }
-    if(form.id==='craft-form'){
+    if(form.getAttribute('id')==='craft-form'){
       await api('/api/crafting',{method:'POST',body:values});toast('Crafting concluído.');loadPage();return;
     }
-    if(form.id==='creature-form'){
+    if(form.getAttribute('id')==='creature-form'){
       values.hp=values.hp===''?null:Number(values.hp);try{values.stats=JSON.parse(values.stats_json||'{}')}catch{throw new Error('O campo de estatísticas precisa conter JSON válido.')}delete values.stats_json;
       await api('/api/admin/creatures',{method:'POST',body:values});toast('Criatura cadastrada.');loadPage();return;
     }
-    if(form.id==='mission-form'){
+    if(form.getAttribute('id')==='mission-form'){
       values.objectives=(values.objectives_text||'').split('\n').map(x=>x.trim()).filter(Boolean);delete values.objectives_text;
       await api('/api/admin/missions',{method:'POST',body:values});toast('Missão cadastrada.');loadPage();return;
     }
-    if(form.id==='pet-form'){
+    if(form.getAttribute('id')==='pet-form'){
       await api('/api/admin/pets',{method:'POST',body:values});toast('Pet cadastrado e vinculado.');loadPage();return;
     }
-    if(form.id==='pet-ability-form'){
+    if(form.getAttribute('id')==='pet-ability-form'){
       await api('/api/admin/pet-abilities',{method:'POST',body:values});toast('Habilidade adicionada ao pet.');loadPage();return;
     }
-    if(form.id==='scene-form'){
+    if(form.getAttribute('id')==='scene-form'){
       values.character_ids=new FormData(form).getAll('character_ids');await api('/api/scenes',{method:'POST',body:values});toast('Cena criada.');loadPage();return;
     }
-    if(form.id==='round-form'){
+    if(form.getAttribute('id')==='round-form'){
       await api(`/api/scenes/${values.scene_id}/rounds`,{method:'POST',body:{...values,raw_roll:Number(values.raw_roll),modifier:Number(values.modifier)}});toast('Rodada registrada para revisão do Mestre.');loadPage();return;
     }
-    if(form.id==='card-skill-sheet-form'){
+    if(form.getAttribute('id')==='card-skill-sheet-form'){
       await api('/api/admin/card-skill-sheets',{method:'POST',body:values});state.showCardSkillSheetForm=false;toast('Ficha de habilidade cadastrada.');loadPage();return;
     }
-    if(form.id==='card-tree-direction-form'){
+    if(form.getAttribute('id')==='card-tree-direction-form'){
       await api(`/api/admin/card-skill-trees/${encodeURIComponent(values.tree_id)}`,{method:'PATCH',body:{direction:values.direction}});toast('Direção da árvore atualizada.');loadPage();return;
     }
-    if(form.id==='card-skill-tree-form'){
+    if(form.getAttribute('id')==='card-skill-tree-form'){
       await api('/api/admin/card-skill-trees',{method:'POST',body:values});state.showCardTreeForm=false;toast('Árvore criada.');loadPage();return;
     }
-    if(form.id==='card-skill-tree-node-form'){
+    if(form.getAttribute('id')==='card-skill-tree-node-form'){
       await api('/api/admin/card-skill-tree-nodes',{method:'POST',body:values});state.showCardTreeNodeForm=false;state.selectedCardTreeId=values.tree_id;toast('Habilidade adicionada à árvore.');loadPage();return;
     }
-    if(form.id==='card-skill-tree-edge-form'){
+    if(form.getAttribute('id')==='card-skill-tree-edge-form'){
       await api('/api/admin/card-skill-tree-edges',{method:'POST',body:values});state.showCardTreeEdgeForm=false;state.selectedCardTreeId=values.tree_id;toast('Conexão criada.');loadPage();return;
     }
-    if(form.id==='card-form'){
+    if(form.getAttribute('id')==='card-form'){
       const requirements=(values.requirements_text||'').split('\n').map(line=>line.trim()).filter(Boolean).map(line=>{const [title,description='',requirement_type='Geral',rule_page_id='']=line.split('|').map(x=>x.trim());return {title,description,requirement_type,rule_page_id};});
       const payload={...values,skill_sheet_ids:new FormData(form).getAll('skill_sheet_ids'),requirements};delete payload.requirements_text;
       await api('/api/admin/cards',{method:'POST',body:payload});state.showCardCatalogForm=false;toast('Ficha e Card cadastrados.');state.cardDetails=null;loadPage();return;
     }
-    if(form.id==='ownership-form'){
+    if(form.getAttribute('id')==='ownership-form'){
       await api('/api/admin/card-ownership',{method:'POST',body:{...values,make_active:values.make_active==='true'}});state.showCardOwnershipForm=false;toast('Card registrado na coleção.');loadPage();return;
     }
-    if(form.id==='rule-form'){
-      await api('/api/admin/rules',{method:'POST',body:values});toast('Regra publicada.');loadPage();return;
+    if(form.getAttribute('id')==='rule-form'){
+      values.is_published=form.elements.is_published.checked;
+      const id=values.id;delete values.id;
+      if(id) await api(`/api/admin/rules/${encodeURIComponent(id)}`,{method:'PATCH',body:values});
+      else await api('/api/admin/rules',{method:'POST',body:values});
+      state.ruleEditId=null;toast(id?'Explicação atualizada.':'Explicação publicada.');loadPage();return;
     }
-    if(form.id==='team-form'){
+    if(form.getAttribute('id')==='rule-category-form'){
+      const id=values.id;delete values.id;values.sort_order=Number(values.sort_order||0);
+      if(id) await api(`/api/admin/rules/categories/${encodeURIComponent(id)}`,{method:'PATCH',body:values});
+      else await api('/api/admin/rules/categories',{method:'POST',body:values});
+      state.ruleCategoryEditId=null;toast(id?'Categoria atualizada.':'Categoria criada.');loadPage();return;
+    }
+    if(form.getAttribute('id')==='team-form'){
       await api('/api/admin/teams',{method:'POST',body:values});toast('Time criado.');loadPage();return;
     }
-    if(form.id==='event-form'){
+    if(form.getAttribute('id')==='event-form'){
       const payload={...values,starts_at:new Date(values.starts_at).toISOString(),ends_at:values.ends_at?new Date(values.ends_at).toISOString():''};
       await api('/api/admin/events',{method:'POST',body:payload});toast('Evento criado.');loadPage();return;
     }
-    if(form.id==='profile-form'){
+    if(form.getAttribute('id')==='profile-form'){
       values.whatsapp_visible=form.elements.whatsapp_visible.checked;
       await api('/api/profile',{method:'PATCH',body:values});state.profile=await api('/api/me');state.user=state.profile.user;applyPreferences(state.profile.preferences);toast('Perfil atualizado.');renderShell();return;
     }
   } catch(error){
-    if(form.id==='setup-form'){const box=$('#setup-error');if(box)box.innerHTML=`<div class="notice" role="alert"><strong>Não foi possível criar a conta.</strong><br>${esc(error.message)}<br><small>Confira também o estado de BOOTSTRAP_SECRET mostrado acima.</small></div>`;}
+    if(form.getAttribute('id')==='setup-form'){const box=$('#setup-error');if(box)box.innerHTML=`<div class="notice" role="alert"><strong>Não foi possível criar a conta.</strong><br>${esc(error.message)}<br><small>Confira também o estado de BOOTSTRAP_SECRET mostrado acima.</small></div>`;}
     else toast(error.message,true);
-  } finally {if(submit){submit.disabled=false;submit.textContent=form.id==='setup-form'?'Criar administrador':(form.id==='login-form'?'Entrar':'Salvar');}}
+  } finally {if(submit){submit.disabled=false;submit.textContent=form.getAttribute('id')==='setup-form'?'Criar administrador':(form.getAttribute('id')==='login-form'?'Entrar':'Salvar');}}
 });
 
 document.addEventListener('change', event => {
