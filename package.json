@@ -1,0 +1,12 @@
+{
+  "name": "hylex-verse-rpg-manager",
+  "version": "0.1.1",
+  "private": true,
+  "description": "Plataforma do Hylex Verse com Cloudflare Workers e D1",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  }
+}

@@ -1,0 +1,398 @@
+const $ = (selector, root = document) => root.querySelector(selector);
+const app = $('#app');
+const state = { user: null, profile: null, page: 'dashboard', academyUrl: '', cardDetails: null, ruleFocus: null, players: [], characters: [], sceneList: [], rules: [] };
+
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDate = value => value ? new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', {dateStyle:'short',timeStyle:'short'}) : '—';
+const fmtMoney = value => new Intl.NumberFormat('pt-BR').format(Number(value || 0));
+const initials = value => String(value || 'H').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
+
+async function api(path, options = {}) {
+  const opts = { credentials: 'same-origin', ...options, headers: { ...(options.headers || {}) } };
+  if (options.body && typeof options.body !== 'string') {
+    opts.headers['content-type'] = 'application/json';
+    opts.body = JSON.stringify(options.body);
+  }
+  const response = await fetch(path, opts);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Erro ${response.status}`);
+  return data;
+}
+function toast(message, error = false) {
+  const el = document.createElement('div'); el.className = `toast${error ? ' error' : ''}`; el.textContent = message;
+  $('#toast-root').append(el); setTimeout(() => el.remove(), 4200);
+}
+function field(label, name, type = 'text', value = '', extra = '') {
+  return `<div class="field"><label for="${esc(name)}">${esc(label)}</label><input id="${esc(name)}" name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" ${extra}></div>`;
+}
+function textarea(label, name, value = '', extra = '') {
+  return `<div class="field"><label for="${esc(name)}">${esc(label)}</label><textarea id="${esc(name)}" name="${esc(name)}" ${extra}>${esc(value)}</textarea></div>`;
+}
+function selectField(label, name, options, selected = '') {
+  return `<div class="field"><label>${esc(label)}</label><select name="${esc(name)}">${options.map(o=>`<option value="${esc(o.value)}" ${String(o.value)===String(selected)?'selected':''}>${esc(o.label)}</option>`).join('')}</select></div>`;
+}
+function empty(message) { return `<div class="empty">${esc(message)}</div>`; }
+function pageHeader(eyebrow, title, desc) { return `<div class="eyebrow">${esc(eyebrow)}</div><h1 class="page-title">${esc(title)}</h1><p class="page-desc">${esc(desc)}</p>`; }
+function icon(name) { const map = {dashboard:'◫',players:'♙',character:'⚔',wallet:'▣',inventory:'▤',scenes:'⚑',cards:'▧',rules:'▤',teams:'♟',events:'▦',arena:'♜',audit:'⌁',profile:'◎',arcade:'✦'}; return map[name] || '◈'; }
+
+async function boot() {
+  try {
+    const status = await api('/api/status');
+    state.academyUrl = status.academyUrl || '';
+    if (!status.initialized) return renderSetup();
+    try {
+      const me = await api('/api/me');
+      state.user = me.user; state.profile = me; return renderShell();
+    } catch { return renderLogin(); }
+  } catch (error) {
+    app.innerHTML = `<div class="auth-wrap"><div class="auth-card"><div class="brand">HYLEX VERSE</div><h1>Não foi possível conectar.</h1><p class="muted">${esc(error.message)}</p><p class="hint">Verifique se as migrations do D1 foram aplicadas e se o Worker está ativo.</p></div></div>`;
+  }
+}
+function renderSetup() {
+  app.innerHTML = `<div class="auth-wrap"><form class="auth-card" id="setup-form"><div class="brand">HYLEX VERSE</div><div class="subbrand">CONFIGURAÇÃO INICIAL DO UNIVERSO</div><h1>Criar conta do Mestre</h1><p class="muted">Esta etapa só aparece enquanto o banco ainda não possui usuários. Configure o segredo BOOTSTRAP_SECRET no Cloudflare antes de continuar.</p>
+    ${field('Segredo inicial','secret','password','','required autocomplete="off"')}${field('Nome de usuário','username','text','','required minlength="3" autocomplete="username"')}${field('Nome de exibição','display_name','text','','required')}${field('Senha (mínimo 12 caracteres)','password','password','','required minlength="12" autocomplete="new-password"')}
+    <button class="btn primary block" type="submit">Criar administrador</button><p class="hint">A conta criada terá acesso de Mestre. Não compartilhe essa senha.</p></form></div>`;
+}
+function renderLogin() {
+  app.innerHTML = `<div class="auth-wrap"><form class="auth-card" id="login-form"><div class="brand">HYLEX VERSE</div><div class="subbrand">CENA • CARD • COMUNIDADE</div><h1>Entrar no universo</h1><p class="muted">Acesse seu painel de jogador ou o painel do Mestre.</p>
+    ${field('Usuário','username','text','','required autocomplete="username"')}${field('Senha','password','password','','required autocomplete="current-password"')}
+    <button class="btn primary block" type="submit">Entrar</button>
+    <div class="divider"></div><p class="hint">Ainda não possui Login de Jogador?</p><a class="btn secondary block" href="${esc(state.academyUrl || '#')}" ${state.academyUrl ? 'target="_blank" rel="noopener noreferrer"' : 'data-no-academy="1"'}>↗ Entrar na Academia</a>
+  </form></div>`;
+}
+
+const navItems = [
+  {section:'GERAL',items:[['dashboard','Visão geral']]},
+  {section:'CENA',items:[['character','Personagem'],['wallet-scene','Banco de Cena'],['inventory','Inventário'],['crafting','Crafting e receitas'],['bosses','Bosses e monstros'],['missions','Missões'],['pets','Pets'],['scenes','Cenas']]},
+  {section:'CARD',items:[['cards','Coleção e fichas'],['wallet-card','Banco de Card'],['arcade','Arcade'],['arena','Arena'],['teams','Times'],['events','Eventos']]},
+  {section:'COMUNIDADE',items:[['players','Encontrar jogadores'],['rules','Regras e Academia']]},
+  {section:'ADMINISTRAÇÃO',items:[['audit','Auditoria']]}
+];
+const titles = {dashboard:'Visão geral',character:'Personagem de Cena',crafting:'Crafting e receitas',bosses:'Bosses e monstros',missions:'Missões',pets:'Pets','wallet-scene':'Banco de Cena','wallet-card':'Banco de Card',inventory:'Inventário',scenes:'Cenas',cards:'Coleção e fichas',arcade:'Arcade',arena:'Arena semanal',teams:'Times',events:'Eventos',players:'Encontrar jogadores',rules:'Regras e instruções',audit:'Auditoria',profile:'Meu perfil'};
+
+function renderShell() {
+  const isMaster = state.user.role === 'master';
+  app.innerHTML = `<div class="layout"><aside class="sidebar" id="sidebar"><div class="side-brand"><div class="brand">HYLEX VERSE</div><div class="subbrand">RPG MANAGEMENT SYSTEM</div></div>
+    ${navItems.map(section=>`<div class="side-section">${section.section}</div><nav class="nav">${section.items.filter(([key])=>key!=='audit'||isMaster).map(([key,label])=>`<button data-nav="${key}" class="${state.page===key?'active':''}"><span class="nav-icon">${icon(key.startsWith('wallet')?'wallet':key)}</span>${label}<span class="mode-tag">${key==='character'||key==='inventory'||key==='scenes'||key==='wallet-scene'?'CENA':key==='cards'||key==='wallet-card'||key==='arena'||key==='arcade'||key==='teams'||key==='events'?'CARD':''}</span></button>`).join('')}</nav>`).join('')}
+    <div class="side-bottom"><strong>${isMaster?'MODO MESTRE':'MODO JOGADOR'}</strong><span>${esc(state.user.display_name)} • Conta protegida</span><div class="divider"></div><button class="btn ghost small block" data-nav="profile">Meu perfil</button><button class="btn ghost small block" id="logout" style="margin-top:7px">Sair</button></div>
+    </aside><main class="main"><header class="topbar"><div class="inline"><button class="btn ghost small mobile-menu" id="menu-toggle">☰</button><h1>${esc(titles[state.page] || 'Hylex Verse')}</h1></div><div class="top-meta"><span class="badge ${isMaster?'gold':'green'}">${isMaster?'MESTRE':'JOGADOR'}</span><div class="avatar">${esc(initials(state.user.display_name))}</div></div></header><section class="content" id="page-content"><div class="empty">Carregando...</div></section></main></div>`;
+  loadPage();
+}
+
+async function loadPage() {
+  const target = $('#page-content');
+  target.innerHTML = `<div class="empty">Carregando informações...</div>`;
+  try {
+    let html = '';
+    switch (state.page) {
+      case 'dashboard': html = await pageDashboard(); break;
+      case 'character': html = await pageCharacter(); break;
+      case 'wallet-scene': html = await pageWallet('scene'); break;
+      case 'wallet-card': html = await pageWallet('card'); break;
+      case 'inventory': html = await pageInventory(); break;
+      case 'crafting': html = await pageCrafting(); break;
+      case 'bosses': html = await pageBosses(); break;
+      case 'missions': html = await pageMissions(); break;
+      case 'pets': html = await pagePets(); break;
+      case 'scenes': html = await pageScenes(); break;
+      case 'cards': html = await pageCards(); break;
+      case 'arcade': html = pageArcade(); break;
+      case 'arena': html = await pageArena(); break;
+      case 'teams': html = await pageTeams(); break;
+      case 'events': html = await pageEvents(); break;
+      case 'players': html = await pagePlayers(); break;
+      case 'rules': html = await pageRules(); break;
+      case 'audit': html = await pageAudit(); break;
+      case 'profile': html = pageProfile(); break;
+      default: html = pageDashboard();
+    }
+    target.innerHTML = html;
+  } catch (error) { target.innerHTML = `<div class="notice">${esc(error.message)}</div>`; }
+  document.querySelectorAll('[data-nav]').forEach(button => button.classList.toggle('active', button.dataset.nav === state.page));
+}
+
+async function pageDashboard() {
+  const d = await api('/api/dashboard');
+  const c = d.counts;
+  return `${pageHeader('CENTRAL DO UNIVERSO','Bem-vindo ao Hylex Verse', 'Acompanhe as duas modalidades do RPG em um único painel. Cena e Card mantêm fichas, bancos e progressões independentes.')}
+    <div class="grid stats">
+      ${stat('Jogadores ativos',c.players,'Comunidade')}${stat('Personagens de Cena',c.sceneCharacters,'Fichas criadas')}${stat('Cenas em andamento',c.activeScenes,'Modo Cena')}${stat('Cards disponíveis',c.cards,'Modo Card')}
+    </div>
+    <div class="grid two" style="margin-top:16px"><div class="panel"><div class="panel-head"><h2>Entrar em uma modalidade</h2><span class="badge gold">Escolha seu modo</span></div><div class="grid two"><button class="mode-tile" data-nav="character"><span>⚔</span><strong>CENA</strong><small>Sobrevivência, exploração, crafting e evolução.</small></button><button class="mode-tile card-mode" data-nav="cards"><span>▧</span><strong>CARD</strong><small>Personagens da ficção, coleção, times e Arena.</small></button></div></div>
+    <div class="panel"><div class="panel-head"><h2>Atalhos</h2><span class="badge">${c.upcomingEvents} eventos</span></div><div class="list"><button class="list-row" data-nav="players"><span class="row-main"><strong>Encontrar jogadores</strong><small>Localize pessoas e equipes</small></span><b>→</b></button><button class="list-row" data-nav="rules"><span class="row-main"><strong>Regras e instruções</strong><small>Consulte o guia do RPG</small></span><b>→</b></button><button class="list-row" data-nav="arena"><span class="row-main"><strong>Arena semanal</strong><small>Veja a ordem desta temporada</small></span><b>→</b></button></div></div></div>
+    <div class="panel" style="margin-top:16px"><div class="panel-head"><h2>Atividade administrativa recente</h2><span class="badge">${d.recent.length} registros</span></div>${d.recent.length?`<div class="list">${d.recent.map(a=>`<div class="list-row"><span class="row-main"><strong>${esc(a.action.replaceAll('_',' '))}</strong><small>${esc(a.actor || 'Sistema')} • ${esc(a.target_type)} • ${fmtDate(a.created_at)}</small></span></div>`).join('')}</div>`:empty('Nenhuma atividade registrada ainda.')}</div>`;
+}
+function stat(label,value,foot){return `<div class="stat"><div class="stat-label">${esc(label)}</div><div class="stat-value">${fmtMoney(value)}</div><div class="stat-foot">${esc(foot)}</div></div>`;}
+
+async function pageCharacter() {
+  const d = await api('/api/characters'); state.characters = d.characters;
+  const players = state.user.role==='master' ? await api('/api/admin/players') : null;
+  if (!d.characters.length) {
+    const playerOptions = players ? players.players.map(p=>({value:p.id,label:p.display_name})):[];
+    return `${pageHeader('MODO CENA','Seu personagem','O personagem de Cena é criado pelo jogador e possui evolução, atributos e inventário próprios.')}
+      <div class="panel"><div class="panel-head"><h2>Criar personagem de Cena</h2></div><form id="scene-character-form" class="form-grid">${players?selectField('Vincular ao jogador','user_id',playerOptions):''}${field('Nome do personagem','name','text','','required')}${field('Raça','race')}${field('Classe','character_class')}${field('Imagem (URL opcional)','image_url','url')}<div class="full">${textarea('História / descrição','backstory')}</div><div class="full"><button class="btn primary" type="submit">Criar ficha</button></div></form><p class="hint">A ficha inicia com HP 100, Força/Resistência/Inteligência/Percepção em 10 e Vigor em 100. O Mestre controla alterações posteriores.</p></div>`;
+  }
+  return `${pageHeader('MODO CENA','Personagem e ficha','A ficha de Cena é independente do personagem Card.')}
+    <div class="grid ${state.user.role==='master'?'two':'two'}">${d.characters.map(ch=>`<div class="panel"><div class="panel-head"><div><span class="eyebrow">${esc(ch.player_name || state.user.display_name)}</span><h2 style="margin-top:5px">${esc(ch.name)}</h2></div><span class="badge green">${esc(ch.state)}</span></div>${ch.image_url?`<img src="${esc(ch.image_url)}" alt="Personagem" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin-bottom:12px" onerror="this.style.display='none'">`:''}<p class="muted">${esc(ch.race || 'Raça não definida')} • ${esc(ch.character_class || 'Classe não definida')}</p><div class="grid three">${miniStat('HP',ch.hp)}${miniStat('FOR',ch.strength)}${miniStat('RES',ch.physical_resistance)}${miniStat('VIG',ch.vigor)}${miniStat('INT',ch.intelligence)}${miniStat('PER',ch.perception)}</div><div class="divider"></div><div class="grid three">${miniStat('Fome',ch.hunger)}${miniStat('Sede',ch.thirst)}${miniStat('Sono',ch.sleep)}</div>${ch.backstory?`<p class="hint" style="margin-top:14px">${esc(ch.backstory)}</p>`:''}</div>`).join('')}</div>
+    ${state.user.role==='master'?`<div class="panel" style="margin-top:15px"><h2>Cadastrar personagem para outro jogador</h2><form id="scene-character-form" class="form-grid">${selectField('Jogador','user_id',players.players.filter(p=>!d.characters.some(c=>c.user_id===p.id)).map(p=>({value:p.id,label:p.display_name})))}${field('Nome do personagem','name','text','','required')}${field('Raça','race')}${field('Classe','character_class')}${field('Imagem (URL)','image_url','url')}<div class="full">${textarea('História / descrição','backstory')}</div><div class="full"><button class="btn primary">Criar ficha</button></div></form></div>
+    <div class="panel" style="margin-top:15px"><h2>Alterar atributos e barras</h2><p class="hint">Informe valores exatos aprovados pelo Mestre. Vigor e barras de sobrevivência variam de 0 a 100.</p><form id="attribute-form" class="form-grid">${selectField('Personagem','character_id',d.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name}`})))}${field('HP atual','hp','number')}${field('HP máximo','hp_max','number')}${field('Força','strength','number')}${field('Resistência física','physical_resistance','number')}${field('Vigor (0–100)','vigor','number')}${field('Inteligência','intelligence','number')}${field('Percepção','perception','number')}${field('Fome (0–100)','hunger','number')}${field('Sede (0–100)','thirst','number')}${field('Sono (0–100)','sleep','number')}<div class="full"><button class="btn primary">Salvar valores informados</button></div></form></div>
+    <div class="panel" style="margin-top:15px"><h2>Registrar padrão de atributo secreto</h2><p class="hint">Somente o Mestre pode consultar e registrar estas observações. Não são exibidas aos jogadores.</p><form id="secret-form" class="form-grid">${selectField('Personagem','character_id',d.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name}`})))}${selectField('Atributo observado','attribute_key',[{value:'vitalidade',label:'Vitalidade'},{value:'resistencia_a_dor',label:'Resistência à dor'},{value:'ossos_reforcados',label:'Ossos reforçados'},{value:'controle_de_si',label:'Controle de si'},{value:'instinto',label:'Instinto'},{value:'precisao',label:'Precisão'}])}<div class="full">${textarea('Observação confidencial','observation','','required')}</div><div class="full"><button class="btn secondary">Registrar observação secreta</button></div></form><div class="divider"></div><h3>Desbloqueio aprovado pelo Mestre</h3><form id="secret-unlock-form" class="form-grid">${selectField('Personagem','character_id',d.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name}`})))}${selectField('Atributo','attribute_key',[{value:'vitalidade',label:'Vitalidade'},{value:'resistencia_a_dor',label:'Resistência à dor'},{value:'ossos_reforcados',label:'Ossos reforçados'},{value:'controle_de_si',label:'Controle de si'},{value:'instinto',label:'Instinto'},{value:'precisao',label:'Precisão'}])}<div class="full">${textarea('Justificativa / observação do Mestre','notes')}</div><div class="full"><button class="btn primary">Confirmar desbloqueio</button></div></form></div>`:''}`;
+}
+function miniStat(label,value){return `<div style="padding:9px;background:#0c1421;border-radius:10px"><div class="muted" style="font-size:9px">${label}</div><strong style="font:600 15px Orbitron">${value ?? '—'}</strong></div>`;}
+
+async function pageWallet(mode) {
+  const d = await api('/api/wallets'); const isScene=mode==='scene'; const balance=isScene?d.scene:d.card; const tx=d.transactions.filter(x=>x.mode===mode);
+  const admin = state.user.role==='master';
+  const players=admin?await api('/api/admin/players'):null; const allWallets=admin?await api(`/api/admin/wallets?mode=${mode}`):null;
+  return `${pageHeader(isScene?'MODO CENA':'MODO CARD',isScene?'Banco de Cena':'Banco de Card',`Economia exclusiva de ${isScene?'Cena':'Card'}. Os saldos das duas modalidades nunca são compartilhados.`)}
+    <div class="grid two"><div class="stat"><div class="stat-label">SALDO DISPONÍVEL</div><div class="stat-value">${fmtMoney(balance)}</div><div class="stat-foot">Créditos internos • ${isScene?'Cena':'Card'}</div></div><div class="panel"><h2>Separação de economias</h2><p class="hint">${isScene?`Banco de Card: ${fmtMoney(d.card)} créditos. Este valor não está disponível em Cena.`:`Banco de Cena: ${fmtMoney(d.scene)} créditos. Este valor não está disponível em Card.`}</p></div></div>
+    ${admin?`<div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Registrar movimentação</h2><span class="badge gold">Somente Mestre</span></div><form id="wallet-form" class="form-grid">${selectField('Jogador','user_id',players.players.map(p=>({value:p.id,label:p.display_name})))}${field('Valor (+ crédito / - débito)','delta','number','0','required step="1"')}${field('Motivo','reason','text','','required') }<div class="full"><input type="hidden" name="mode" value="${mode}"><button class="btn primary">Confirmar movimentação</button></div></form></div>`:''}
+    ${admin?`<div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Saldo de todos os jogadores</h2><span class="badge">${allWallets.wallets.length} carteiras</span></div>${allWallets.wallets.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Jogador</th><th>Usuário</th><th>Saldo ${isScene?'Cena':'Card'}</th></tr></thead><tbody>${allWallets.wallets.map(w=>`<tr><td>${esc(w.display_name)}</td><td>@${esc(w.username)}</td><td>${fmtMoney(w.balance)}</td></tr>`).join('')}</tbody></table></div>`:empty('Nenhuma carteira cadastrada.')}</div>`:''}
+    <div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Extrato recente</h2><span class="badge">${tx.length} registros</span></div>${tx.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Motivo</th><th>Variação</th><th>Saldo após</th></tr></thead><tbody>${tx.map(t=>`<tr><td>${fmtDate(t.created_at)}</td><td>${esc(t.reason)}</td><td style="color:${t.delta>=0?'var(--green)':'var(--red)'}">${t.delta>0?'+':''}${fmtMoney(t.delta)}</td><td>${fmtMoney(t.balance_after)}</td></tr>`).join('')}</tbody></table></div>`:empty('Nenhuma movimentação registrada.')}</div>`;
+}
+
+async function pageInventory() {
+  const [d,charData]=await Promise.all([api('/api/inventory'),api('/api/characters')]); const chars=charData.characters; state.characters=chars;
+  return `${pageHeader('MODO CENA','Inventário','Itens e recursos pertencem aos personagens de Cena. O Mestre registra concessões e perdas.')}
+    ${state.user.role==='master'?`<div class="panel"><div class="panel-head"><h2>Adicionar item</h2><span class="badge gold">Mestre</span></div><form id="inventory-form" class="form-grid">${selectField('Personagem','character_id',chars.map(c=>({value:c.id,label:`${c.name} — ${c.player_name||''}`})))}${field('Nome do item','item_name','text','','required')}${field('Categoria','category','text','Recurso')}${field('Quantidade','quantity','number','1','min="1" required')}<div class="full">${textarea('Descrição','description')}</div><div class="full"><button class="btn primary">Adicionar ao inventário</button></div></form></div>`:''}
+    <div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Itens registrados</h2><span class="badge">${d.items.length}</span></div>${d.items.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Personagem</th>${state.user.role==='master'?'<th>Jogador</th>':''}<th>Item</th><th>Categoria</th><th>Quantidade</th><th>Descrição</th></tr></thead><tbody>${d.items.map(i=>`<tr><td>${esc(i.character_name)}</td>${state.user.role==='master'?`<td>${esc(i.player_name)}</td>`:''}<td>${esc(i.item_name)}</td><td>${esc(i.category)}</td><td>${i.quantity}</td><td>${esc(i.description)}</td></tr>`).join('')}</tbody></table></div>`:empty('Nenhum item cadastrado ainda.')}</div>`;
+}
+
+async function pageCrafting() {
+  const [data, chars] = await Promise.all([api('/api/recipes'), api('/api/characters')]);
+  state.characters = chars.characters;
+  const master = state.user.role === 'master';
+  return `${pageHeader('MODO CENA','Crafting e receitas','Receitas precisam ser desbloqueadas pelo Mestre. O sistema verifica ingredientes e ferramentas antes de fabricar.')}
+    ${master?`<div class="grid two"><div class="panel"><h2>Cadastrar receita</h2><form id="recipe-form" class="form-grid">${field('Nome da receita','name','text','','required')}${field('Ferramenta necessária (opcional)','tool_required')}${field('Item produzido','result_item_name','text','','required')}${field('Categoria do resultado','result_category','text','Item')}${field('Quantidade produzida','result_quantity','number','1','min="1"')}${textarea('Ingredientes (um por linha: nome | quantidade)','ingredients_text','','required')}<div class="full">${textarea('Descrição','description')}${textarea('Descrição do resultado','result_description')}</div><div class="full"><button class="btn primary">Cadastrar receita</button></div></form></div><div class="panel"><h2>Desbloquear receita</h2><form id="recipe-unlock-form" class="form-grid">${selectField('Personagem','character_id',chars.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name||''}`})))}${selectField('Receita','recipe_id',data.recipes.map(r=>({value:r.id,label:r.name})))}<div class="full">${textarea('Observação','note')}</div><div class="full"><button class="btn secondary">Liberar para personagem</button></div></form></div></div>`:''}
+    ${data.recipes.length?`<div class="grid two" style="margin-top:15px">${data.recipes.map(r=>`<div class="panel"><div class="panel-head"><h2>${esc(r.name)}</h2><span class="badge ${r.unlocked?'green':'gold'}">${master?'Catálogo':r.unlocked?'Desbloqueada':'Bloqueada'}</span></div><p class="muted">${esc(r.description||'Sem descrição.')}</p><p class="hint"><strong>Ingredientes:</strong> ${r.ingredients.map(i=>`${esc(i.item_name)} × ${i.quantity}`).join(', ')}</p><p class="hint"><strong>Ferramenta:</strong> ${esc(r.tool_required||'Nenhuma')}</p><p class="hint"><strong>Resultado:</strong> ${esc(r.result_item_name)} × ${r.result_quantity}</p></div>`).join('')}</div>`:empty('Nenhuma receita disponível ou desbloqueada.')}
+    <div class="panel" style="margin-top:15px"><h2>${master?'Executar crafting em nome de um personagem':'Fabricar item'}</h2><form id="craft-form" class="form-grid">${master?selectField('Personagem','character_id',chars.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name||''}`}))):''}${selectField('Receita','recipe_id',data.recipes.map(r=>({value:r.id,label:r.name})))}<div class="full"><button class="btn primary">Fabricar</button></div></form><p class="hint">O servidor verifica desbloqueio, ingredientes e ferramenta. Se faltar qualquer recurso, a operação é recusada sem consumir itens.</p></div>`;
+}
+
+async function pageBosses() {
+  const d=await api('/api/creatures'); const master=state.user.role==='master';
+  return `${pageHeader('MODO CENA','Bosses e monstros','Banco de criaturas do universo. Fichas, capacidades, resistências, fraquezas e drops são cadastrados pelo Mestre.')}
+    ${master?`<div class="panel"><h2>Cadastrar criatura</h2><form id="creature-form" class="form-grid">${field('Nome','name','text','','required')}${selectField('Tipo','creature_type',[{value:'monster',label:'Monstro'},{value:'boss',label:'Boss'}])}${field('HP (opcional)','hp','number')}${selectField('Visibilidade','status',[{value:'hidden',label:'Oculto'},{value:'discovered',label:'Descoberto'},{value:'defeated',label:'Derrotado'}])}<div class="full">${textarea('Descrição','description')}${textarea('Atributos / estatísticas (JSON)','stats_json','{}')}${textarea('Habilidades','abilities_text')}${textarea('Resistências','resistances_text')}${textarea('Fraquezas','weaknesses_text')}${textarea('Drops possíveis','drops_text')}</div><div class="full"><button class="btn primary">Cadastrar criatura</button></div></form></div>`:''}
+    <div class="grid two" style="margin-top:15px">${d.creatures.length?d.creatures.map(c=>`<div class="panel"><div class="panel-head"><div><span class="eyebrow">${c.creature_type==='boss'?'BOSS':'MONSTRO'}</span><h2 style="margin-top:4px">${esc(c.name)}</h2></div><span class="badge ${c.status==='defeated'?'green':c.status==='hidden'?'red':'gold'}">${esc(c.status)}</span></div><p class="muted">${esc(c.description)}</p><p class="hint">HP: ${c.hp??'Não informado'}</p><div class="divider"></div><p class="hint"><strong>Habilidades:</strong><br>${esc(c.abilities_text||'—')}</p><p class="hint"><strong>Resistências:</strong> ${esc(c.resistances_text||'—')}</p><p class="hint"><strong>Fraquezas:</strong> ${esc(c.weaknesses_text||'—')}</p><p class="hint"><strong>Drops:</strong> ${esc(c.drops_text||'—')}</p>${master?`<div class="inline"><button class="btn small secondary" data-creature-status="${c.id}" data-next-status="discovered">Marcar descoberto</button><button class="btn small primary" data-creature-status="${c.id}" data-next-status="defeated">Marcar derrotado</button></div>`:''}</div>`).join(''):empty('Nenhuma criatura cadastrada ou descoberta.')}</div>`;
+}
+
+async function pageMissions() {
+  const d=await api('/api/missions'); const master=state.user.role==='master';
+  return `${pageHeader('MODO CENA','Missões','Gerencie objetivos, requisitos, dificuldade e recompensas. A conclusão narrativa continua sob controle do Mestre.')}
+    ${master?`<div class="panel"><h2>Criar missão</h2><form id="mission-form" class="form-grid">${field('Título','title','text','','required')}${field('Dificuldade','difficulty')}${selectField('Tipo','mission_type',[{value:'main',label:'Principal'},{value:'secondary',label:'Secundária'},{value:'secret',label:'Secreta'},{value:'group',label:'Coletiva'}])}${selectField('Visibilidade / estado','status',[{value:'available',label:'Disponível'},{value:'hidden',label:'Oculta'},{value:'active',label:'Em andamento'}])}<div class="full">${textarea('Descrição','description')}${textarea('Objetivos (um por linha)','objectives_text')}${textarea('Requisitos','requirements')}${textarea('Recompensas','rewards_text')}</div><div class="full"><button class="btn primary">Criar missão</button></div></form></div>`:''}
+    <div class="grid two" style="margin-top:15px">${d.missions.length?d.missions.map(m=>{let objectives=[];try{objectives=JSON.parse(m.objectives_json||'[]')}catch{}return `<div class="panel"><div class="panel-head"><span class="badge gold">${esc(m.mission_type)}</span><span class="badge ${m.status==='completed'?'green':''}">${esc(m.status)}</span></div><h2>${esc(m.title)}</h2><p class="muted">${esc(m.description)}</p><p class="hint">Dificuldade: ${esc(m.difficulty||'Não definida')}</p>${objectives.length?`<ul class="hint">${objectives.map(o=>`<li>${esc(o)}</li>`).join('')}</ul>`:''}<p class="hint"><strong>Requisitos:</strong> ${esc(m.requirements||'—')}</p><p class="hint"><strong>Recompensas:</strong> ${esc(m.rewards_text||'—')}</p>${!master&&!m.joined&&['available','active'].includes(m.status)?`<button class="btn secondary small" data-mission-join="${m.id}">Participar</button>`:m.joined?'<span class="badge green">Você participa</span>':''}${master?`<div class="inline"><button class="btn small secondary" data-mission-status="${m.id}" data-next-status="completed">Concluir</button><button class="btn small ghost" data-mission-status="${m.id}" data-next-status="failed">Marcar falha</button></div>`:''}</div>`}).join(''):empty('Nenhuma missão publicada.')}</div>`;
+}
+
+async function pagePets() {
+  const [d,chars]=await Promise.all([api('/api/pets'),api('/api/characters')]); state.characters=chars.characters; const master=state.user.role==='master';
+  return `${pageHeader('MODO CENA','Pets e companheiros','Cada pet possui vínculo explícito com um personagem. A classificação de pet é separada de outros vínculos narrativos.')}
+    ${master?`<div class="panel"><h2>Cadastrar e vincular pet</h2><form id="pet-form" class="form-grid">${field('Nome','name','text','','required')}${field('Espécie','species')}${selectField('Personagem proprietário','character_id',chars.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name||''}`})))}${field('Tipo de vínculo','relationship','text','pet')}<div class="full">${textarea('Descrição','description')}${textarea('Capacidades','capabilities_text')}${textarea('Restrições','restrictions_text')}</div><div class="full"><button class="btn primary">Cadastrar e vincular</button></div></form></div>`:''}
+    <div class="grid two" style="margin-top:15px">${d.pets.length?d.pets.map(p=>`<div class="panel"><div class="panel-head"><h2>${esc(p.name)}</h2><span class="badge">${esc(p.relationship||'pet')}</span></div><p class="muted">${esc(p.species||'Espécie não informada')} • ${esc(p.character_name||'Personagem não vinculado')}</p>${master?`<p class="hint">Jogador: ${esc(p.player_name||'—')}</p>`:''}<p class="hint">${esc(p.description)}</p><p class="hint"><strong>Capacidades:</strong> ${esc(p.capabilities_text||'—')}</p><p class="hint"><strong>Restrições:</strong> ${esc(p.restrictions_text||'—')}</p></div>`).join(''):empty('Nenhum pet cadastrado.')}</div>`;
+}
+
+async function pageScenes() {
+  const [d,chars,roundData]=await Promise.all([api('/api/scenes'),api('/api/characters'),api('/api/rounds')]); state.characters=chars.characters; state.sceneList=d.scenes;
+  const master=state.user.role==='master';
+  return `${pageHeader('MODO CENA','Cenas e rodadas','Crie cenas, associe personagens e registre ações com resultados de d100 inseridos manualmente.')}
+    ${master?`<div class="grid two"><div class="panel"><h2>Nova cena</h2><form id="scene-form">${field('Título','title','text','','required')}${field('Localização','location')}${textarea('Descrição','description')}<div class="field"><label>Participantes</label><div class="list">${chars.characters.map(c=>`<label class="list-row" style="justify-content:flex-start"><input type="checkbox" name="character_ids" value="${c.id}"><span>${esc(c.name)} <small class="muted">— ${esc(c.player_name||'')}</small></span></label>`).join('')}</div></div><button class="btn primary">Criar cena</button></form></div><div class="panel"><h2>Registrar rodada</h2><form id="round-form">${selectField('Cena','scene_id',d.scenes.filter(s=>s.status==='active').map(s=>({value:s.id,label:s.title})))}${selectField('Personagem','character_id',chars.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name||''}`})))}${textarea('Ação do jogador','action','',{required:'required'})}<div class="form-grid">${field('Resultado d100','raw_roll','number','','min="1" max="100" required')}${field('Modificador','modifier','number','0')}</div>${textarea('Narração / consequência','narration')}<button class="btn primary">Registrar rodada</button><p class="hint">A classificação será calculada com as faixas configuradas. O resultado não altera a ficha até confirmação.</p></form></div></div>`:''}
+    <div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Cenas registradas</h2><span class="badge">${d.scenes.length}</span></div>${d.scenes.length?`<div class="list">${d.scenes.map(s=>`<div class="list-row"><div class="row-main"><strong>${esc(s.title)}</strong><small>${esc(s.location||'Local não definido')} • ${s.participants} participante(s) • ${fmtDate(s.created_at)}</small></div><span class="badge ${s.status==='active'?'green':''}">${esc(s.status)}</span></div>`).join('')}</div>`:empty('Nenhuma cena criada.')}</div>
+    <div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Histórico de rodadas</h2><span class="badge">${roundData.rounds.length}</span></div>${roundData.rounds.length?`<div class="list">${roundData.rounds.map(r=>`<div class="list-row"><div class="row-main"><strong>${esc(r.character_name)} — ${esc(r.outcome)}</strong><small>${esc(r.scene_title)} • ${master?esc(r.player_name)+' • ':''}D100 ${r.raw_roll} ${r.modifier>=0?'+':''}${r.modifier} = ${r.final_roll} • ${fmtDate(r.created_at)}</small><small>${esc(r.action_text)}</small></div>${r.confirmed?'<span class="badge green">Confirmada</span>':master?`<button class="btn primary small" data-round-confirm="${r.id}">Confirmar</button>`:'<span class="badge gold">Em revisão</span>'}</div>`).join('')}</div>`:empty('Nenhuma rodada registrada.')}</div>
+    ${master?`<div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Prévia do motor de regras</h2><span class="badge gold">Sem alterar a ficha</span></div><form id="engine-preview-form" class="form-grid">${selectField('Personagem','character_id',chars.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name||''}`})))}${selectField('Tipo de ação','action_type',[{value:'none',label:'Sem custo de vigor informado'},{value:'strong',label:'Ação forte (10 vigor)'},{value:'common',label:'Ação comum (3 vigor)'},{value:'dodge',label:'Esquiva (5 vigor)'}])}${field('Resultado d100','raw_roll','number','','min="1" max="100" required')}${field('Modificador total','modifier','number','0')}${field('Horas transcorridas','hours','number','0.5','min="0" max="48" step="0.5"')}<label class="inline" style="font-size:12px"><input type="checkbox" name="heavy_action"> Ação pesada (fome e sede)</label><label class="inline" style="font-size:12px"><input type="checkbox" name="complex_action"> Ação complexa</label><label class="inline" style="font-size:12px"><input type="checkbox" name="ambush"> Situação de emboscada</label><div class="full"><button class="btn secondary">Calcular prévia</button></div></form><div id="engine-preview-result"></div><p class="hint">A prévia mostra riscos e valores matemáticos conhecidos. Ela não escolhe a consequência narrativa, não sorteia fraturas e não grava nenhuma alteração.</p></div>`:''}`;
+}
+
+async function pageCards() {
+  const d=await api('/api/cards');
+  const master=state.user.role==='master';
+  return `${pageHeader('MODO CARD','Coleção e fichas','Consulte personagens da ficção, requisitos clicáveis e cards que pertencem à sua coleção.')}
+    ${master?`<div class="panel" style="margin-bottom:15px"><div class="panel-head"><h2>Cadastrar card no catálogo</h2><span class="badge gold">Mestre</span></div><form id="card-form" class="form-grid">${field('Nome do personagem','name','text','','required')}${field('Universo / franquia','franchise')}${field('Imagem (URL)','image_url','url')}${field('Raridade','rarity') }<div class="full">${textarea('Descrição','description')}</div><div class="full">${textarea('Ficha / habilidades / capacidades','ficha')}</div><div class="full">${textarea('Requisitos (um por linha: título | descrição | categoria | ID da regra opcional)','requirements_text')}</div><div class="full"><button class="btn primary">Cadastrar personagem</button></div></form></div>`:''}
+    <div class="card-grid">${d.cards.length?d.cards.map(c=>`<article class="character-card"><div class="card-art">${c.image_url?`<img src="${esc(c.image_url)}" alt="${esc(c.name)}" onerror="this.remove();this.parentElement.textContent='${esc(initials(c.name))}'">`:esc(initials(c.name))}</div><div class="card-body"><div class="inline" style="justify-content:space-between"><h3>${esc(c.name)}</h3>${c.owned?'<span class="badge green">Possui</span>':'<span class="badge">Catálogo</span>'}</div><p>${esc(c.franchise||'Universo não informado')} • ${esc(c.rarity||'Sem raridade')}</p><div class="card-actions"><button class="btn secondary small" data-card-details="${c.id}">Ver ficha e requisitos</button>${c.owned?(c.active?'<span class="badge gold">Ativo</span>':`<button class="btn primary small" data-card-activate="${c.id}">Ativar</button>`):''}</div></div></article>`).join(''):empty('Nenhum personagem foi cadastrado no catálogo.')}</div>
+    ${state.cardDetails?`<div class="panel" style="margin-top:18px" id="card-detail"><div class="panel-head"><h2>${esc(state.cardDetails.card.name)}</h2><button class="btn ghost small" data-close-card>Fechar</button></div><p class="muted">${esc(state.cardDetails.card.franchise)}</p><p>${esc(state.cardDetails.card.description)}</p><div class="divider"></div><h3>Ficha e capacidades</h3><p class="hint" style="white-space:pre-wrap">${esc(state.cardDetails.card.ficha||'Ficha ainda não cadastrada.')}</p><div class="divider"></div><h3>Requisitos</h3>${state.cardDetails.requirements.length?state.cardDetails.requirements.map(r=>`<div><button class="req-link" data-requirement-rule="${esc(r.rule_page_id||'')}" data-requirement-url="${esc(r.external_url||'')}"><strong>${esc(r.title)}</strong><br><small>${esc(r.requirement_type)} • ${esc(r.description)}</small><br><small style="color:var(--blue)">${r.rule_title?'Abrir regra: '+esc(r.rule_title):r.external_url?'Abrir referência externa':'Requisito cadastrado'}</small></button></div>`).join(''):empty('Nenhum requisito cadastrado.')}</div>`:''}
+    ${master?`<div class="panel" style="margin-top:18px"><h2>Registrar card comprado / adquirido</h2><form id="ownership-form" class="form-grid">${selectField('Jogador','user_id',(await api('/api/admin/players')).players.map(p=>({value:p.id,label:p.display_name})))}${selectField('Card','card_id',d.cards.map(c=>({value:c.id,label:c.name})))}${field('Observação','note')}${selectField('Definir como ativo?','make_active',[{value:'false',label:'Não'},{value:'true',label:'Sim'}])}<div class="full"><button class="btn primary">Registrar propriedade</button></div></form></div>`:''}`;
+}
+
+function pageArcade() {
+  return `${pageHeader('MODO CARD','Arcade da comunidade','Atividades recreativas que não colocam em risco o saldo dos jogadores.')}
+    <div class="panel"><div class="eyebrow">DIVERSÃO SEM APOSTAS</div><h2 style="margin:8px 0">Desafios de habilidade e placares</h2><p class="muted">Este espaço foi planejado para minijogos de habilidade, desafios semanais e conquistas cosméticas. Não utiliza apostas, créditos comprados, saques ou perda do saldo principal.</p><div class="notice blue">A primeira versão deixa o Arcade como módulo reservado. Desafios e recompensas cosméticas poderão ser adicionados pelo Mestre em uma atualização futura.</div></div>`;
+}
+
+async function pageArena() {
+  const [d,history]=await Promise.all([api('/api/arena'),api('/api/arena/seasons')]);
+  return `${pageHeader('MODO CARD','Arena semanal','A ordem é embaralhada pelo servidor no início de cada semana. Temporadas anteriores permanecem arquivadas.')}
+    <div class="grid two"><div class="stat"><div class="stat-label">SEMANA INICIADA EM</div><div class="stat-value" style="font-size:22px">${new Date(d.season.week_start+'T00:00:00Z').toLocaleDateString('pt-BR')}</div><div class="stat-foot">Encerramento: ${new Date(d.season.week_end+'T00:00:00Z').toLocaleDateString('pt-BR')}</div></div><div class="panel"><h2>Sua posição atual</h2><div class="stat-value">${d.myEntry?`#${d.myEntry.position}`:'—'}</div><p class="hint">A posição exibida corresponde ao sorteio semanal, não a uma avaliação de força.</p></div></div>
+    <div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Ordem sorteada</h2><span class="badge purple">${d.entries.length} participantes</span></div>${d.entries.length?`<div class="list">${d.entries.map(e=>`<div class="list-row"><div class="inline"><span class="badge gold" style="min-width:42px;justify-content:center">#${e.position}</span><div class="row-main"><strong>${esc(e.display_name)}</strong><small>${esc(e.card_name||'Sem card ativo')} • ${esc(e.scene_name||'Sem personagem de Cena')}</small></div></div>${e.id===state.user.id?'<span class="badge green">Você</span>':''}</div>`).join('')}</div>`:empty('Ainda não há participantes elegíveis.')}</div>
+    <div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Temporadas anteriores</h2><span class="badge">${history.seasons.length}</span></div>${history.seasons.length?`<div class="list">${history.seasons.map(s=>`<div class="list-row"><div class="row-main"><strong>Semana de ${new Date(s.week_start+'T00:00:00Z').toLocaleDateString('pt-BR')}</strong><small>Até ${new Date(s.week_end+'T00:00:00Z').toLocaleDateString('pt-BR')} • ${s.participants} participantes</small></div></div>`).join('')}</div>`:empty('Nenhuma temporada anterior.')}</div>`;
+}
+
+async function pageTeams() {
+  const d=await api('/api/teams'); const players=state.user.role==='master'?await api('/api/admin/players'):null;
+  return `${pageHeader('MODO CARD','Times','Organize os jogadores em equipes, defina lideranças e acompanhe a composição.')}
+    ${state.user.role==='master'?`<div class="panel"><h2>Criar time</h2><form id="team-form" class="form-grid">${field('Nome do time','name','text','','required')}${selectField('Líder','leader_user_id',[{value:'',label:'Sem líder definido'},...players.players.map(p=>({value:p.id,label:p.display_name}))])}<div class="full">${textarea('Descrição','description')}</div><div class="full"><button class="btn primary">Criar time</button></div></form></div>`:''}
+    <div class="grid two" style="margin-top:15px">${d.teams.length?d.teams.map(t=>`<div class="panel"><div class="panel-head"><h2>${esc(t.name)}</h2><span class="badge">${t.member_count} membros</span></div><p class="muted">${esc(t.description||'Sem descrição.')}</p><p class="hint">Líder: ${esc(t.leader||'Não definido')}</p><p class="hint">Membros: ${esc(t.member_names||'Ainda não há membros')}</p>${t.is_member?'<span class="badge green">Você participa</span>':`<button class="btn secondary small" data-team-join="${t.id}">Entrar no time</button>`}</div>`).join(''):empty('Nenhum time cadastrado.')}</div>`;
+}
+
+async function pageEvents() {
+  const d=await api('/api/events'); const teams=state.user.role==='master'?await api('/api/teams'):null;
+  return `${pageHeader('MODO CARD','Calendário de eventos','Organize datas, horários, requisitos, equipes e participação dos jogadores.')}
+    ${state.user.role==='master'?`<div class="panel"><h2>Criar evento</h2><form id="event-form" class="form-grid">${field('Nome do evento','title','text','','required')}${field('Início','starts_at','datetime-local','','required')}${field('Término','ends_at','datetime-local')}${field('Local / modalidade','location')}${selectField('Equipe (opcional)','team_id',[{value:'',label:'Aberto a todos'},...teams.teams.map(t=>({value:t.id,label:t.name}))])}<div class="full">${textarea('Descrição','description')}${textarea('Requisitos','requirements')}</div><div class="full"><button class="btn primary">Criar evento</button></div></form></div>`:''}
+    <div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Agenda</h2><span class="badge">${d.events.length} eventos</span></div>${d.events.length?`<div class="list">${d.events.map(e=>`<div class="list-row"><div class="row-main"><strong>${esc(e.title)}</strong><small>${fmtDate(e.starts_at)} • ${esc(e.location||e.team_name||'Local a definir')} • ${e.participant_count} participante(s)</small>${e.description?`<small>${esc(e.description)}</small>`:''}</div><div class="inline"><span class="badge ${e.status==='scheduled'?'green':''}">${esc(e.status)}</span>${e.joined?'<span class="badge">Inscrito</span>':`<button class="btn secondary small" data-event-join="${e.id}">Participar</button>`}</div></div>`).join('')}</div>`:empty('Nenhum evento cadastrado.')}</div>`;
+}
+
+async function pagePlayers() {
+  const d=await api('/api/players'); const players=d.players;
+  return `${pageHeader('COMUNIDADE','Encontrar jogadores','Pesquise os participantes e encontre pessoas por nome, personagem ou equipe. Contatos só aparecem quando autorizados.')}
+    ${state.user.role==='master'?`<div class="panel" style="margin-bottom:15px"><h2>Cadastrar jogador</h2><form id="player-form" class="form-grid">${field('Nome de usuário','username','text','','required minlength="3"')}${field('Nome de exibição','display_name','text','','required')}${field('Senha inicial (mínimo 12 caracteres)','password','password','','required minlength="12"')}<div class="full"><button class="btn primary">Criar conta de jogador</button></div></form><p class="hint">Entregue a senha inicial ao participante por um canal privado. Ele poderá atualizar os dados de contato em Meu perfil.</p></div>`:''}
+    <div class="panel"><div class="field"><label for="player-search">Pesquisar</label><input id="player-search" placeholder="Nome, usuário, personagem ou time..."></div><div class="list" id="players-list">${players.length?players.map(p=>playerRow(p)).join(''):empty('Nenhum jogador cadastrado.')}</div></div>`;
+}
+
+function playerRow(p){const phone=p.whatsapp?String(p.whatsapp).replace(/[^0-9]/g,''):'';return `<div class="list-row player-row" data-search="${esc([p.display_name,p.username,p.scene_name,p.card_name,p.team_name].join(' ').toLowerCase())}"><div class="row-main"><strong>${esc(p.display_name)}</strong><small>@${esc(p.username)} • Cena: ${esc(p.scene_name||'—')} • Card: ${esc(p.card_name||'—')} • Time: ${esc(p.team_name||'—')}</small></div>${p.whatsapp&&phone?`<a class="btn secondary small" href="https://wa.me/${phone}" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>`:'<span class="badge">Contato privado</span>'}</div>`;}
+
+async function pageRules() {
+  const d=await api('/api/rules'); state.rules=d.rules;
+  const visibleRules=state.ruleFocus?d.rules.filter(r=>r.id===state.ruleFocus):d.rules;
+  return `${pageHeader('BIBLIOTECA','Regras e instruções','Central de documentação do Hylex Verse. Requisitos de cards podem apontar diretamente para estas páginas.')}
+    ${state.user.role==='master'?`<div class="panel"><h2>Publicar regra / instrução</h2><form id="rule-form" class="form-grid">${field('Título','title','text','','required')}${field('Categoria','category','text','Geral')}${field('Versão','version','text','1.0')}<div class="full">${textarea('Conteúdo','content','','required')}</div><div class="full"><button class="btn primary">Salvar página</button></div></form></div>`:''}
+    ${state.ruleFocus?'<button class="btn ghost small" data-clear-rule>← Ver todas as regras</button>':''}<div class="grid two" style="margin-top:15px">${visibleRules.length?visibleRules.map(r=>`<article class="panel"><div class="panel-head"><span class="badge gold">${esc(r.category)}</span><small class="muted">v${esc(r.version)}</small></div><h2>${esc(r.title)}</h2><p class="hint" style="white-space:pre-wrap">${esc(r.content)}</p><small class="muted">Atualizado: ${fmtDate(r.updated_at)}</small></article>`).join(''):empty(state.ruleFocus?'Regra não encontrada ou sem permissão.':'Nenhuma regra publicada.')}</div>`;
+}
+
+async function pageAudit() {
+  if(state.user.role!=='master') return empty('Acesso exclusivo do Mestre.');
+  const d=await api('/api/admin/audit');
+  return `${pageHeader('ADMINISTRAÇÃO','Auditoria','Registro cronológico de alterações administrativas e ações importantes.')}
+    <div class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Responsável</th><th>Ação</th><th>Alvo</th><th>Detalhes</th></tr></thead><tbody>${d.logs.map(l=>`<tr><td>${fmtDate(l.created_at)}</td><td>${esc(l.actor||'Sistema')}</td><td>${esc(l.action)}</td><td>${esc(l.target_type)} / ${esc(l.target_id.slice(0,12))}</td><td><code>${esc(l.details_json)}</code></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+function pageProfile() {
+  const p=state.profile?.user||{};
+  return `${pageHeader('CONTA','Meu perfil','Atualize seu nome de exibição e preferências de contato.')}
+    <div class="panel"><form id="profile-form">${field('Nome de exibição','display_name','text',p.display_name||'')}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}<label class="inline" style="font-size:12px;color:#c1cadd;margin:10px 0"><input type="checkbox" name="whatsapp_visible" ${p.whatsapp_visible?'checked':''}> Permitir que outros jogadores vejam meu WhatsApp</label><p class="hint">O número é armazenado criptografado no banco. Só será compartilhado no diretório quando você autorizar.</p><button class="btn primary">Salvar perfil</button></form></div>`;
+}
+
+// Delegated interaction handlers keep the app lightweight and avoid inline script injection.
+document.addEventListener('click', async event => {
+  const nav = event.target.closest('[data-nav]');
+  if (nav) { state.page=nav.dataset.nav; state.cardDetails=null; $('#sidebar')?.classList.remove('open'); renderShell(); return; }
+  if (event.target.closest('#menu-toggle')) { $('#sidebar')?.classList.toggle('open'); return; }
+  if (event.target.closest('#logout')) { try { await api('/api/auth/logout',{method:'POST'}); } catch {} state.user=null; renderLogin(); return; }
+  const details=event.target.closest('[data-card-details]');
+  if(details){ try{state.cardDetails=await api(`/api/cards/${details.dataset.cardDetails}`); await loadPage(); $('#card-detail')?.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){toast(e.message,true);} return; }
+  if(event.target.closest('[data-close-card]')){state.cardDetails=null;loadPage();return;}
+  if(event.target.closest('[data-clear-rule]')){state.ruleFocus=null;loadPage();return;}
+  const activate=event.target.closest('[data-card-activate]');
+  if(activate){try{await api('/api/cards/activate',{method:'POST',body:{card_id:activate.dataset.cardActivate}});toast('Card ativo atualizado.');await loadPage();}catch(e){toast(e.message,true);}return;}
+  const req=event.target.closest('[data-requirement-rule]');
+  if(req){if(req.dataset.requirementRule){state.ruleFocus=req.dataset.requirementRule;state.page='rules';state.cardDetails=null;renderShell();}else if(req.dataset.requirementUrl){window.open(req.dataset.requirementUrl,'_blank','noopener,noreferrer');}else toast('Este requisito ainda não possui uma página vinculada.');return;}
+  const joinTeam=event.target.closest('[data-team-join]');
+  if(joinTeam){try{await api(`/api/teams/${joinTeam.dataset.teamJoin}/join`,{method:'POST',body:{}});toast('Você entrou no time.');loadPage();}catch(e){toast(e.message,true);}return;}
+  const joinEvent=event.target.closest('[data-event-join]');
+  if(joinEvent){try{await api(`/api/events/${joinEvent.dataset.eventJoin}/join`,{method:'POST',body:{}});toast('Inscrição registrada.');loadPage();}catch(e){toast(e.message,true);}return;}
+  const confirmRound=event.target.closest('[data-round-confirm]');
+  if(confirmRound){try{await api(`/api/admin/rounds/${confirmRound.dataset.roundConfirm}/confirm`,{method:'POST',body:{}});toast('Rodada confirmada. Nenhum atributo foi alterado sem valores explícitos.');loadPage();}catch(e){toast(e.message,true);}return;}
+  const missionJoin=event.target.closest('[data-mission-join]');
+  if(missionJoin){try{await api(`/api/missions/${missionJoin.dataset.missionJoin}/join`,{method:'POST',body:{}});toast('Participação na missão registrada.');loadPage();}catch(e){toast(e.message,true);}return;}
+  const creatureStatus=event.target.closest('[data-creature-status]');
+  if(creatureStatus){try{await api(`/api/admin/creatures/${creatureStatus.dataset.creatureStatus}/status`,{method:'PATCH',body:{status:creatureStatus.dataset.nextStatus}});toast('Estado da criatura atualizado.');loadPage();}catch(e){toast(e.message,true);}return;}
+  const missionStatus=event.target.closest('[data-mission-status]');
+  if(missionStatus){try{await api(`/api/admin/missions/${missionStatus.dataset.missionStatus}/status`,{method:'PATCH',body:{status:missionStatus.dataset.nextStatus}});toast('Estado da missão atualizado.');loadPage();}catch(e){toast(e.message,true);}return;}
+});
+
+document.addEventListener('submit', async event => {
+  const form=event.target; if(!(form instanceof HTMLFormElement)) return;
+  event.preventDefault();
+  const values=Object.fromEntries(new FormData(form).entries());
+  const submit= form.querySelector('button[type="submit"],button:not([type])');
+  if(submit){submit.disabled=true;submit.textContent='Salvando...';}
+  try {
+    if(form.id==='setup-form'){
+      await api('/api/setup',{method:'POST',body:values});toast('Conta de Mestre criada. Faça login.');renderLogin();return;
+    }
+    if(form.id==='login-form'){
+      const result=await api('/api/auth/login',{method:'POST',body:values});state.user=result.user;const me=await api('/api/me');state.profile=me;state.page='dashboard';renderShell();return;
+    }
+    if(form.id==='scene-character-form'){
+      await api('/api/characters/scene',{method:'PUT',body:values});toast('Personagem criado/atualizado.');loadPage();return;
+    }
+    if(form.id==='player-form'){
+      await api('/api/admin/players',{method:'POST',body:values});toast('Conta de jogador criada.');loadPage();return;
+    }
+    if(form.id==='secret-form'){
+      await api('/api/admin/secrets/observations',{method:'POST',body:values});toast('Observação secreta registrada.');loadPage();return;
+    }
+    if(form.id==='secret-unlock-form'){
+      await api('/api/admin/secrets/unlock',{method:'POST',body:values});toast('Atributo especial desbloqueado.');loadPage();return;
+    }
+    if(form.id==='engine-preview-form'){
+      values.raw_roll=Number(values.raw_roll);values.modifier=Number(values.modifier);values.hours=Number(values.hours);values.heavy_action=form.elements.heavy_action.checked;values.complex_action=form.elements.complex_action.checked;values.ambush=form.elements.ambush.checked;
+      const result=await api('/api/engine/preview',{method:'POST',body:values});
+      const a=result.attributes, s=result.survival, r=result.roll;
+      $('#engine-preview-result').innerHTML=`<div class="divider"></div><div class="notice blue"><strong>${esc(r.outcome)}</strong> — ${r.raw} ${r.modifier>=0?'+':''}${r.modifier} = ${r.final}<br>Desequilíbrio: ${a.imbalance} • Custo de vigor: ${a.vigorCost} • Vigor após a ação (prévia): ${a.vigorAfter}<br>Redução de dano por resistência: ${a.resistanceReductionPercent}% • Custo potencial de HP em ataque forte: ${a.hpCostPercent}% do HP máximo<br>Chance calculada de fratura em falha: ${a.fractureChancePercent}% • Ferimento grave: ${a.severeInjury?'sim':'não'}<br>Debuffs atuais — vigor: ${a.vigorPenalty}%, fome: ${a.hungerPenalty}%, sede: ${a.thirstPenalty}%, sono: ${a.sleepPenalty}%<br>Sobrevivência (${s.hours}h) — fome ${s.hungerBefore} → ${s.hungerAfterPreview}; sede ${s.thirstBefore} → ${s.thirstAfterPreview}; sono ${s.sleepBefore} → ${s.sleepAfterPreview}.<br>${esc(result.warning)}</div>`;
+      if(submit){submit.disabled=false;submit.textContent='Calcular prévia';}return;
+    }
+    if(form.id==='attribute-form'){
+      const {character_id,...raw}=values;const data=Object.fromEntries(Object.entries(raw).filter(([,v])=>v!=='' ).map(([k,v])=>[k,Number(v)]));
+      await api(`/api/admin/characters/${character_id}/attributes`,{method:'PATCH',body:data});toast('Ficha atualizada.');loadPage();return;
+    }
+    if(form.id==='wallet-form'){
+      await api('/api/admin/wallet-transactions',{method:'POST',body:{...values,delta:Number(values.delta)}});toast('Movimentação registrada.');loadPage();return;
+    }
+    if(form.id==='inventory-form'){
+      await api('/api/admin/inventory',{method:'POST',body:{...values,quantity:Number(values.quantity)}});toast('Item adicionado.');loadPage();return;
+    }
+    if(form.id==='recipe-form'){
+      values.ingredients=(values.ingredients_text||'').split('\n').map(x=>x.trim()).filter(Boolean).map(line=>{const [item_name,quantity]=line.split('|').map(v=>v.trim());return {item_name,quantity:Number(quantity)}});delete values.ingredients_text;
+      values.result_quantity=Number(values.result_quantity);await api('/api/admin/recipes',{method:'POST',body:values});toast('Receita cadastrada.');loadPage();return;
+    }
+    if(form.id==='recipe-unlock-form'){
+      await api('/api/admin/recipes/unlock',{method:'POST',body:values});toast('Receita desbloqueada para o personagem.');loadPage();return;
+    }
+    if(form.id==='craft-form'){
+      await api('/api/crafting',{method:'POST',body:values});toast('Crafting concluído.');loadPage();return;
+    }
+    if(form.id==='creature-form'){
+      values.hp=values.hp===''?null:Number(values.hp);try{values.stats=JSON.parse(values.stats_json||'{}')}catch{throw new Error('O campo de estatísticas precisa conter JSON válido.')}delete values.stats_json;
+      await api('/api/admin/creatures',{method:'POST',body:values});toast('Criatura cadastrada.');loadPage();return;
+    }
+    if(form.id==='mission-form'){
+      values.objectives=(values.objectives_text||'').split('\n').map(x=>x.trim()).filter(Boolean);delete values.objectives_text;
+      await api('/api/admin/missions',{method:'POST',body:values});toast('Missão cadastrada.');loadPage();return;
+    }
+    if(form.id==='pet-form'){
+      await api('/api/admin/pets',{method:'POST',body:values});toast('Pet cadastrado e vinculado.');loadPage();return;
+    }
+    if(form.id==='scene-form'){
+      values.character_ids=new FormData(form).getAll('character_ids');await api('/api/scenes',{method:'POST',body:values});toast('Cena criada.');loadPage();return;
+    }
+    if(form.id==='round-form'){
+      await api(`/api/scenes/${values.scene_id}/rounds`,{method:'POST',body:{...values,raw_roll:Number(values.raw_roll),modifier:Number(values.modifier)}});toast('Rodada registrada para revisão do Mestre.');loadPage();return;
+    }
+    if(form.id==='card-form'){
+      const requirements=(values.requirements_text||'').split('\n').map(line=>line.trim()).filter(Boolean).map(line=>{const [title,description='',requirement_type='Geral',rule_page_id='']=line.split('|').map(x=>x.trim());return {title,description,requirement_type,rule_page_id};});
+      const payload={...values,requirements};delete payload.requirements_text;
+      await api('/api/admin/cards',{method:'POST',body:payload});toast('Card cadastrado.');state.cardDetails=null;loadPage();return;
+    }
+    if(form.id==='ownership-form'){
+      await api('/api/admin/card-ownership',{method:'POST',body:{...values,make_active:values.make_active==='true'}});toast('Propriedade do card registrada.');loadPage();return;
+    }
+    if(form.id==='rule-form'){
+      await api('/api/admin/rules',{method:'POST',body:values});toast('Regra publicada.');loadPage();return;
+    }
+    if(form.id==='team-form'){
+      await api('/api/admin/teams',{method:'POST',body:values});toast('Time criado.');loadPage();return;
+    }
+    if(form.id==='event-form'){
+      const payload={...values,starts_at:new Date(values.starts_at).toISOString(),ends_at:values.ends_at?new Date(values.ends_at).toISOString():''};
+      await api('/api/admin/events',{method:'POST',body:payload});toast('Evento criado.');loadPage();return;
+    }
+    if(form.id==='profile-form'){
+      values.whatsapp_visible=form.elements.whatsapp_visible.checked;
+      await api('/api/profile',{method:'PATCH',body:values});state.profile=await api('/api/me');toast('Perfil atualizado.');loadPage();return;
+    }
+  } catch(error){toast(error.message,true);} finally {if(submit){submit.disabled=false;submit.textContent='Salvar';}}
+});
+
+document.addEventListener('input', event => {
+  if(event.target.id==='player-search'){
+    const term=event.target.value.trim().toLowerCase();
+    document.querySelectorAll('.player-row').forEach(row=>row.style.display=row.dataset.search.includes(term)?'flex':'none');
+  }
+});
+
+boot();
