@@ -26,6 +26,13 @@
 
 # Changelog
 
+## v0.6.4 — Hylex Maps: exploração imersiva
+- Novo visualizador cartográfico Canvas com navegação por arraste, scroll, duplo clique e pinça, além de tela cheia e ajuste automático de tamanho.
+- Terreno em cinco níveis de resolução, gerado progressivamente conforme aproximação; ruído fractal multiescala, costas detalhadas, rios costeiros, lagos, montanhas, florestas e caminhos.
+- Globo interativo com projeção ortográfica D3 Geo, rotação, zoom, grade, biomas, relevo estilizado e assentamentos.
+- Marcadores reais reutilizam os dados já disponíveis no Hylex World; nenhum dado persistente novo é criado pelo renderizador.
+- Sem alterações de banco ou migrations. D3 é solicitado ao CDN somente ao abrir o globo 3D.
+
 ## v0.5.0 — Hylex World: política, guerras e simulação temporal
 - Relações políticas recalculam tensão ao longo dos ciclos. Alianças/comércio podem estabilizar; rivalidades/hostilidades podem aumentar tensão; cruzar limites pode alterar rivalidade para hostilidade. Mudanças de categoria geram eventos respeitando visibilidade das civilizações.
 - Simulação de guerras com múltiplas frentes: força militar, moral, suprimentos, estabilidade, intensidade e variação determinística atualizam linhas de frente e podem resultar em conquista territorial.

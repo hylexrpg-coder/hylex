@@ -1,4 +1,15 @@
-# Hylex Verse RPG Manager — v0.6.3
+# Hylex Verse RPG Manager — v0.6.4
+
+## v0.6.4 — Hylex Maps: exploração imersiva e relevo multiescala
+
+- Visualizador cartográfico Canvas com navegação por arraste, roda do mouse, duplo clique e gesto de pinça em telas sensíveis ao toque.
+- Modo de tela cheia com redimensionamento automático e botão para enquadrar novamente o mapa.
+- Terreno procedural gerado em cinco resoluções progressivas conforme o zoom, em lotes por frame para manter a interface responsiva.
+- Costas detalhadas, relevo com ruído fractal em múltiplas frequências, zonas de umidade, rios que partem de áreas elevadas em direção à costa, lagos, símbolos de montanha, vegetação e estradas entre assentamentos próximos.
+- Marcadores e nomes de assentamentos, entidades, redes rúnicas e descobertas usam os registros já armazenados no Hylex World, respeitando as permissões retornadas pela API.
+- Modo globo com projeção ortográfica D3 Geo, rotação por arraste, zoom, grade geográfica, relevo cartográfico, rios, lagos, vegetação, montanhas e marcadores na face visível.
+- D3 é carregado sob demanda a partir do CDN jsDelivr somente quando o modo Globo 3D é aberto. O mapa 2D não depende dessa biblioteca e permanece disponível sem ela.
+- Sem novas rotas, tabelas ou migrations D1.
 
 ## v0.6.3 — Cartografia procedural ilustrada
 
