@@ -1,5 +1,7 @@
 const COOKIE_NAME = 'hv_session';
 const SESSION_DAYS = 14;
+// Cloudflare Workers production runtime rejects PBKDF2 iteration counts above 100,000.
+const PASSWORD_ITERATIONS = 100_000;
 
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
@@ -31,7 +33,7 @@ async function sha256(value) {
 }
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iterations = 210000;
+  const iterations = PASSWORD_ITERATIONS;
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
   return `pbkdf2$${iterations}$${bytesToBase64(salt)}$${bytesToBase64(new Uint8Array(bits))}`;
@@ -41,8 +43,11 @@ async function verifyPassword(password, stored) {
     const [kind, iterationsRaw, saltRaw, expectedRaw] = stored.split('$');
     if (kind !== 'pbkdf2') return false;
     const iterations = Number(iterationsRaw);
+    // Reject malformed or excessive stored parameters instead of triggering a runtime error.
+    if (!Number.isInteger(iterations) || iterations < 1 || iterations > PASSWORD_ITERATIONS) return false;
     const salt = base64ToBytes(saltRaw);
     const expected = base64ToBytes(expectedRaw);
+    if (salt.length !== 16 || expected.length !== 32) return false;
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
     const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256));
     if (bits.length !== expected.length) return false;

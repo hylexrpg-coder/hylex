@@ -1,34 +1,29 @@
-# Hotfix Hylex Verse v0.1.3 — cadastro inicial do Mestre
+# Hylex Verse — Hotfix v0.1.4
 
-Este pacote corrige três pontos:
+## Causa corrigida
 
-1. Remove o atributo HTML `pattern` do usuário, que disparava erro no navegador com o novo modo de expressões regulares `v`. A validação continua no Worker.
-2. Faz `/api/status` verificar as tabelas necessárias para o primeiro cadastro e mostrar as tabelas ausentes.
-3. Captura falhas inesperadas em `/api/setup`, registra no log um `diagnosticId` e retorna um código de diagnóstico sem expor senha ou segredo.
-4. Adiciona `favicon.svg` para evitar 404 de favicon em navegadores que usem o ícone declarado.
+O cadastro do administrador falhava dentro de `hashPassword()` porque o código solicitava PBKDF2-SHA-256 com 210.000 iterações. O runtime de produção do Cloudflare Workers rejeita valores acima de 100.000.
 
-## Como aplicar somente pelo GitHub
+## O que foi alterado
 
-No repositório existente, substitua estes arquivos pelos arquivos equivalentes deste pacote:
+- Define `PASSWORD_ITERATIONS = 100_000`, dentro do limite documentado do Workers.
+- Usa a mesma constante ao gerar novos hashes.
+- `verifyPassword()` rejeita parâmetros malformados ou acima do limite, evitando outro erro 500 ao verificar hashes inválidos.
+- Mantém salt aleatório de 16 bytes, PBKDF2-SHA-256, saída de 256 bits e comparação em tempo constante.
 
-- `src/index.js`
-- `public/app.js`
-- `public/index.html`
+## Como aplicar pelo site do GitHub
 
-E adicione:
+1. Abra o repositório do Hylex Verse.
+2. Abra `src/index.js`.
+3. Clique no lápis (Edit this file).
+4. Substitua o conteúdo inteiro pelo arquivo `src/index.js` deste pacote.
+5. Clique em **Commit changes**.
+6. Aguarde o Cloudflare Worker publicar a nova versão.
+7. Abra `/api/status` e confirme `initialized: false`, `schemaReady: true` e `bootstrapConfigured: true`.
+8. Tente criar o administrador novamente.
 
-- `public/favicon.svg`
+Não altere `wrangler.toml`, `database_id`, migrations nem Secrets para aplicar este hotfix.
 
-Faça um Commit changes. A Cloudflare Workers Builds deve publicar automaticamente.
+## Segurança e compatibilidade
 
-**Importante:** não substitua `wrangler.toml` nem altere o `database_id` que já foi corrigido no repositório. Este hotfix não inclui configuração do D1.
-
-## Depois da publicação
-
-1. Recarregue a página com Ctrl+F5.
-2. Abra `https://hylex.hylexrpg.workers.dev/api/status`.
-3. Confira `schemaReady`, `missingTables` e `bootstrapConfigured`.
-4. Tente criar o administrador novamente.
-5. Se retornar `SETUP_INTERNAL_ERROR`, copie apenas o `diagnosticId` e procure o mesmo ID em Workers → Observability/Logs. Não compartilhe o valor de BOOTSTRAP_SECRET ou a senha.
-
-O status deve retornar `schemaReady: true` e `missingTables: []` antes do primeiro cadastro.
+O código usa o máximo de iterações aceito pelo runtime atual do Cloudflare Workers. Esse limite é uma restrição da plataforma e não deve ser aumentado sem uma estratégia de autenticação compatível. A aplicação mantém salt individual por senha e comparação de hash em tempo constante. Como a conta inicial ainda não foi criada (`initialized: false`), não há hashes de usuários criados pelo fluxo de cadastro que precisem de migração.
