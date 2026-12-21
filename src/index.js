@@ -126,8 +126,23 @@ function generateTemporaryPassword(characterName = 'Hylex') {
 async function ensureArenaSeason(env) {
   const week = currentWeek();
   let season = await env.DB.prepare('SELECT * FROM arena_seasons WHERE week_start=?').bind(week.start).first();
-  if (season) return season;
-  const players = await env.DB.prepare(`SELECT id FROM users WHERE role='player' AND status='active' ORDER BY id`).all();
+  if (season) {
+    // If the weekly order was created before the Master account was included,
+    // add any newly eligible active accounts without disturbing existing positions.
+    const [activeRows, existingRows, maxRow] = await Promise.all([
+      env.DB.prepare("SELECT id FROM users WHERE status='active' ORDER BY id").all(),
+      env.DB.prepare('SELECT user_id FROM arena_entries WHERE season_id=?').bind(season.id).all(),
+      env.DB.prepare('SELECT COALESCE(MAX(position),0) AS max_position FROM arena_entries WHERE season_id=?').bind(season.id).first()
+    ]);
+    const existing = new Set((existingRows.results || []).map(row => row.user_id));
+    const missing = secureShuffle((activeRows.results || []).filter(row => !existing.has(row.id)));
+    if (missing.length) {
+      const startAt = Number(maxRow?.max_position || 0);
+      await env.DB.batch(missing.map((row, index) => env.DB.prepare('INSERT OR IGNORE INTO arena_entries (season_id,user_id,position) VALUES (?,?,?)').bind(season.id,row.id,startAt+index+1)));
+    }
+    return season;
+  }
+  const players = await env.DB.prepare(`SELECT id FROM users WHERE status='active' ORDER BY id`).all();
   const shuffled = secureShuffle(players.results || []);
   const id = uid();
   try {
@@ -169,14 +184,18 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     // Report only the presence of required tables; never expose credentials or secret values.
-    const requiredTables = ['users', 'sessions', 'scene_wallets', 'card_wallets', 'audit_logs', 'scene_character_abilities', 'auth_login_attempts'];
+    const requiredTables = ['users', 'sessions', 'scene_characters', 'scene_attributes', 'survival_bars', 'scene_inventory', 'scene_wallets', 'card_wallets', 'wallet_transactions', 'card_catalog', 'card_ownership', 'active_cards', 'audit_logs', 'scene_character_abilities', 'auth_login_attempts', 'card_character_attributes', 'card_character_abilities', 'card_character_items', 'arena_seasons', 'arena_entries'];
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
     let missingColumns = [];
     if (presentTables.has('users')) {
       try { await env.DB.prepare('SELECT must_change_password, temporary_password_used FROM users LIMIT 0').all(); }
-      catch { missingColumns = ['users.must_change_password', 'users.temporary_password_used']; }
+      catch { missingColumns.push('users.must_change_password', 'users.temporary_password_used'); }
+    }
+    if (presentTables.has('card_ownership')) {
+      try { await env.DB.prepare('SELECT custom_name FROM card_ownership LIMIT 0').all(); }
+      catch { missingColumns.push('card_ownership.custom_name'); }
     }
     let initialized = false;
     if (!missingTables.includes('users')) {
@@ -200,14 +219,18 @@ async function api(request, env) {
     }));
     logSetup('attempt_started');
     try {
-      const requiredTables = ['users', 'sessions', 'scene_wallets', 'card_wallets', 'audit_logs', 'scene_character_abilities', 'auth_login_attempts'];
+      const requiredTables = ['users', 'sessions', 'scene_characters', 'scene_attributes', 'survival_bars', 'scene_inventory', 'scene_wallets', 'card_wallets', 'wallet_transactions', 'card_catalog', 'card_ownership', 'active_cards', 'audit_logs', 'scene_character_abilities', 'auth_login_attempts', 'card_character_attributes', 'card_character_abilities', 'card_character_items', 'arena_seasons', 'arena_entries'];
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
       let missingColumns = [];
       if (presentTables.has('users')) {
         try { await env.DB.prepare('SELECT must_change_password, temporary_password_used FROM users LIMIT 0').all(); }
-        catch { missingColumns = ['users.must_change_password', 'users.temporary_password_used']; }
+        catch { missingColumns.push('users.must_change_password', 'users.temporary_password_used'); }
+      }
+      if (presentTables.has('card_ownership')) {
+        try { await env.DB.prepare('SELECT custom_name FROM card_ownership LIMIT 0').all(); }
+        catch { missingColumns.push('card_ownership.custom_name'); }
       }
       if (missingTables.length || missingColumns.length) {
         logSetup('failed_schema_incomplete', { missingTables, missingColumns });
@@ -353,7 +376,7 @@ async function api(request, env) {
     const profile = await env.DB.prepare('SELECT id,username,display_name,role,status,whatsapp,whatsapp_visible,created_at FROM users WHERE id=?').bind(user.id).first();
     if (profile.whatsapp) profile.whatsapp = await decryptContact(profile.whatsapp, env);
     const scene = await env.DB.prepare('SELECT * FROM scene_characters WHERE user_id=?').bind(user.id).first();
-    const card = await env.DB.prepare(`SELECT c.* FROM active_cards a JOIN card_catalog c ON c.id=a.card_id WHERE a.user_id=?`).bind(user.id).first();
+    const card = await env.DB.prepare(`SELECT c.*,COALESCE(NULLIF(o.custom_name,''),c.name) AS player_card_name FROM active_cards a JOIN card_catalog c ON c.id=a.card_id LEFT JOIN card_ownership o ON o.user_id=a.user_id AND o.card_id=a.card_id WHERE a.user_id=?`).bind(user.id).first();
     return json({ user: profile, sceneCharacter: scene, activeCard: card, mustChangePassword: Boolean(user.must_change_password) });
   }
 
@@ -388,7 +411,7 @@ async function api(request, env) {
     const authError = requireRole(user); if (authError) return authError;
     const isMaster = user.role === 'master';
     const [players, chars, scenes, cards, events, rules] = await Promise.all([
-      env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role='player' AND status='active'").first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE status='active'").first(),
       env.DB.prepare('SELECT COUNT(*) AS n FROM scene_characters').first(),
       env.DB.prepare("SELECT COUNT(*) AS n FROM scenes WHERE status='active'").first(),
       env.DB.prepare('SELECT COUNT(*) AS n FROM card_catalog WHERE available=1').first(),
@@ -402,12 +425,12 @@ async function api(request, env) {
 
   if (path === '/api/players' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
-    const rows = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,u.status,u.whatsapp,u.whatsapp_visible,
-      sc.name AS scene_name, cc.name AS card_name, t.name AS team_name
+    const rows = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,u.role,u.status,u.whatsapp,u.whatsapp_visible,
+      sc.name AS scene_name, COALESCE(NULLIF(co.custom_name,''),cc.name) AS card_name, t.name AS team_name
       FROM users u LEFT JOIN scene_characters sc ON sc.user_id=u.id
-      LEFT JOIN active_cards ac ON ac.user_id=u.id LEFT JOIN card_catalog cc ON cc.id=ac.card_id
+      LEFT JOIN active_cards ac ON ac.user_id=u.id LEFT JOIN card_catalog cc ON cc.id=ac.card_id LEFT JOIN card_ownership co ON co.user_id=u.id AND co.card_id=ac.card_id
       LEFT JOIN team_members tm ON tm.user_id=u.id LEFT JOIN teams t ON t.id=tm.team_id
-      WHERE u.role='player' ORDER BY u.display_name`).all();
+      WHERE (u.status='active' OR ?='master') ORDER BY u.display_name`).bind(user.role).all();
     const result = [];
     for (const r of (rows.results || [])) {
       const item = { ...r };
@@ -421,8 +444,104 @@ async function api(request, env) {
 
   if (path === '/api/admin/players' && method === 'GET') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
-    const rows = await env.DB.prepare(`SELECT id,username,display_name,status,created_at,must_change_password FROM users WHERE role='player' ORDER BY created_at DESC`).all();
+    const rows = await env.DB.prepare(`SELECT id,username,display_name,role,status,created_at,must_change_password FROM users ORDER BY CASE WHEN role='master' THEN 0 ELSE 1 END,created_at DESC`).all();
     return json({ players: rows.results || [] });
+  }
+
+  const adminPlayerMatch = path.match(/^\/api\/admin\/players\/([^/]+)$/);
+  if (adminPlayerMatch && method === 'GET') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const playerId = decodeURIComponent(adminPlayerMatch[1]);
+    const target = await env.DB.prepare(`SELECT id,username,display_name,role,status,whatsapp,whatsapp_visible,created_at,must_change_password FROM users WHERE id=?`).bind(playerId).first();
+    if (!target) return fail('Conta não encontrada.', 404);
+    if (target.whatsapp) target.whatsapp = await decryptContact(target.whatsapp, env);
+    const scene = await env.DB.prepare(`SELECT sc.*,sa.hp,sa.hp_max,sa.strength,sa.physical_resistance,sa.vigor,sa.intelligence,sa.perception,sb.hunger,sb.thirst,sb.sleep
+      FROM scene_characters sc LEFT JOIN scene_attributes sa ON sa.character_id=sc.id
+      LEFT JOIN survival_bars sb ON sb.character_id=sc.id WHERE sc.user_id=?`).bind(playerId).first();
+    const sceneAbilities = scene ? await env.DB.prepare('SELECT * FROM scene_character_abilities WHERE character_id=? ORDER BY created_at DESC').bind(scene.id).all() : { results: [] };
+    const sceneItems = scene ? await env.DB.prepare('SELECT * FROM scene_inventory WHERE character_id=? ORDER BY item_name').bind(scene.id).all() : { results: [] };
+    const ownedRows = await env.DB.prepare(`SELECT o.id AS ownership_id,o.acquired_at,o.acquisition_note,o.custom_name,COALESCE(NULLIF(o.custom_name,''),c.name) AS display_name,c.id AS card_id,c.name,c.franchise,c.description,c.image_url,c.ficha,c.rarity,
+      CASE WHEN a.card_id IS NULL THEN 0 ELSE 1 END AS active
+      FROM card_ownership o JOIN card_catalog c ON c.id=o.card_id LEFT JOIN active_cards a ON a.user_id=o.user_id AND a.card_id=o.card_id
+      WHERE o.user_id=? ORDER BY c.name`).bind(playerId).all();
+    const ownedCards = [];
+    for (const card of (ownedRows.results || [])) {
+      const [attributes, abilities, items] = await Promise.all([
+        env.DB.prepare('SELECT * FROM card_character_attributes WHERE ownership_id=? ORDER BY sort_order,name').bind(card.ownership_id).all(),
+        env.DB.prepare('SELECT * FROM card_character_abilities WHERE ownership_id=? ORDER BY created_at DESC').bind(card.ownership_id).all(),
+        env.DB.prepare('SELECT * FROM card_character_items WHERE ownership_id=? ORDER BY name').bind(card.ownership_id).all()
+      ]);
+      ownedCards.push({ ...card, attributes: attributes.results || [], abilities: abilities.results || [], items: items.results || [] });
+    }
+    const catalog = await env.DB.prepare('SELECT id,name,franchise,rarity FROM card_catalog WHERE available=1 ORDER BY name').all();
+    return json({ player: target, sceneCharacter: scene || null, sceneAbilities: sceneAbilities.results || [], sceneItems: sceneItems.results || [], ownedCards, cardCatalog: catalog.results || [] });
+  }
+
+  const adminPlayerProfileMatch = path.match(/^\/api\/admin\/players\/([^/]+)\/profile$/);
+  if (adminPlayerProfileMatch && method === 'PATCH') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const playerId = decodeURIComponent(adminPlayerProfileMatch[1]);
+    const target = await env.DB.prepare('SELECT id,username,display_name,status FROM users WHERE id=?').bind(playerId).first();
+    if (!target) return fail('Conta não encontrada.', 404);
+    const data = await bodyJson(request) || {};
+    const username = safeText(data.username, 40);
+    const displayName = safeText(data.display_name, 80);
+    const status = safeText(data.status, 20) || target.status;
+    if (username && !/^[a-zA-Z0-9_.-]{3,40}$/.test(username)) return fail('Nome de usuário inválido. Use de 3 a 40 caracteres: letras sem acento, números, ponto, _ ou hífen.');
+    if (displayName.length < 2) return fail('O nome de exibição precisa ter pelo menos 2 caracteres.');
+    if (!['active','suspended','archived'].includes(status)) return fail('Estado da conta inválido.');
+    if (playerId === user.id && status !== 'active') return fail('Você não pode suspender ou arquivar sua própria conta de Mestre.');
+    if (username) {
+      const duplicate = await env.DB.prepare('SELECT id FROM users WHERE username=? COLLATE NOCASE AND id<>?').bind(username, playerId).first();
+      if (duplicate) return fail('Este nome de usuário já está em uso.', 409);
+    }
+    const updates = ['username=?','display_name=?','status=?'];
+    const values = [username || target.username, displayName, status];
+    if (Object.prototype.hasOwnProperty.call(data, 'whatsapp')) {
+      const phone = safeText(data.whatsapp, 30).replace(/[^+0-9]/g, '');
+      let encrypted = null;
+      if (phone) { try { encrypted = await encryptContact(phone, env); } catch (e) { return fail(e.message, 503); } }
+      updates.push('whatsapp=?'); values.push(encrypted);
+    }
+    if (Object.prototype.hasOwnProperty.call(data, 'whatsapp_visible')) {
+      updates.push('whatsapp_visible=?'); values.push(data.whatsapp_visible === true ? 1 : 0);
+    }
+    values.push(playerId);
+    try {
+      await env.DB.prepare(`UPDATE users SET ${updates.join(',')} WHERE id=?`).bind(...values).run();
+    } catch (e) {
+      if (/UNIQUE|constraint/i.test(String(e?.message || ''))) return fail('Este nome de usuário já está em uso.', 409);
+      throw e;
+    }
+    await audit(env, user, 'user', playerId, 'admin_profile_updated', { username: username || target.username, display_name: displayName, status });
+    return json({ ok: true });
+  }
+
+  const adminPlayerSceneMatch = path.match(/^\/api\/admin\/players\/([^/]+)\/scene$/);
+  if (adminPlayerSceneMatch && method === 'PATCH') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const playerId = decodeURIComponent(adminPlayerSceneMatch[1]);
+    const target = await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(playerId).first();
+    if (!target) return fail('Conta não encontrada.', 404);
+    const data = await bodyJson(request) || {};
+    const name = safeText(data.name, 100);
+    if (!name) return fail('Informe o nome do personagem de Cena.');
+    const existing = await env.DB.prepare('SELECT id,state FROM scene_characters WHERE user_id=?').bind(playerId).first();
+    if (existing) {
+      await env.DB.prepare(`UPDATE scene_characters SET name=?,race=?,character_class=?,backstory=?,image_url=?,state=?,updated_at=datetime('now') WHERE id=?`)
+        .bind(name, safeText(data.race,80), safeText(data.character_class,80), safeText(data.backstory,5000), safeHttpUrl(data.image_url), safeText(data.state,40) || existing.state || 'active', existing.id).run();
+      await audit(env, user, 'scene_character', existing.id, 'admin_scene_profile_updated', { playerId, name });
+      return json({ ok:true, id:existing.id, created:false });
+    }
+    const characterId = uid();
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO scene_characters (id,user_id,name,race,character_class,backstory,image_url,state) VALUES (?,?,?,?,?,?,?,?)`)
+        .bind(characterId, playerId, name, safeText(data.race,80), safeText(data.character_class,80), safeText(data.backstory,5000), safeHttpUrl(data.image_url), safeText(data.state,40) || 'active'),
+      env.DB.prepare('INSERT INTO scene_attributes (character_id) VALUES (?)').bind(characterId),
+      env.DB.prepare('INSERT INTO survival_bars (character_id) VALUES (?)').bind(characterId)
+    ]);
+    await audit(env, user, 'scene_character', characterId, 'admin_scene_profile_created', { playerId, name });
+    return json({ ok:true, id:characterId, created:true }, 201);
   }
   if (path === '/api/admin/players' && method === 'POST') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
@@ -492,7 +611,7 @@ async function api(request, env) {
     const data = await bodyJson(request);
     const ownerId = user.role === 'master' && data?.user_id ? safeText(data.user_id, 80) : user.id;
     if (user.role === 'master' && data?.user_id) {
-      const exists = await env.DB.prepare('SELECT id FROM users WHERE id=? AND role=\'player\'').bind(ownerId).first();
+      const exists = await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(ownerId).first();
       if (!exists) return fail('Jogador não encontrado.', 404);
     }
     const name = safeText(data?.name, 100);
@@ -589,6 +708,17 @@ async function api(request, env) {
     return json({ ok: true, id }, 201);
   }
 
+  const sceneAbilityDeleteMatch = path.match(/^\/api\/admin\/character-abilities\/([^/]+)$/);
+  if (sceneAbilityDeleteMatch && method === 'DELETE') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const id = decodeURIComponent(sceneAbilityDeleteMatch[1]);
+    const ability = await env.DB.prepare('SELECT id,character_id,name FROM scene_character_abilities WHERE id=?').bind(id).first();
+    if (!ability) return fail('Habilidade não encontrada.', 404);
+    await env.DB.prepare('DELETE FROM scene_character_abilities WHERE id=?').bind(id).run();
+    await audit(env, user, 'scene_character_ability', id, 'character_ability_removed', { characterId:ability.character_id, name:ability.name });
+    return json({ ok:true });
+  }
+
   if (path === '/api/wallets' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
     await getOrCreateWallets(env, user.id);
@@ -602,7 +732,7 @@ async function api(request, env) {
     const mode = url.searchParams.get('mode') === 'scene' ? 'scene' : 'card';
     const table = mode === 'scene' ? 'scene_wallets' : 'card_wallets';
     const rows = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,COALESCE(w.balance,0) AS balance
-      FROM users u LEFT JOIN ${table} w ON w.user_id=u.id WHERE u.role='player' ORDER BY u.display_name`).all();
+      FROM users u LEFT JOIN ${table} w ON w.user_id=u.id ORDER BY CASE WHEN u.role='master' THEN 0 ELSE 1 END,u.display_name`).all();
     return json({ mode, wallets: rows.results || [] });
   }
 
@@ -661,6 +791,17 @@ async function api(request, env) {
       .bind(id, characterId, itemName, safeText(data.category, 60) || 'Recurso', quantity, safeText(data.description, 1000)).run();
     await audit(env, user, 'inventory_item', id, 'item_granted', { characterId, itemName, quantity });
     return json({ ok: true, id }, 201);
+  }
+
+  const inventoryDeleteMatch = path.match(/^\/api\/admin\/inventory\/([^/]+)$/);
+  if (inventoryDeleteMatch && method === 'DELETE') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const id = decodeURIComponent(inventoryDeleteMatch[1]);
+    const item = await env.DB.prepare('SELECT id,character_id,item_name,quantity FROM scene_inventory WHERE id=?').bind(id).first();
+    if (!item) return fail('Item não encontrado no inventário.', 404);
+    await env.DB.prepare('DELETE FROM scene_inventory WHERE id=?').bind(id).run();
+    await audit(env, user, 'inventory_item', id, 'inventory_item_removed', { characterId:item.character_id, itemName:item.item_name, quantity:item.quantity });
+    return json({ ok:true });
   }
 
   if (path === '/api/scenes' && method === 'GET') {
@@ -729,7 +870,7 @@ async function api(request, env) {
 
   if (path === '/api/cards' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
-    const rows = await env.DB.prepare(`SELECT c.*, CASE WHEN o.id IS NULL THEN 0 ELSE 1 END AS owned,
+    const rows = await env.DB.prepare(`SELECT c.*,o.custom_name,COALESCE(NULLIF(o.custom_name,''),c.name) AS display_name, CASE WHEN o.id IS NULL THEN 0 ELSE 1 END AS owned,
       CASE WHEN a.card_id IS NULL THEN 0 ELSE 1 END AS active
       FROM card_catalog c LEFT JOIN card_ownership o ON o.card_id=c.id AND o.user_id=?
       LEFT JOIN active_cards a ON a.card_id=c.id AND a.user_id=? WHERE c.available=1 ORDER BY c.name`).bind(user.id, user.id).all();
@@ -741,9 +882,24 @@ async function api(request, env) {
     const card = await env.DB.prepare('SELECT * FROM card_catalog WHERE id=?').bind(cardId).first();
     if (!card) return fail('Card não encontrado.', 404);
     const reqs = await env.DB.prepare(`SELECT cr.*,rp.title AS rule_title FROM card_requirements cr LEFT JOIN rules_pages rp ON rp.id=cr.rule_page_id WHERE cr.card_id=? ORDER BY cr.sort_order,cr.title`).bind(cardId).all();
-    const ownership = await env.DB.prepare('SELECT id,acquired_at,acquisition_note FROM card_ownership WHERE card_id=? AND user_id=?').bind(cardId, user.id).first();
-    return json({ card, requirements: reqs.results || [], owned: !!ownership, ownership });
+    const ownership = await env.DB.prepare('SELECT id,acquired_at,acquisition_note,custom_name FROM card_ownership WHERE card_id=? AND user_id=?').bind(cardId, user.id).first();
+    let custom = { attributes: [], abilities: [], items: [] };
+    if (ownership) {
+      const [attributes, abilities, items] = await Promise.all([
+        env.DB.prepare('SELECT name,value FROM card_character_attributes WHERE ownership_id=? ORDER BY sort_order,name').bind(ownership.id).all(),
+        env.DB.prepare('SELECT name,category,description FROM card_character_abilities WHERE ownership_id=? ORDER BY created_at DESC').bind(ownership.id).all(),
+        env.DB.prepare('SELECT name,quantity,description FROM card_character_items WHERE ownership_id=? ORDER BY name').bind(ownership.id).all()
+      ]);
+      custom = { attributes:attributes.results || [], abilities:abilities.results || [], items:items.results || [] };
+    }
+    return json({ card, requirements: reqs.results || [], owned: !!ownership, ownership, custom });
   }
+  if (path === '/api/admin/card-catalog' && method === 'GET') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const rows = await env.DB.prepare('SELECT id,name,franchise,rarity,available FROM card_catalog ORDER BY name').all();
+    return json({ cards: rows.results || [] });
+  }
+
   if (path === '/api/admin/cards' && method === 'POST') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
     const data = await bodyJson(request);
@@ -764,7 +920,7 @@ async function api(request, env) {
     const data = await bodyJson(request);
     const userId = safeText(data?.user_id, 80); const cardId = safeText(data?.card_id, 80);
     if (!userId || !cardId) return fail('Jogador e card são obrigatórios.');
-    const owner = await env.DB.prepare('SELECT id FROM users WHERE id=? AND role=\'player\'').bind(userId).first();
+    const owner = await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(userId).first();
     const card = await env.DB.prepare('SELECT id FROM card_catalog WHERE id=?').bind(cardId).first();
     if (!owner || !card) return fail('Jogador ou card não encontrado.', 404);
     await env.DB.prepare('INSERT OR IGNORE INTO card_ownership (id,user_id,card_id,acquisition_note) VALUES (?,?,?,?)')
@@ -772,6 +928,126 @@ async function api(request, env) {
     if (data.make_active === true) await env.DB.prepare('INSERT INTO active_cards (user_id,card_id) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET card_id=excluded.card_id,updated_at=datetime(\'now\')').bind(userId, cardId).run();
     await audit(env, user, 'card_ownership', `${userId}:${cardId}`, 'card_assigned', { userId, cardId, active: data.make_active === true });
     return json({ ok: true });
+  }
+
+  const cardOwnershipUpdateMatch = path.match(/^\/api\/admin\/card-ownership\/([^/]+)$/);
+  if (cardOwnershipUpdateMatch && method === 'PATCH') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const ownershipId=decodeURIComponent(cardOwnershipUpdateMatch[1]);
+    const data=await bodyJson(request)||{}; const customName=safeText(data.custom_name,120);
+    const ownership=await env.DB.prepare('SELECT id,user_id,card_id FROM card_ownership WHERE id=?').bind(ownershipId).first();
+    if(!ownership) return fail('Card não encontrado na coleção.',404);
+    await env.DB.prepare('UPDATE card_ownership SET custom_name=? WHERE id=?').bind(customName,ownershipId).run();
+    await audit(env,user,'card_ownership',ownershipId,'player_card_renamed',{userId:ownership.user_id,cardId:ownership.card_id,customName});
+    return json({ok:true});
+  }
+
+  const cardOwnershipDeleteMatch = path.match(/^\/api\/admin\/card-ownership\/([^/]+)$/);
+  if (cardOwnershipDeleteMatch && method === 'DELETE') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const ownershipId = decodeURIComponent(cardOwnershipDeleteMatch[1]);
+    const ownership = await env.DB.prepare('SELECT id,user_id,card_id FROM card_ownership WHERE id=?').bind(ownershipId).first();
+    if (!ownership) return fail('Card não encontrado na coleção deste jogador.', 404);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM active_cards WHERE user_id=? AND card_id=?').bind(ownership.user_id, ownership.card_id),
+      env.DB.prepare('DELETE FROM card_ownership WHERE id=?').bind(ownershipId)
+    ]);
+    await audit(env, user, 'card_ownership', ownershipId, 'card_removed_from_player', { userId:ownership.user_id, cardId:ownership.card_id });
+    return json({ ok:true });
+  }
+
+  if (path === '/api/admin/card-activate' && method === 'POST') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const data = await bodyJson(request) || {};
+    const userId = safeText(data.user_id,80); const cardId = safeText(data.card_id,80);
+    const owned = await env.DB.prepare('SELECT id FROM card_ownership WHERE user_id=? AND card_id=?').bind(userId,cardId).first();
+    if (!owned) return fail('Esse jogador não possui o card selecionado.',404);
+    await env.DB.prepare(`INSERT INTO active_cards (user_id,card_id) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET card_id=excluded.card_id,updated_at=datetime('now')`).bind(userId,cardId).run();
+    await audit(env,user,'active_card',userId,'admin_active_card_changed',{cardId});
+    return json({ok:true});
+  }
+
+  if (path === '/api/admin/card-character/attributes' && method === 'POST') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const data = await bodyJson(request) || {};
+    const ownershipId = safeText(data.ownership_id,80); const name = safeText(data.name,100); const value = safeText(data.value,300);
+    if (!ownershipId || !name || !value) return fail('Card, nome do atributo e valor são obrigatórios.');
+    const ownership = await env.DB.prepare('SELECT id FROM card_ownership WHERE id=?').bind(ownershipId).first();
+    if (!ownership) return fail('Propriedade do card não encontrada.',404);
+    const id = uid();
+    await env.DB.prepare(`INSERT INTO card_character_attributes (id,ownership_id,name,value) VALUES (?,?,?,?)
+      ON CONFLICT(ownership_id,name) DO UPDATE SET value=excluded.value`).bind(id,ownershipId,name,value).run();
+    await audit(env,user,'card_character_attribute',`${ownershipId}:${name}`,'card_attribute_saved',{name,value});
+    return json({ok:true});
+  }
+  if (path === '/api/admin/card-character/attributes/adjust' && method === 'POST') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const data=await bodyJson(request)||{}; const ownershipId=safeText(data.ownership_id,80); const name=safeText(data.name,100); const delta=Number(data.delta);
+    if(!ownershipId||!name||!Number.isInteger(delta)||delta===0||Math.abs(delta)>1000000) return fail('Informe o atributo e uma variação inteira diferente de zero.');
+    const current=await env.DB.prepare('SELECT id,value FROM card_character_attributes WHERE ownership_id=? AND name=?').bind(ownershipId,name).first();
+    if(!current) return fail('Atributo não encontrado neste card.',404);
+    if(!/^-?\d+$/.test(String(current.value))) return fail('Este atributo não possui valor numérico e não pode receber ajuste por pontos.');
+    const next=String(Number(current.value)+delta);
+    await env.DB.prepare('UPDATE card_character_attributes SET value=? WHERE id=?').bind(next,current.id).run();
+    await audit(env,user,'card_character_attribute',current.id,'card_attribute_adjusted',{ownershipId,name,previous:current.value,next,delta});
+    return json({ok:true,previous:current.value,value:next,delta});
+  }
+
+  const cardAttributeDeleteMatch = path.match(/^\/api\/admin\/card-character\/attributes\/([^/]+)$/);
+  if (cardAttributeDeleteMatch && method === 'DELETE') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const id = decodeURIComponent(cardAttributeDeleteMatch[1]);
+    const row = await env.DB.prepare('SELECT id,ownership_id,name FROM card_character_attributes WHERE id=?').bind(id).first();
+    if (!row) return fail('Atributo de Card não encontrado.',404);
+    await env.DB.prepare('DELETE FROM card_character_attributes WHERE id=?').bind(id).run();
+    await audit(env,user,'card_character_attribute',id,'card_attribute_removed',{ownershipId:row.ownership_id,name:row.name});
+    return json({ok:true});
+  }
+
+  if (path === '/api/admin/card-character/abilities' && method === 'POST') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const data = await bodyJson(request) || {};
+    const ownershipId = safeText(data.ownership_id,80); const name = safeText(data.name,120);
+    if (!ownershipId || !name) return fail('Card e nome da habilidade são obrigatórios.');
+    const ownership = await env.DB.prepare('SELECT id FROM card_ownership WHERE id=?').bind(ownershipId).first();
+    if (!ownership) return fail('Propriedade do card não encontrada.',404);
+    const id=uid();
+    await env.DB.prepare('INSERT INTO card_character_abilities (id,ownership_id,name,category,description,created_by) VALUES (?,?,?,?,?,?)').bind(id,ownershipId,name,safeText(data.category,60)||'Habilidade',safeText(data.description,2000),user.id).run();
+    await audit(env,user,'card_character_ability',id,'card_ability_added',{ownershipId,name});
+    return json({ok:true,id},201);
+  }
+  const cardAbilityDeleteMatch = path.match(/^\/api\/admin\/card-character\/abilities\/([^/]+)$/);
+  if (cardAbilityDeleteMatch && method === 'DELETE') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const id=decodeURIComponent(cardAbilityDeleteMatch[1]);
+    const row=await env.DB.prepare('SELECT id,ownership_id,name FROM card_character_abilities WHERE id=?').bind(id).first();
+    if(!row) return fail('Habilidade de Card não encontrada.',404);
+    await env.DB.prepare('DELETE FROM card_character_abilities WHERE id=?').bind(id).run();
+    await audit(env,user,'card_character_ability',id,'card_ability_removed',{ownershipId:row.ownership_id,name:row.name});
+    return json({ok:true});
+  }
+
+  if (path === '/api/admin/card-character/items' && method === 'POST') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const data=await bodyJson(request)||{}; const ownershipId=safeText(data.ownership_id,80); const name=safeText(data.name,120); const quantity=asInt(data.quantity,1);
+    if(!ownershipId||!name||quantity<1||quantity>100000) return fail('Card, item e quantidade válida são obrigatórios.');
+    const ownership=await env.DB.prepare('SELECT id FROM card_ownership WHERE id=?').bind(ownershipId).first();
+    if(!ownership) return fail('Propriedade do card não encontrada.',404);
+    const id=uid();
+    await env.DB.prepare(`INSERT INTO card_character_items (id,ownership_id,name,quantity,description) VALUES (?,?,?,?,?)
+      ON CONFLICT(ownership_id,name) DO UPDATE SET quantity=card_character_items.quantity+excluded.quantity,description=excluded.description,updated_at=datetime('now')`).bind(id,ownershipId,name,quantity,safeText(data.description,1000)).run();
+    await audit(env,user,'card_character_item',`${ownershipId}:${name}`,'card_item_added',{ownershipId,name,quantity});
+    return json({ok:true},201);
+  }
+  const cardItemDeleteMatch = path.match(/^\/api\/admin\/card-character\/items\/([^/]+)$/);
+  if (cardItemDeleteMatch && method === 'DELETE') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const id=decodeURIComponent(cardItemDeleteMatch[1]);
+    const row=await env.DB.prepare('SELECT id,ownership_id,name,quantity FROM card_character_items WHERE id=?').bind(id).first();
+    if(!row) return fail('Item de Card não encontrado.',404);
+    await env.DB.prepare('DELETE FROM card_character_items WHERE id=?').bind(id).run();
+    await audit(env,user,'card_character_item',id,'card_item_removed',{ownershipId:row.ownership_id,name:row.name,quantity:row.quantity});
+    return json({ok:true});
   }
   if (path === '/api/cards/activate' && method === 'POST') {
     const authError = requireRole(user); if (authError) return authError;
@@ -873,10 +1149,11 @@ async function api(request, env) {
     const authError = requireRole(user); if (authError) return authError;
     const season = await ensureArenaSeason(env);
     const rows = await env.DB.prepare(`SELECT ae.position,u.id,u.display_name,
-      sc.name AS scene_name,cc.name AS card_name
+      sc.name AS scene_name,COALESCE(NULLIF(co.custom_name,''),cc.name) AS card_name
       FROM arena_entries ae JOIN users u ON u.id=ae.user_id
       LEFT JOIN scene_characters sc ON sc.user_id=u.id
       LEFT JOIN active_cards ac ON ac.user_id=u.id LEFT JOIN card_catalog cc ON cc.id=ac.card_id
+      LEFT JOIN card_ownership co ON co.user_id=u.id AND co.card_id=ac.card_id
       WHERE ae.season_id=? ORDER BY ae.position`).bind(season.id).all();
     const myEntry = (rows.results || []).find(x => x.id === user.id) || null;
     return json({ season, entries: rows.results || [], myEntry });

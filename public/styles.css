@@ -206,3 +206,107 @@
 
 /* Fechar a lateral remove também o espaço reservado à faixa minimizada. */
 .sidebar-hidden.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
+
+
+/* v0.1.7 — Mestre também é jogador; painel de edição centralizado de contas e personagens */
+.player-name-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.player-row-actions{justify-content:flex-end;flex-wrap:wrap}
+.player-editor-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0 13px}
+.player-editor-identity{display:flex;align-items:center;gap:10px;padding:7px 12px;border:1px solid var(--line);background:#101827;border-radius:13px}
+.player-editor-identity>div{display:grid;gap:3px;min-width:0}
+.player-editor-identity strong{font-size:12px}
+.player-editor-identity small{font-size:10px;color:var(--muted)}
+.player-editor-tabs{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 15px;padding:5px;border:1px solid #28364c;background:#0c1420;border-radius:14px}
+.player-editor-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:39px;padding:8px 13px;border:1px solid transparent;border-radius:10px;background:transparent;color:#9eabc0;font-size:11px;font-weight:800}
+.player-editor-tabs button:hover{background:#162338;color:#fff}
+.player-editor-tabs button.active{background:linear-gradient(120deg,#263750,#192639);border-color:#435a79;color:#f2dba8;box-shadow:inset 0 -2px 0 var(--gold)}
+.player-editor-panel{margin-bottom:14px;padding:17px}
+.player-editor-panel h2{margin:4px 0;font-size:17px}
+.player-editor-subgrid{margin-top:14px;align-items:start}
+.player-editor-subgrid>.panel{min-width:0}
+.compact-form{display:grid;gap:9px;margin-top:14px;padding-top:13px;border-top:1px solid #28364b}
+.compact-form .field{margin:0}
+.inset-panel{padding:14px;border:1px solid #2a3850;background:#0c1421;border-radius:13px}
+.inset-panel h3{font-size:13px;margin:1px 0 12px}
+.profile-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:16px}
+.profile-summary-grid>div{display:grid;gap:5px;padding:11px;border:1px solid #2a384e;background:#0c1421;border-radius:10px;min-width:0}
+.profile-summary-grid small{color:var(--muted);font-size:9px}
+.profile-summary-grid strong{font-size:11px;overflow-wrap:anywhere}
+.owned-card-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px;margin-top:15px}
+.owned-card-choice{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;padding:12px;border:1px solid #2b3a51;background:#101a29;border-radius:11px;color:var(--text)}
+.owned-card-choice>span:first-child{display:grid;gap:3px;min-width:0}
+.owned-card-choice strong{font-size:12px}
+.owned-card-choice small{font-size:10px;color:var(--muted)}
+.owned-card-choice.active{border-color:#8e71b9;background:linear-gradient(120deg,#302344,#1b1d30);box-shadow:inset 2px 0 0 var(--purple)}
+.base-card-sheet{margin:12px 0;padding:11px 13px;border:1px solid #2b3a50;background:#0c1421;border-radius:10px;color:#b7c4d8;font-size:11px}
+.base-card-sheet summary{cursor:pointer;color:#d6c19a;font-weight:800}
+.base-card-sheet div{padding-top:10px;white-space:pre-wrap;line-height:1.6}
+.check-field{display:flex;align-items:end;padding-bottom:8px}
+.check-field label{display:flex;align-items:center;gap:9px;color:#c3ccdb;font-size:11px}
+.check-field input{width:16px;height:16px;accent-color:#c9a66b}
+@media(max-width:760px){
+  .player-editor-toolbar{align-items:stretch}
+  .player-editor-toolbar>.btn{width:100%}
+  .player-editor-identity{align-self:flex-start}
+  .player-editor-tabs{display:grid;grid-template-columns:1fr;}
+  .player-editor-tabs button{justify-content:flex-start}
+  .profile-summary-grid{grid-template-columns:1fr}
+  .player-row-actions{justify-content:flex-start}
+  .player-editor-panel{padding:13px}
+}
+
+/* v0.1.7 — Diretório de participantes e gestão mais intuitiva do Mestre */
+.master-player-home{margin:0 0 15px;padding:19px;border-color:#64533a;background:linear-gradient(125deg,#1b2432 0%,#171c2a 60%,#241e30 100%);box-shadow:0 12px 30px #0002}
+.master-player-home-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:15px}
+.master-player-home-head h2{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:17px;color:#f1dfbc}
+.master-player-home-head p{max-width:650px;margin:0}
+.master-player-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.master-player-slots>div{display:grid;gap:7px;min-width:0;padding:12px 13px;border:1px solid #35435a;background:#0e1725;border-radius:12px}
+.master-player-slots span{display:flex;align-items:center;gap:7px;color:#8ea1bd;font-size:9px;font-weight:900;letter-spacing:1.2px}
+.master-player-slots strong{font-size:13px;color:#e9edf5;overflow-wrap:anywhere}
+.player-create-panel{border-color:#34445d}
+.player-directory-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.player-directory-stats>div{display:flex;align-items:center;gap:11px;padding:12px 14px;border:1px solid var(--line);background:#101a29;border-radius:12px}
+.player-directory-stats strong{font-size:22px;color:#e6cc97;font-family:Orbitron,system-ui,sans-serif}
+.player-directory-stats span{font-size:10px;color:var(--muted);font-weight:700}
+.player-directory{padding:17px}
+.player-directory-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.player-directory-heading h2{margin:4px 0;font-size:17px}
+.player-directory-heading .hint{margin:3px 0}
+.player-row{align-items:center;gap:14px;padding:13px 12px;border:1px solid #26354b;background:#0e1725;border-radius:12px;margin-top:8px}
+.player-row-main{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.player-row-avatar{width:40px;height:40px;flex:0 0 40px;display:grid;place-items:center;border:1px solid #485b78;border-radius:50%;background:linear-gradient(145deg,#354862,#172235);color:#e6d0a5;font-size:12px;font-weight:900}
+.player-row .row-main{display:grid;gap:5px;min-width:0}
+.player-row .row-main>small{color:#8293ab;font-size:10px}
+.player-character-chips{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:2px}
+.player-character-chips span{display:inline-flex;align-items:center;gap:4px;color:#8496af;font-size:9px}
+.player-character-chips b{color:#c5d0df;font-weight:700}
+.player-row-actions{flex:0 0 auto;align-items:center}
+.player-row-actions .btn{white-space:nowrap}
+.player-editor-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.player-editor-summary>div{display:grid;gap:6px;padding:13px 14px;border:1px solid #2b3b53;background:linear-gradient(135deg,#111d2d,#0c1420);border-radius:12px;min-width:0}
+.player-editor-summary span{display:flex;align-items:center;gap:7px;color:#8fa2bd;font-size:9px;font-weight:900;letter-spacing:1.1px}
+.player-editor-summary strong{font-size:14px;color:#eee6d5;overflow-wrap:anywhere}
+.player-editor-summary small{font-size:10px;color:#7f90a8}
+.player-editor-tabs button{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:8px;row-gap:2px;text-align:left;min-width:145px}
+.player-editor-tabs button>.icon{grid-row:1 / span 2;align-self:center}
+.player-editor-tabs button>span{font-size:11px}
+.player-editor-tabs button>small{font-size:9px;font-weight:600;color:#7588a4}
+.player-editor-tabs button.active>small{color:#c1b38f}
+@media(max-width:850px){
+  .player-row{align-items:flex-start;flex-direction:column}
+  .player-row-actions{justify-content:flex-start;width:100%}
+}
+@media(max-width:760px){
+  .master-player-home-head{flex-direction:column}
+  .master-player-slots,.player-editor-summary{grid-template-columns:1fr}
+  .player-directory-stats{gap:6px}
+  .player-directory-stats>div{flex-direction:column;align-items:flex-start;gap:2px;padding:10px}
+  .player-directory-stats strong{font-size:18px}
+  .player-directory-stats span{font-size:9px}
+  .player-row-main{width:100%;align-items:flex-start}
+  .player-character-chips{display:grid;gap:5px}
+  .player-directory{padding:12px}
+  .player-directory-heading{flex-direction:column}
+  .player-editor-tabs button{min-width:0}
+}
