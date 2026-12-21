@@ -12,6 +12,7 @@ const uid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
 const safeText = (value, max = 5000) => String(value ?? '').trim().slice(0, max);
 const safeHttpUrl = value => { try { const u = new URL(String(value || '')); return ['https:','http:'].includes(u.protocol) ? u.toString() : ''; } catch { return ''; } };
+const safeImageUrl = value => { const text = safeText(value, 500); return ((text.startsWith('/api/media/') || text.startsWith('/race-art/')) && !text.includes('..') && !text.includes('\\')) ? text : safeHttpUrl(text); };
 const asInt = (value, fallback = 0) => {
   const n = Number(value);
   return Number.isFinite(n) ? Math.trunc(n) : fallback;
@@ -93,6 +94,57 @@ async function getOrCreateWallets(env, userId) {
     env.DB.prepare('INSERT OR IGNORE INTO scene_wallets (user_id,balance) VALUES (?,0)').bind(userId),
     env.DB.prepare('INSERT OR IGNORE INTO card_wallets (user_id,balance) VALUES (?,0)').bind(userId)
   ]);
+}
+
+function addDaysIso(value, days) {
+  const raw = String(value || '').replace(' ', 'T') + (String(value || '').includes('Z') ? '' : 'Z');
+  const date = new Date(raw);
+  if (!Number.isFinite(date.getTime())) return new Date(Date.now() + days * 86400000).toISOString();
+  return new Date(date.getTime() + days * 86400000).toISOString();
+}
+async function activateCardForUser(env, userId, cardId, actorId) {
+  const owned = await env.DB.prepare('SELECT id,purchase_price,refunded_at FROM card_ownership WHERE user_id=? AND card_id=?').bind(userId, cardId).first();
+  if (!owned) throw new Error('O jogador não possui esse card.');
+  const previous = await env.DB.prepare(`SELECT a.card_id,a.updated_at,c.name AS card_name,o.id AS ownership_id,o.purchase_price,o.refunded_at
+    FROM active_cards a JOIN card_catalog c ON c.id=a.card_id
+    LEFT JOIN card_ownership o ON o.user_id=a.user_id AND o.card_id=a.card_id WHERE a.user_id=?`).bind(userId).first();
+  if (previous?.card_id === cardId) return { changed:false, refundAmount:0, penaltyApplied:false, nextFreeSwitchAt:addDaysIso(previous.updated_at,30) };
+  if (!previous) {
+    await env.DB.prepare('INSERT INTO active_cards (user_id,card_id) VALUES (?,?)').bind(userId,cardId).run();
+    await audit(env, { id:actorId }, 'active_card', userId, 'active_card_first_set', { cardId });
+    return { changed:true, firstActivation:true, refundAmount:0, penaltyApplied:false, nextFreeSwitchAt:addDaysIso(new Date().toISOString(),30) };
+  }
+  const nextFree = addDaysIso(previous.updated_at,30);
+  const eligible = Date.now() >= new Date(nextFree).getTime();
+  let refundAmount = 0;
+  if (previous.ownership_id && !previous.refunded_at && eligible) refundAmount = Math.floor(Math.max(0,Number(previous.purchase_price||0))*0.5);
+  const penaltyApplied = !eligible;
+  const switchId = uid();
+  const statements = [
+    env.DB.prepare('UPDATE active_cards SET card_id=?,updated_at=datetime(\'now\') WHERE user_id=?').bind(cardId,userId),
+    env.DB.prepare(`INSERT INTO card_switch_history (id,user_id,from_card_id,to_card_id,last_switch_at,next_free_switch_at,refund_amount,penalty_applied) VALUES (?,?,?,?,?,?,?,?)`)
+      .bind(switchId,userId,previous.card_id,cardId,previous.updated_at,nextFree,refundAmount,penaltyApplied?1:0)
+  ];
+  if (previous.ownership_id && !previous.refunded_at) {
+    statements.push(env.DB.prepare('UPDATE card_ownership SET refunded_at=datetime(\'now\'),refund_amount=? WHERE id=?').bind(refundAmount,previous.ownership_id));
+  }
+  if (refundAmount > 0) {
+    statements.push(env.DB.prepare('INSERT OR IGNORE INTO card_wallets (user_id,balance) VALUES (?,0)').bind(userId));
+    statements.push(env.DB.prepare("UPDATE card_wallets SET balance=balance+?,updated_at=datetime('now') WHERE user_id=?").bind(refundAmount,userId));
+    statements.push(env.DB.prepare(`INSERT INTO wallet_transactions (id,user_id,mode,delta,balance_after,reason,created_by)
+      VALUES (?,?, 'card', ?, (SELECT balance FROM card_wallets WHERE user_id=?), ?, ?)`)
+      .bind(uid(),userId,refundAmount,userId,`Reembolso de 50% pela troca do card ${previous.card_name}`,actorId));
+  }
+  await env.DB.batch(statements);
+  await audit(env, { id:actorId }, 'active_card', userId, 'active_card_changed', { fromCardId:previous.card_id,toCardId:cardId,refundAmount,penaltyApplied,nextFreeSwitchAt:nextFree });
+  return { changed:true, refundAmount, penaltyApplied, nextFreeSwitchAt:addDaysIso(new Date().toISOString(),30) };
+}
+function validImageBytes(bytes) {
+  if (bytes.length >= 3 && bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff) return { ext:'jpg', mime:'image/jpeg' };
+  if (bytes.length >= 8 && bytes[0]===0x89 && bytes[1]===0x50 && bytes[2]===0x4e && bytes[3]===0x47) return { ext:'png', mime:'image/png' };
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4))==='RIFF' && String.fromCharCode(...bytes.slice(8,12))==='WEBP') return { ext:'webp', mime:'image/webp' };
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(4,8))==='ftyp' && /avif|avis/.test(String.fromCharCode(...bytes.slice(8,16)))) return { ext:'avif', mime:'image/avif' };
+  return null;
 }
 function currentWeek() {
   const date = new Date();
@@ -184,7 +236,7 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     // Report only the presence of required tables; never expose credentials or secret values.
-    const requiredTables = ['users', 'sessions', 'scene_characters', 'scene_attributes', 'survival_bars', 'scene_inventory', 'scene_wallets', 'card_wallets', 'wallet_transactions', 'card_catalog', 'card_ownership', 'active_cards', 'audit_logs', 'scene_character_abilities', 'auth_login_attempts', 'card_character_attributes', 'card_character_abilities', 'card_character_items', 'arena_seasons', 'arena_entries'];
+    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations'];
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -197,6 +249,46 @@ async function api(request, env) {
       try { await env.DB.prepare('SELECT custom_name FROM card_ownership LIMIT 0').all(); }
       catch { missingColumns.push('card_ownership.custom_name'); }
     }
+    if (presentTables.has('scene_characters')) {
+      try { await env.DB.prepare('SELECT profile_visibility,world_known_json,world_known_stage,world_known_next_at,inventory_visibility,approximate_age,appearance,fame,preferred_fighting_style FROM scene_characters LIMIT 0').all(); }
+      catch { missingColumns.push('scene_characters.profile_visibility / progressive world knowledge / profile fields (migration 0009)'); }
+    }
+    if (presentTables.has('card_ownership')) {
+      try { await env.DB.prepare('SELECT purchase_price,refunded_at,refund_amount FROM card_ownership LIMIT 0').all(); }
+      catch { missingColumns.push('card_ownership.purchase_price / refund fields'); }
+    }
+    if (presentTables.has('scene_inventory')) {
+      try { await env.DB.prepare('SELECT is_public FROM scene_inventory LIMIT 0').all(); }
+      catch { missingColumns.push('scene_inventory.is_public'); }
+    }
+    if (presentTables.has('scene_character_abilities')) {
+      try { await env.DB.prepare('SELECT is_public FROM scene_character_abilities LIMIT 0').all(); }
+      catch { missingColumns.push('scene_character_abilities.is_public'); }
+    }
+    if (presentTables.has('character_pets')) {
+      try { await env.DB.prepare('SELECT is_public FROM character_pets LIMIT 0').all(); }
+      catch { missingColumns.push('character_pets.is_public'); }
+    }
+    if (presentTables.has('scene_items')) {
+      try { await env.DB.prepare('SELECT image_url,rarity,effects_text,restrictions_text FROM scene_items LIMIT 0').all(); }
+      catch { missingColumns.push('scene_items image/detail fields'); }
+    }
+    if (presentTables.has('pets')) {
+      try { await env.DB.prepare('SELECT image_url FROM pets LIMIT 0').all(); }
+      catch { missingColumns.push('pets.image_url'); }
+    }
+    if (presentTables.has('race_subraces')) {
+      try { await env.DB.prepare('SELECT image_url,description,is_active,sort_order FROM race_subraces LIMIT 0').all(); }
+      catch { missingColumns.push('race_subraces image/catalog fields'); }
+    }
+    if (presentTables.has('pets')) {
+      try { await env.DB.prepare('SELECT image_url,capabilities_text,restrictions_text FROM pets LIMIT 0').all(); }
+      catch { missingColumns.push('pets profile fields'); }
+    }
+    if (presentTables.has('character_pets')) {
+      try { await env.DB.prepare('SELECT is_public,relationship FROM character_pets LIMIT 0').all(); }
+      catch { missingColumns.push('character_pets visibility/relationship fields'); }
+    }
     let initialized = false;
     if (!missingTables.includes('users')) {
       const row = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first();
@@ -208,7 +300,8 @@ async function api(request, env) {
       missingTables,
       missingColumns,
       academyUrl: env.ACADEMY_URL || '',
-      bootstrapConfigured: Boolean(env.BOOTSTRAP_SECRET)
+      bootstrapConfigured: Boolean(env.BOOTSTRAP_SECRET),
+      mediaConfigured: Boolean(env.MEDIA)
     });
   }
 
@@ -219,7 +312,7 @@ async function api(request, env) {
     }));
     logSetup('attempt_started');
     try {
-      const requiredTables = ['users', 'sessions', 'scene_characters', 'scene_attributes', 'survival_bars', 'scene_inventory', 'scene_wallets', 'card_wallets', 'wallet_transactions', 'card_catalog', 'card_ownership', 'active_cards', 'audit_logs', 'scene_character_abilities', 'auth_login_attempts', 'card_character_attributes', 'card_character_abilities', 'card_character_items', 'arena_seasons', 'arena_entries'];
+      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','card_requirements','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations'];
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -231,6 +324,14 @@ async function api(request, env) {
       if (presentTables.has('card_ownership')) {
         try { await env.DB.prepare('SELECT custom_name FROM card_ownership LIMIT 0').all(); }
         catch { missingColumns.push('card_ownership.custom_name'); }
+      }
+      if (presentTables.has('scene_characters')) {
+        try { await env.DB.prepare('SELECT profile_visibility,world_known_json,inventory_visibility FROM scene_characters LIMIT 0').all(); }
+        catch { missingColumns.push('scene_characters profile/privacy columns'); }
+      }
+      if (presentTables.has('card_ownership')) {
+        try { await env.DB.prepare('SELECT purchase_price,refunded_at,refund_amount FROM card_ownership LIMIT 0').all(); }
+        catch { missingColumns.push('card_ownership purchase/refund columns'); }
       }
       if (missingTables.length || missingColumns.length) {
         logSetup('failed_schema_incomplete', { missingTables, missingColumns });
@@ -347,8 +448,81 @@ async function api(request, env) {
   }
 
   const user = await getAuth(request, env);
+  if (path === '/api/admin/module-diagnostics' && method === 'GET') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const checks = [
+      ['Receitas','SELECT COUNT(*) AS total FROM recipes'],
+      ['Ingredientes das receitas','SELECT COUNT(*) AS total FROM recipe_ingredients'],
+      ['Desbloqueios de receitas','SELECT COUNT(*) AS total FROM unlocked_recipes'],
+      ['Criaturas e bosses','SELECT COUNT(*) AS total FROM creatures'],
+      ['Missões','SELECT COUNT(*) AS total FROM missions'],
+      ['Participantes de missões','SELECT COUNT(*) AS total FROM mission_participants'],
+      ['Pets','SELECT COUNT(*) AS total FROM pets'],
+      ['Habilidades de pets','SELECT COUNT(*) AS total FROM pet_abilities'],
+      ['Inventários','SELECT COUNT(*) AS total FROM scene_inventory'],
+      ['Itens do catálogo','SELECT COUNT(*) AS total FROM scene_items'],
+      ['Personagens de Cena','SELECT COUNT(*) AS total FROM scene_characters'],
+      ['Sub-raças','SELECT COUNT(*) AS total FROM race_subraces']
+    ];
+    const modules=[];
+    for (const [module,sql] of checks) {
+      try { const row=await env.DB.prepare(sql).first(); modules.push({module,ok:true,total:Number(row?.total||0),message:`${Number(row?.total||0)} registro(s)`}); }
+      catch (error) { modules.push({module,ok:false,total:null,message:'Tabela ou estrutura indisponível. Confira a migration correspondente.'}); console.error(JSON.stringify({component:'hylex-module-diagnostic',module,errorName:error?.name||'Error',errorMessage:String(error?.message||'').slice(0,180)})); }
+    }
+    return json({modules,mediaConfigured:Boolean(env.MEDIA)});
+  }
   if (user?.must_change_password && !['/api/me', '/api/auth/change-password'].includes(path)) {
     return fail('Antes de continuar, você precisa trocar sua senha provisória.', 428);
+  }
+
+  if (path === '/api/media' && method === 'POST') {
+    const authError = requireRole(user); if (authError) return authError;
+    if (!env.MEDIA) return fail('O armazenamento de imagens R2 ainda não está vinculado ao Worker (binding MEDIA).',503);
+    const form = await request.formData();
+    const file = form.get('file');
+    const kind = safeText(form.get('kind'),40) || 'scene-profile';
+    const allowedKinds = new Set(['scene-profile','item','pet','race-subrace','card']);
+    if (!allowedKinds.has(kind)) return fail('Categoria de imagem inválida.');
+    if (!file || typeof file.arrayBuffer !== 'function') return fail('Selecione uma imagem.');
+    if (Number(file.size || 0) < 1 || Number(file.size || 0) > 5 * 1024 * 1024) return fail('A imagem deve ter até 5 MB.');
+    if (kind !== 'scene-profile' && user.role !== 'master') return fail('Somente o Mestre pode enviar imagens de catálogo.',403);
+    const ownerId = kind === 'scene-profile' && user.role === 'master' && form.get('owner_user_id') ? safeText(form.get('owner_user_id'),80) : user.id;
+    if (kind === 'scene-profile' && user.role === 'master' && ownerId !== user.id) {
+      const owner = await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(ownerId).first();
+      if (!owner) return fail('Conta de destino não encontrada.',404);
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const detected = validImageBytes(bytes);
+    if (!detected) return fail('Formato não reconhecido. Envie JPEG, PNG, WebP ou AVIF.');
+    const prefix = kind === 'scene-profile' ? `scene-profile/${ownerId}` : `catalog/${kind}/${user.id}`;
+    const key = `${prefix}/${uid()}.${detected.ext}`;
+    await env.MEDIA.put(key, bytes, { httpMetadata:{ contentType:detected.mime, cacheControl:'private, max-age=3600' }, customMetadata:{ ownerId, kind } });
+    await audit(env,user,'media',key,'image_uploaded',{kind,ownerId,size:bytes.length,mime:detected.mime});
+    return json({ok:true,key,url:`/api/media/${key.split('/').map(encodeURIComponent).join('/')}`,mime:detected.mime,size:bytes.length},201);
+  }
+  if (path.startsWith('/api/media/') && method === 'GET') {
+    const authError = requireRole(user); if (authError) return authError;
+    if (!env.MEDIA) return fail('O armazenamento de imagens R2 não está configurado.',503);
+    let key = '';
+    try { key = path.slice('/api/media/'.length).split('/').map(decodeURIComponent).join('/'); } catch { return fail('Caminho de imagem inválido.',400); }
+    if (!key || key.includes('..') || key.startsWith('/') || key.includes('\\')) return fail('Caminho de imagem inválido.',400);
+    if (key.startsWith('scene-profile/')) {
+      const imagePath = `/api/media/${key.split('/').map(encodeURIComponent).join('/')}`;
+      const owner = key.split('/')[1];
+      const character = await env.DB.prepare('SELECT user_id,profile_visibility,world_known_json FROM scene_characters WHERE user_id=? AND image_url=?').bind(owner,imagePath).first();
+      if (!character) return fail('Imagem não encontrada.',404);
+      let knownImage = '';
+      try { knownImage = JSON.parse(character.world_known_json || '{}').image_url || ''; } catch {}
+      if (user.role !== 'master' && character.user_id !== user.id && character.profile_visibility !== 'public' && knownImage !== imagePath) return fail('Imagem privada.',403);
+    }
+    const object = await env.MEDIA.get(key);
+    if (!object) return fail('Imagem não encontrada.',404);
+    const headers = new Headers();
+    if (object.writeHttpMetadata) object.writeHttpMetadata(headers);
+    headers.set('etag',object.httpEtag);
+    headers.set('cache-control','private, max-age=3600');
+    headers.set('x-content-type-options','nosniff');
+    return new Response(object.body,{status:200,headers});
   }
 
   if (path === '/api/auth/change-password' && method === 'POST') {
@@ -426,7 +600,7 @@ async function api(request, env) {
   if (path === '/api/players' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
     const rows = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,u.role,u.status,u.whatsapp,u.whatsapp_visible,
-      sc.name AS scene_name, COALESCE(NULLIF(co.custom_name,''),cc.name) AS card_name, t.name AS team_name
+      sc.id AS scene_character_id,sc.name AS scene_name,sc.race AS scene_race,sc.sub_race AS scene_sub_race,sc.profile_visibility AS scene_profile_visibility, COALESCE(NULLIF(co.custom_name,''),cc.name) AS card_name, t.name AS team_name
       FROM users u LEFT JOIN scene_characters sc ON sc.user_id=u.id
       LEFT JOIN active_cards ac ON ac.user_id=u.id LEFT JOIN card_catalog cc ON cc.id=ac.card_id LEFT JOIN card_ownership co ON co.user_id=u.id AND co.card_id=ac.card_id
       LEFT JOIN team_members tm ON tm.user_id=u.id LEFT JOIN teams t ON t.id=tm.team_id
@@ -459,8 +633,8 @@ async function api(request, env) {
       FROM scene_characters sc LEFT JOIN scene_attributes sa ON sa.character_id=sc.id
       LEFT JOIN survival_bars sb ON sb.character_id=sc.id WHERE sc.user_id=?`).bind(playerId).first();
     const sceneAbilities = scene ? await env.DB.prepare('SELECT * FROM scene_character_abilities WHERE character_id=? ORDER BY created_at DESC').bind(scene.id).all() : { results: [] };
-    const sceneItems = scene ? await env.DB.prepare('SELECT * FROM scene_inventory WHERE character_id=? ORDER BY item_name').bind(scene.id).all() : { results: [] };
-    const ownedRows = await env.DB.prepare(`SELECT o.id AS ownership_id,o.acquired_at,o.acquisition_note,o.custom_name,COALESCE(NULLIF(o.custom_name,''),c.name) AS display_name,c.id AS card_id,c.name,c.franchise,c.description,c.image_url,c.ficha,c.rarity,
+    const sceneItems = scene ? await env.DB.prepare('SELECT i.*,si.image_url,si.rarity,si.effects_text,si.restrictions_text FROM scene_inventory i LEFT JOIN scene_items si ON si.id=i.item_id WHERE i.character_id=? ORDER BY i.item_name').bind(scene.id).all() : { results: [] };
+    const ownedRows = await env.DB.prepare(`SELECT o.id AS ownership_id,o.acquired_at,o.acquisition_note,o.custom_name,o.purchase_price,o.refunded_at,o.refund_amount,COALESCE(NULLIF(o.custom_name,''),c.name) AS display_name,c.id AS card_id,c.name,c.franchise,c.description,c.image_url,c.ficha,c.rarity,
       CASE WHEN a.card_id IS NULL THEN 0 ELSE 1 END AS active
       FROM card_ownership o JOIN card_catalog c ON c.id=o.card_id LEFT JOIN active_cards a ON a.user_id=o.user_id AND a.card_id=o.card_id
       WHERE o.user_id=? ORDER BY c.name`).bind(playerId).all();
@@ -473,8 +647,14 @@ async function api(request, env) {
       ]);
       ownedCards.push({ ...card, attributes: attributes.results || [], abilities: abilities.results || [], items: items.results || [] });
     }
-    const catalog = await env.DB.prepare('SELECT id,name,franchise,rarity FROM card_catalog WHERE available=1 ORDER BY name').all();
-    return json({ player: target, sceneCharacter: scene || null, sceneAbilities: sceneAbilities.results || [], sceneItems: sceneItems.results || [], ownedCards, cardCatalog: catalog.results || [] });
+    const [catalog,cardWallet,cardTotals,lastSwitch,activeCardRow] = await Promise.all([
+      env.DB.prepare('SELECT id,name,franchise,rarity FROM card_catalog WHERE available=1 ORDER BY name').all(),
+      env.DB.prepare('SELECT balance FROM card_wallets WHERE user_id=?').bind(playerId).first(),
+      env.DB.prepare('SELECT COUNT(*) AS owned_count,COALESCE(SUM(purchase_price),0) AS total_spent,COALESCE(SUM(refund_amount),0) AS total_refunded FROM card_ownership WHERE user_id=?').bind(playerId).first(),
+      env.DB.prepare('SELECT * FROM card_switch_history WHERE user_id=? ORDER BY created_at DESC LIMIT 1').bind(playerId).first(),
+      env.DB.prepare('SELECT a.card_id,a.updated_at,c.name,c.franchise FROM active_cards a JOIN card_catalog c ON c.id=a.card_id WHERE a.user_id=?').bind(playerId).first()
+    ]);
+    return json({ player: target, sceneCharacter: scene || null, sceneAbilities: sceneAbilities.results || [], sceneItems: sceneItems.results || [], ownedCards, cardCatalog: catalog.results || [], cardWallet:Number(cardWallet?.balance||0), cardTotals:{ownedCount:Number(cardTotals?.owned_count||0),totalSpent:Number(cardTotals?.total_spent||0),totalRefunded:Number(cardTotals?.total_refunded||0),netSpent:Math.max(0,Number(cardTotals?.total_spent||0)-Number(cardTotals?.total_refunded||0))}, cardLastSwitchAt:lastSwitch?.created_at||activeCardRow?.updated_at||null, cardNextFreeSwitchAt:activeCardRow?.updated_at?addDaysIso(activeCardRow.updated_at,30):null, cardSwitchHistory:lastSwitch?await env.DB.prepare(`SELECT h.*,a.name AS from_name,b.name AS to_name FROM card_switch_history h LEFT JOIN card_catalog a ON a.id=h.from_card_id LEFT JOIN card_catalog b ON b.id=h.to_card_id WHERE h.user_id=? ORDER BY h.created_at DESC LIMIT 20`).bind(playerId).all().then(x=>x.results||[]):[] });
   }
 
   const adminPlayerProfileMatch = path.match(/^\/api\/admin\/players\/([^/]+)\/profile$/);
@@ -526,17 +706,28 @@ async function api(request, env) {
     const data = await bodyJson(request) || {};
     const name = safeText(data.name, 100);
     if (!name) return fail('Informe o nome do personagem de Cena.');
-    const existing = await env.DB.prepare('SELECT id,state FROM scene_characters WHERE user_id=?').bind(playerId).first();
+    const existing = await env.DB.prepare('SELECT id,state,character_class,power_category FROM scene_characters WHERE user_id=?').bind(playerId).first();
+    const race=safeText(data.race,80), subRace=safeText(data.sub_race,100);
+    const raceType=['Puro','Híbrido','Artificial','Alterado'].includes(data.race_type)?data.race_type:'Puro';
+    const powerCategories=['F-','F','F+','E-','E','E+','D-','D','D+','C-','C','C+','B-','B','B+','A-','A','A+','S-','S','S+','SS-','SS','SS+','SSS-','SSS','SSS+','X','HX'];
+    const currentCategory=existing?.power_category||'F-';
+    const category=powerCategories.includes(String(data.power_category))?String(data.power_category):currentCategory;
+    if (!race || !subRace) return fail('Informe a raça e a sub-raça do personagem.');
+    const validSubrace=await env.DB.prepare('SELECT id FROM race_subraces WHERE race=? AND name=? AND is_active=1').bind(race,subRace).first();
+    if(!validSubrace) return fail('A sub-raça selecionada não pertence à raça escolhida.');
     if (existing) {
-      await env.DB.prepare(`UPDATE scene_characters SET name=?,race=?,character_class=?,backstory=?,image_url=?,state=?,updated_at=datetime('now') WHERE id=?`)
-        .bind(name, safeText(data.race,80), safeText(data.character_class,80), safeText(data.backstory,5000), safeHttpUrl(data.image_url), safeText(data.state,40) || existing.state || 'active', existing.id).run();
-      await audit(env, user, 'scene_character', existing.id, 'admin_scene_profile_updated', { playerId, name });
+      const visibility=data.profile_visibility==='public'?'public':'private';
+      const inventoryVisibility=['hidden','all','selected'].includes(data.inventory_visibility)?data.inventory_visibility:'hidden';
+      await env.DB.prepare(`UPDATE scene_characters SET name=?,race=?,sub_race=?,race_type=?,power_category=?,character_class=?,backstory=?,image_url=?,state=?,approximate_age=?,appearance=?,fame=?,preferred_fighting_style=?,profile_visibility=?,show_attributes_public=?,show_abilities_public=?,show_pets_public=?,inventory_visibility=?,world_known_next_at=CASE WHEN ?='public' THEN NULL ELSE datetime('now','+30 days') END,updated_at=datetime('now') WHERE id=?`)
+        .bind(name, race, subRace, raceType, category, safeText(data.character_class,80), safeText(data.backstory,5000), safeImageUrl(data.image_url), safeText(data.state,40) || existing.state || 'active', safeText(data.approximate_age,60), safeText(data.appearance,1200), safeText(data.fame,500), safeText(data.preferred_fighting_style,300), visibility, data.show_attributes_public===true?1:0, data.show_abilities_public===true?1:0, data.show_pets_public===true?1:0, inventoryVisibility, visibility, existing.id).run();
+      await audit(env, user, 'scene_character', existing.id, 'admin_scene_profile_updated', { playerId, name, race, subRace, raceType, category, visibility, inventoryVisibility });
       return json({ ok:true, id:existing.id, created:false });
     }
+    if (!race || !subRace) return fail('Informe a raça e a sub-raça do personagem.');
     const characterId = uid();
     await env.DB.batch([
-      env.DB.prepare(`INSERT INTO scene_characters (id,user_id,name,race,character_class,backstory,image_url,state) VALUES (?,?,?,?,?,?,?,?)`)
-        .bind(characterId, playerId, name, safeText(data.race,80), safeText(data.character_class,80), safeText(data.backstory,5000), safeHttpUrl(data.image_url), safeText(data.state,40) || 'active'),
+      env.DB.prepare(`INSERT INTO scene_characters (id,user_id,name,race,sub_race,race_type,power_category,character_class,backstory,image_url,state,world_known_next_at) VALUES (?,?,?,?,?,?, 'F-',?,?,?,?,datetime('now','+30 days'))`)
+        .bind(characterId, playerId, name, race, subRace, raceType, safeText(data.character_class,80), safeText(data.backstory,5000), safeImageUrl(data.image_url), safeText(data.state,40) || 'active'),
       env.DB.prepare('INSERT INTO scene_attributes (character_id) VALUES (?)').bind(characterId),
       env.DB.prepare('INSERT INTO survival_bars (character_id) VALUES (?)').bind(characterId)
     ]);
@@ -594,6 +785,96 @@ async function api(request, env) {
     return json({ ok:true, id:playerId, username:target.username, displayName:target.display_name, temporaryPassword, requiresPasswordChange:true });
   }
 
+  if (path === '/api/scene-characters/profile' && method === 'GET') {
+    const authError=requireRole(user); if(authError) return authError;
+    const id=safeText(url.searchParams.get('id'),80);
+    if(!id) return fail('Informe o personagem.',400);
+    const scene=await env.DB.prepare(`SELECT sc.*,u.display_name AS player_name FROM scene_characters sc JOIN users u ON u.id=sc.user_id WHERE sc.id=?`).bind(id).first();
+    if(!scene) return fail('Personagem não encontrado.',404);
+    const ownerOrMaster=user.role==='master'||scene.user_id===user.id;
+    let access=ownerOrMaster?'full':scene.profile_visibility==='public'?'public':'hidden';
+    let rumor={};
+    if(!ownerOrMaster && access==='hidden'){
+      try{rumor=JSON.parse(scene.world_known_json||'{}')||{};}catch{rumor={};}
+      const due=scene.world_known_next_at && Date.parse(String(scene.world_known_next_at).replace(' ','T')+'Z')<=Date.now();
+      if(due){
+        const currentStage=Math.max(0,Math.min(3,Number(scene.world_known_stage||0)));
+        const nextStage=currentStage>=3?3:currentStage+1;
+        const publicFacts={
+          name:scene.name,
+          race:scene.race,
+          sub_race:scene.sub_race,
+          approximate_age:scene.approximate_age,
+          appearance:scene.appearance,
+          fame:scene.fame,
+          preferred_fighting_style:scene.preferred_fighting_style,
+          image_url:scene.image_url
+        };
+        const stageFields=nextStage===1
+          ? ['name','race']
+          : nextStage===2
+            ? ['name','race','sub_race','approximate_age','appearance']
+            : Object.keys(publicFacts);
+        for(const fieldName of stageFields) rumor[fieldName]=publicFacts[fieldName]||'';
+        const nextAt=nextStage<3?`datetime('now','+30 days')`:'NULL';
+        await env.DB.prepare(`UPDATE scene_characters SET world_known_json=?,world_known_stage=?,world_known_updated_at=datetime('now'),world_known_next_at=${nextAt} WHERE id=?`)
+          .bind(JSON.stringify(rumor),nextStage,id).run();
+      }
+      if(Object.values(rumor).some(value=>String(value||'').trim())) access='rumor';
+    }
+    const phrases=['Tome cuidado com o inesperado.','É bom ter cautela com o que este personagem prefere esconder.','Há mais sobre ele do que se comenta em público.','Algumas histórias sobre este personagem ainda não foram confirmadas.'];
+    if(access==='hidden') return json({access,character:null,attributes:[],abilities:[],pets:[],inventory:[],rumorText:phrases[(Date.now()>>>4)%phrases.length],message:'Este personagem mantém sua identidade reservada. Ainda não existem informações suficientes conhecidas pelo mundo.'});
+    let character;
+    if(access==='rumor') character={name:rumor.name,approximate_age:rumor.approximate_age,appearance:rumor.appearance,race:rumor.race,sub_race:rumor.sub_race,fame:rumor.fame,preferred_fighting_style:rumor.preferred_fighting_style,image_url:rumor.image_url||''};
+    else character={id:scene.id,name:scene.name,race:scene.race,sub_race:scene.sub_race,race_type:scene.race_type,power_category:scene.power_category,character_class:scene.character_class,approximate_age:scene.approximate_age,appearance:scene.appearance,fame:scene.fame,preferred_fighting_style:scene.preferred_fighting_style,backstory:scene.backstory,image_url:scene.image_url,profile_visibility:scene.profile_visibility,inventory_visibility:scene.inventory_visibility,show_attributes_public:!!scene.show_attributes_public,show_abilities_public:!!scene.show_abilities_public,show_pets_public:!!scene.show_pets_public};
+    let attributes=[],abilities=[],pets=[],inventory=[];
+    if(ownerOrMaster || (access==='public'&&scene.show_attributes_public)){
+      const row=await env.DB.prepare('SELECT hp,hp_max,strength,physical_resistance,vigor,intelligence,perception FROM scene_attributes WHERE character_id=?').bind(id).first();
+      if(row) attributes=Object.entries(row).map(([name,value])=>({name,value}));
+    }
+    if(ownerOrMaster || (access==='public'&&scene.show_abilities_public)){
+      const rows=ownerOrMaster
+        ? await env.DB.prepare('SELECT id,name,category,description,is_public FROM scene_character_abilities WHERE character_id=? ORDER BY created_at DESC').bind(id).all()
+        : await env.DB.prepare('SELECT id,name,category,description,is_public FROM scene_character_abilities WHERE character_id=? AND is_public=1 ORDER BY created_at DESC').bind(id).all();
+      abilities=rows.results||[];
+    }
+    if(ownerOrMaster || (access==='public'&&scene.show_pets_public)){
+      const rows=ownerOrMaster
+        ? await env.DB.prepare(`SELECT p.id,p.name,p.species,p.description,p.image_url,p.capabilities_text,p.restrictions_text,cp.relationship,cp.is_public FROM character_pets cp JOIN pets p ON p.id=cp.pet_id WHERE cp.character_id=? ORDER BY p.name`).bind(id).all()
+        : await env.DB.prepare(`SELECT p.id,p.name,p.species,p.description,p.image_url,p.capabilities_text,p.restrictions_text,cp.relationship,cp.is_public FROM character_pets cp JOIN pets p ON p.id=cp.pet_id WHERE cp.character_id=? AND cp.is_public=1 ORDER BY p.name`).bind(id).all();
+      pets=rows.results||[];
+      for(const pet of pets){const pa=await env.DB.prepare('SELECT name,category,description FROM pet_abilities WHERE pet_id=? ORDER BY created_at DESC').bind(pet.id).all();pet.abilities=pa.results||[];}
+    }
+    if(ownerOrMaster){
+      const rows=await env.DB.prepare(`SELECT i.*,si.image_url,si.rarity,si.effects_text,si.restrictions_text FROM scene_inventory i LEFT JOIN scene_items si ON si.id=i.item_id WHERE i.character_id=? ORDER BY i.item_name`).bind(id).all();inventory=rows.results||[];
+    } else if(access==='public' && scene.inventory_visibility!=='hidden'){
+      const sql=scene.inventory_visibility==='all'
+        ? `SELECT i.id,i.item_name,i.category,i.quantity,i.description,i.is_public,si.image_url,si.rarity,si.effects_text,si.restrictions_text FROM scene_inventory i LEFT JOIN scene_items si ON si.id=i.item_id WHERE i.character_id=? ORDER BY i.item_name`
+        : `SELECT i.id,i.item_name,i.category,i.quantity,i.description,i.is_public,si.image_url,si.rarity,si.effects_text,si.restrictions_text FROM scene_inventory i LEFT JOIN scene_items si ON si.id=i.item_id WHERE i.character_id=? AND i.is_public=1 ORDER BY i.item_name`;
+      inventory=(await env.DB.prepare(sql).bind(id).all()).results||[];
+    }
+    return json({access,character,attributes,abilities,pets,inventory,rumorText:access==='rumor'?'O mundo conhece fragmentos desta história, mas nem todos os detalhes foram confirmados.':'',inventoryHidden:!ownerOrMaster&&(access!=='public'||scene.inventory_visibility==='hidden'),inventoryMessage:phrases[(Date.now()>>>5)%phrases.length]});
+  }
+
+  const sceneProfileMatch=path.match(/^\/api\/scene-characters\/([^/]+)\/profile$/);
+  if(sceneProfileMatch && method==='PATCH'){
+    const authError=requireRole(user);if(authError)return authError;
+    const id=decodeURIComponent(sceneProfileMatch[1]);
+    const scene=await env.DB.prepare('SELECT id,user_id,world_known_json FROM scene_characters WHERE id=?').bind(id).first();
+    if(!scene)return fail('Personagem não encontrado.',404);
+    if(user.role!=='master'&&scene.user_id!==user.id)return fail('Sem permissão para editar este perfil.',403);
+    const data=await bodyJson(request)||{};
+    const visibility=data.profile_visibility==='public'?'public':'private';
+    const inventoryVisibility=['hidden','all','selected'].includes(data.inventory_visibility)?data.inventory_visibility:'hidden';
+    const imageUrl=safeImageUrl(data.image_url);
+    if(imageUrl.startsWith('/api/media/scene-profile/')&&!imageUrl.startsWith(`/api/media/scene-profile/${scene.user_id}/`))return fail('A imagem enviada não pertence a esta conta.',403);
+    const fields={approximate_age:safeText(data.approximate_age,60),appearance:safeText(data.appearance,1200),fame:safeText(data.fame,500),preferred_fighting_style:safeText(data.preferred_fighting_style,300),backstory:safeText(data.backstory,5000)};
+    await env.DB.prepare(`UPDATE scene_characters SET approximate_age=?,appearance=?,fame=?,preferred_fighting_style=?,backstory=?,image_url=?,profile_visibility=?,show_attributes_public=?,show_abilities_public=?,show_pets_public=?,inventory_visibility=?,world_known_next_at=CASE WHEN ?='public' THEN NULL ELSE datetime('now','+30 days') END,updated_at=datetime('now') WHERE id=?`)
+      .bind(fields.approximate_age,fields.appearance,fields.fame,fields.preferred_fighting_style,fields.backstory,imageUrl,visibility,data.show_attributes_public===true?1:0,data.show_abilities_public===true?1:0,data.show_pets_public===true?1:0,inventoryVisibility,visibility,id).run();
+    await audit(env,user,'scene_character',id,'scene_public_profile_updated',{visibility,inventoryVisibility});
+    return json({ok:true});
+  }
+
   if (path === '/api/characters' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
     const rows = user.role === 'master'
@@ -616,18 +897,23 @@ async function api(request, env) {
     }
     const name = safeText(data?.name, 100);
     if (!name) return fail('Informe o nome do personagem.');
-    const existing = await env.DB.prepare('SELECT id FROM scene_characters WHERE user_id=?').bind(ownerId).first();
+    const race=safeText(data.race,80); const subRace=safeText(data.sub_race,100); const raceType=['Puro','Híbrido','Artificial','Alterado'].includes(data.race_type)?data.race_type:'Puro';
+    if (!race || !subRace) return fail('Escolha uma raça e uma sub-raça antes de criar a ficha.');
+    const validSubrace=await env.DB.prepare('SELECT id FROM race_subraces WHERE race=? AND name=? AND is_active=1').bind(race,subRace).first();
+    if(!validSubrace) return fail('A sub-raça selecionada não pertence à raça escolhida. Atualize o catálogo e tente novamente.');
+    const existing = await env.DB.prepare('SELECT id,character_class FROM scene_characters WHERE user_id=?').bind(ownerId).first();
     if (existing) {
       if (user.role !== 'master' && ownerId !== user.id) return fail('Sem permissão.', 403);
-      await env.DB.prepare(`UPDATE scene_characters SET name=?,race=?,character_class=?,backstory=?,image_url=?,updated_at=datetime('now') WHERE id=?`)
-        .bind(name, safeText(data.race, 80), safeText(data.character_class, 80), safeText(data.backstory, 5000), safeText(data.image_url, 1000), existing.id).run();
-      await audit(env, user, 'scene_character', existing.id, 'character_profile_updated', { name });
-      return json({ ok: true, id: existing.id, updated: true });
+      const classValue = user.role==='master' ? safeText(data.character_class,80) : existing.character_class;
+      await env.DB.prepare(`UPDATE scene_characters SET name=?,race=?,sub_race=?,race_type=?,character_class=?,backstory=?,image_url=?,updated_at=datetime('now') WHERE id=?`)
+        .bind(name,race,subRace,raceType,classValue,safeText(data.backstory,5000),safeImageUrl(data.image_url),existing.id).run();
+      await audit(env,user,'scene_character',existing.id,'character_profile_updated',{name,race,subRace,raceType});
+      return json({ok:true,id:existing.id,updated:true});
     }
     const id = uid();
     await env.DB.batch([
-      env.DB.prepare(`INSERT INTO scene_characters (id,user_id,name,race,character_class,backstory,image_url) VALUES (?,?,?,?,?,?,?)`)
-        .bind(id, ownerId, name, safeText(data.race, 80), safeText(data.character_class, 80), safeText(data.backstory, 5000), safeText(data.image_url, 1000)),
+      env.DB.prepare(`INSERT INTO scene_characters (id,user_id,name,race,sub_race,race_type,power_category,character_class,backstory,image_url,world_known_next_at) VALUES (?,?,?,?,?,?,'F-',?,?,?,datetime('now','+30 days'))`)
+        .bind(id,ownerId,name,race,subRace,raceType,user.role==='master'?safeText(data.character_class,80):'',safeText(data.backstory,5000),safeImageUrl(data.image_url)),
       env.DB.prepare('INSERT INTO scene_attributes (character_id) VALUES (?)').bind(id),
       env.DB.prepare('INSERT INTO survival_bars (character_id) VALUES (?)').bind(id)
     ]);
@@ -770,11 +1056,54 @@ async function api(request, env) {
     return json({ ok: true, balance: wallet.balance });
   }
 
+  const itemVisibilityMatch=path.match(/^\/api\/scene-inventory\/([^/]+)\/visibility$/);
+  if(itemVisibilityMatch && method==='PATCH'){
+    const authError=requireRole(user);if(authError)return authError;
+    const itemId=decodeURIComponent(itemVisibilityMatch[1]);
+    const row=await env.DB.prepare('SELECT i.id,sc.user_id,i.item_name FROM scene_inventory i JOIN scene_characters sc ON sc.id=i.character_id WHERE i.id=?').bind(itemId).first();
+    if(!row)return fail('Item não encontrado.',404);
+    if(user.role!=='master'&&row.user_id!==user.id)return fail('Sem permissão.',403);
+    const data=await bodyJson(request)||{};const isPublic=data.is_public===true?1:0;
+    await env.DB.prepare('UPDATE scene_inventory SET is_public=? WHERE id=?').bind(isPublic,itemId).run();
+    await audit(env,user,'inventory_item',itemId,'inventory_visibility_changed',{isPublic:!!isPublic,itemName:row.item_name});
+    return json({ok:true,is_public:!!isPublic});
+  }
+  const abilityVisibilityMatch=path.match(/^\/api\/scene-abilities\/([^/]+)\/visibility$/);
+  if(abilityVisibilityMatch && method==='PATCH'){
+    const authError=requireRole(user);if(authError)return authError;
+    const abilityId=decodeURIComponent(abilityVisibilityMatch[1]);
+    const row=await env.DB.prepare('SELECT a.id,a.name,sc.user_id FROM scene_character_abilities a JOIN scene_characters sc ON sc.id=a.character_id WHERE a.id=?').bind(abilityId).first();
+    if(!row)return fail('Habilidade não encontrada.',404);
+    if(user.role!=='master'&&row.user_id!==user.id)return fail('Sem permissão.',403);
+    const data=await bodyJson(request)||{};const isPublic=data.is_public===true?1:0;
+    await env.DB.prepare('UPDATE scene_character_abilities SET is_public=? WHERE id=?').bind(isPublic,abilityId).run();
+    await audit(env,user,'scene_ability',abilityId,'ability_visibility_changed',{isPublic:!!isPublic,name:row.name});
+    return json({ok:true,is_public:!!isPublic});
+  }
+  const petVisibilityMatch=path.match(/^\/api\/scene-pets\/([^/]+)\/visibility$/);
+  if(petVisibilityMatch && method==='PATCH'){
+    const authError=requireRole(user);if(authError)return authError;
+    const petId=decodeURIComponent(petVisibilityMatch[1]);const data=await bodyJson(request)||{};const characterId=safeText(data.character_id,80);
+    const row=await env.DB.prepare('SELECT cp.pet_id,cp.character_id,sc.user_id,p.name FROM character_pets cp JOIN scene_characters sc ON sc.id=cp.character_id JOIN pets p ON p.id=cp.pet_id WHERE cp.pet_id=? AND cp.character_id=?').bind(petId,characterId).first();
+    if(!row)return fail('Vínculo do pet não encontrado.',404);
+    if(user.role!=='master'&&row.user_id!==user.id)return fail('Sem permissão.',403);
+    const isPublic=data.is_public===true?1:0;
+    await env.DB.prepare('UPDATE character_pets SET is_public=? WHERE pet_id=? AND character_id=?').bind(isPublic,petId,characterId).run();
+    await audit(env,user,'pet',petId,'pet_visibility_changed',{characterId,isPublic:!!isPublic,name:row.name});
+    return json({ok:true,is_public:!!isPublic});
+  }
+
   if (path === '/api/inventory' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
-    const rows = user.role === 'master'
-      ? await env.DB.prepare(`SELECT i.*,sc.name AS character_name,u.display_name AS player_name FROM scene_inventory i JOIN scene_characters sc ON sc.id=i.character_id JOIN users u ON u.id=sc.user_id ORDER BY sc.name,i.item_name`).all()
-      : await env.DB.prepare(`SELECT i.*,sc.name AS character_name FROM scene_inventory i JOIN scene_characters sc ON sc.id=i.character_id WHERE sc.user_id=? ORDER BY i.item_name`).bind(user.id).all();
+    const characterId = safeText(url.searchParams.get('character_id'),80);
+    let rows;
+    if (user.role === 'master') {
+      rows = characterId
+        ? await env.DB.prepare(`SELECT i.*,sc.name AS character_name,u.display_name AS player_name,si.image_url,si.rarity,si.effects_text,si.restrictions_text FROM scene_inventory i JOIN scene_characters sc ON sc.id=i.character_id JOIN users u ON u.id=sc.user_id LEFT JOIN scene_items si ON si.id=i.item_id WHERE i.character_id=? ORDER BY i.item_name`).bind(characterId).all()
+        : await env.DB.prepare(`SELECT i.*,sc.name AS character_name,u.display_name AS player_name,si.image_url,si.rarity,si.effects_text,si.restrictions_text FROM scene_inventory i JOIN scene_characters sc ON sc.id=i.character_id JOIN users u ON u.id=sc.user_id LEFT JOIN scene_items si ON si.id=i.item_id ORDER BY sc.name,i.item_name`).all();
+    } else {
+      rows = await env.DB.prepare(`SELECT i.*,sc.name AS character_name,si.image_url,si.rarity,si.effects_text,si.restrictions_text FROM scene_inventory i JOIN scene_characters sc ON sc.id=i.character_id LEFT JOIN scene_items si ON si.id=i.item_id WHERE sc.user_id=? AND (?='' OR sc.id=?) ORDER BY i.item_name`).bind(user.id,characterId,characterId).all();
+    }
     return json({ items: rows.results || [] });
   }
   if (path === '/api/admin/inventory' && method === 'POST') {
@@ -786,11 +1115,23 @@ async function api(request, env) {
     if (!characterId || !itemName || quantity < 1) return fail('Personagem, item e quantidade positiva são obrigatórios.');
     const character = await env.DB.prepare('SELECT id FROM scene_characters WHERE id=?').bind(characterId).first();
     if (!character) return fail('Personagem não encontrado.', 404);
-    const id = uid();
-    await env.DB.prepare(`INSERT INTO scene_inventory (id,character_id,item_name,category,quantity,description) VALUES (?,?,?,?,?,?) ON CONFLICT(character_id,item_name) DO UPDATE SET quantity=scene_inventory.quantity+excluded.quantity,category=excluded.category,description=excluded.description,updated_at=datetime('now')`)
-      .bind(id, characterId, itemName, safeText(data.category, 60) || 'Recurso', quantity, safeText(data.description, 1000)).run();
-    await audit(env, user, 'inventory_item', id, 'item_granted', { characterId, itemName, quantity });
-    return json({ ok: true, id }, 201);
+    const itemId=uid();
+    const category=safeText(data.category,60)||'Recurso';
+    const description=safeText(data.description,1500);
+    const imageUrl=safeImageUrl(data.image_url);
+    const rarity=safeText(data.rarity,40);
+    const effects=safeText(data.effects_text,1500);
+    const restrictions=safeText(data.restrictions_text,1500);
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO scene_items (id,name,category,description,stackable,image_url,rarity,effects_text,restrictions_text) VALUES (?,?,?,?,1,?,?,?,?)
+        ON CONFLICT(name) DO UPDATE SET category=excluded.category,description=excluded.description,image_url=CASE WHEN excluded.image_url<>'' THEN excluded.image_url ELSE scene_items.image_url END,rarity=excluded.rarity,effects_text=excluded.effects_text,restrictions_text=excluded.restrictions_text`)
+        .bind(itemId,itemName,category,description,imageUrl,rarity,effects,restrictions),
+      env.DB.prepare(`INSERT INTO scene_inventory (id,character_id,item_id,item_name,category,quantity,description) VALUES (?,?,(SELECT id FROM scene_items WHERE name=?),?,?,?,?)
+        ON CONFLICT(character_id,item_name) DO UPDATE SET item_id=(SELECT id FROM scene_items WHERE name=excluded.item_name),quantity=scene_inventory.quantity+excluded.quantity,category=excluded.category,description=excluded.description,updated_at=datetime('now')`)
+        .bind(uid(),characterId,itemName,itemName,category,quantity,description)
+    ]);
+    await audit(env, user, 'inventory_item', `${characterId}:${itemName}`, 'item_granted', { characterId, itemName, quantity, rarity });
+    return json({ ok: true, item_name:itemName }, 201);
   }
 
   const inventoryDeleteMatch = path.match(/^\/api\/admin\/inventory\/([^/]+)$/);
@@ -802,6 +1143,18 @@ async function api(request, env) {
     await env.DB.prepare('DELETE FROM scene_inventory WHERE id=?').bind(id).run();
     await audit(env, user, 'inventory_item', id, 'inventory_item_removed', { characterId:item.character_id, itemName:item.item_name, quantity:item.quantity });
     return json({ ok:true });
+  }
+  const inventoryVisibilityMatch = path.match(/^\/api\/scene-inventory\/([^/]+)\/visibility$/);
+  if (inventoryVisibilityMatch && method === 'PATCH') {
+    const authError=requireRole(user); if(authError) return authError;
+    const id=decodeURIComponent(inventoryVisibilityMatch[1]); const data=await bodyJson(request)||{};
+    const item=await env.DB.prepare(`SELECT i.id,i.character_id,sc.user_id,i.item_name FROM scene_inventory i JOIN scene_characters sc ON sc.id=i.character_id WHERE i.id=?`).bind(id).first();
+    if(!item) return fail('Item não encontrado.',404);
+    if(user.role!=='master' && item.user_id!==user.id) return fail('Sem permissão para alterar este item.',403);
+    const isPublic=data.is_public===true?1:0;
+    await env.DB.prepare('UPDATE scene_inventory SET is_public=? WHERE id=?').bind(isPublic,id).run();
+    await audit(env,user,'inventory_item',id,'inventory_item_visibility_changed',{isPublic:!!isPublic,itemName:item.item_name});
+    return json({ok:true,is_public:!!isPublic});
   }
 
   if (path === '/api/scenes' && method === 'GET') {
@@ -868,9 +1221,43 @@ async function api(request, env) {
     return json({ ok: true });
   }
 
+  if (path === '/api/card-profile' && method === 'GET') {
+    const authError = requireRole(user); if (authError) return authError;
+    await getOrCreateWallets(env,user.id);
+    const [active,balance,totals,history,owned] = await Promise.all([
+      env.DB.prepare(`SELECT a.card_id,a.updated_at,c.name,c.franchise,c.image_url,o.id AS ownership_id,o.purchase_price,o.refunded_at,o.refund_amount
+        FROM active_cards a JOIN card_catalog c ON c.id=a.card_id LEFT JOIN card_ownership o ON o.user_id=a.user_id AND o.card_id=a.card_id WHERE a.user_id=?`).bind(user.id).first(),
+      env.DB.prepare('SELECT balance FROM card_wallets WHERE user_id=?').bind(user.id).first(),
+      env.DB.prepare('SELECT COUNT(*) AS owned_count,COALESCE(SUM(purchase_price),0) AS total_spent,COALESCE(SUM(refund_amount),0) AS total_refunded FROM card_ownership WHERE user_id=?').bind(user.id).first(),
+      env.DB.prepare(`SELECT h.*,a.name AS from_name,b.name AS to_name FROM card_switch_history h LEFT JOIN card_catalog a ON a.id=h.from_card_id LEFT JOIN card_catalog b ON b.id=h.to_card_id WHERE h.user_id=? ORDER BY h.created_at DESC LIMIT 20`).bind(user.id).all(),
+      env.DB.prepare(`SELECT o.id AS ownership_id,o.purchase_price,o.acquired_at,o.refund_amount,o.refunded_at,c.id AS card_id,c.name,c.franchise,c.image_url,c.rarity,CASE WHEN a.card_id IS NULL THEN 0 ELSE 1 END AS active FROM card_ownership o JOIN card_catalog c ON c.id=o.card_id LEFT JOIN active_cards a ON a.user_id=o.user_id AND a.card_id=o.card_id WHERE o.user_id=? ORDER BY active DESC,o.acquired_at DESC`).bind(user.id).all()
+    ]);
+    const nextFree = active ? addDaysIso(active.updated_at,30) : null;
+    const totalSpent = Number(totals?.total_spent||0);
+    const totalRefunded = Number(totals?.total_refunded||0);
+    return json({active:active||null,balance:Number(balance?.balance||0),ownedCount:Number(totals?.owned_count||0),totalSpent,totalRefunded,netSpent:Math.max(0,totalSpent-totalRefunded),lastSwitchAt:active?.updated_at||null,nextFreeSwitchAt:nextFree,ownedCards:owned.results||[],history:history.results||[]});
+  }
+
+  if (path === '/api/race-subraces' && method === 'GET') {
+    const authError = requireRole(user); if (authError) return authError;
+    const rows = await env.DB.prepare('SELECT id,race,name,description,image_url,sort_order FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all();
+    return json({subraces:rows.results||[]});
+  }
+  if (path === '/api/admin/race-subraces' && method === 'POST') {
+    const authError = requireRole(user,'master'); if (authError) return authError;
+    const data = await bodyJson(request)||{}; const race=safeText(data.race,50); const name=safeText(data.name,100);
+    if (!race || !name) return fail('Raça e sub-raça são obrigatórias.');
+    const id=uid();
+    await env.DB.prepare(`INSERT INTO race_subraces (id,race,name,description,image_url,sort_order,is_active) VALUES (?,?,?,?,?,?,1)
+      ON CONFLICT(race,name) DO UPDATE SET description=excluded.description,image_url=excluded.image_url,sort_order=excluded.sort_order,is_active=1,updated_at=datetime('now')`)
+      .bind(id,race,name,safeText(data.description,1500),safeImageUrl(data.image_url),asInt(data.sort_order,0)).run();
+    await audit(env,user,'race_subrace',`${race}:${name}`,'race_subrace_saved',{race,name});
+    return json({ok:true});
+  }
+
   if (path === '/api/cards' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
-    const rows = await env.DB.prepare(`SELECT c.*,o.custom_name,COALESCE(NULLIF(o.custom_name,''),c.name) AS display_name, CASE WHEN o.id IS NULL THEN 0 ELSE 1 END AS owned,
+    const rows = await env.DB.prepare(`SELECT c.*,o.custom_name,o.purchase_price,o.refunded_at,o.refund_amount,COALESCE(NULLIF(o.custom_name,''),c.name) AS display_name, CASE WHEN o.id IS NULL THEN 0 ELSE 1 END AS owned,
       CASE WHEN a.card_id IS NULL THEN 0 ELSE 1 END AS active
       FROM card_catalog c LEFT JOIN card_ownership o ON o.card_id=c.id AND o.user_id=?
       LEFT JOIN active_cards a ON a.card_id=c.id AND a.user_id=? WHERE c.available=1 ORDER BY c.name`).bind(user.id, user.id).all();
@@ -882,7 +1269,7 @@ async function api(request, env) {
     const card = await env.DB.prepare('SELECT * FROM card_catalog WHERE id=?').bind(cardId).first();
     if (!card) return fail('Card não encontrado.', 404);
     const reqs = await env.DB.prepare(`SELECT cr.*,rp.title AS rule_title FROM card_requirements cr LEFT JOIN rules_pages rp ON rp.id=cr.rule_page_id WHERE cr.card_id=? ORDER BY cr.sort_order,cr.title`).bind(cardId).all();
-    const ownership = await env.DB.prepare('SELECT id,acquired_at,acquisition_note,custom_name FROM card_ownership WHERE card_id=? AND user_id=?').bind(cardId, user.id).first();
+    const ownership = await env.DB.prepare('SELECT id,acquired_at,acquisition_note,custom_name,purchase_price,refunded_at,refund_amount FROM card_ownership WHERE card_id=? AND user_id=?').bind(cardId, user.id).first();
     let custom = { attributes: [], abilities: [], items: [] };
     if (ownership) {
       const [attributes, abilities, items] = await Promise.all([
@@ -907,7 +1294,7 @@ async function api(request, env) {
     if (!name) return fail('Informe o nome do card.');
     const id = uid();
     await env.DB.prepare('INSERT INTO card_catalog (id,name,franchise,description,image_url,ficha,rarity) VALUES (?,?,?,?,?,?,?)')
-      .bind(id, name, safeText(data.franchise, 100), safeText(data.description, 3000), safeHttpUrl(data.image_url), safeText(data.ficha, 10000), safeText(data.rarity, 40)).run();
+      .bind(id, name, safeText(data.franchise, 100), safeText(data.description, 3000), safeImageUrl(data.image_url), safeText(data.ficha, 10000), safeText(data.rarity, 40)).run();
     if (Array.isArray(data.requirements) && data.requirements.length) {
       await env.DB.batch(data.requirements.slice(0, 40).map((r, i) => env.DB.prepare(`INSERT INTO card_requirements (id,card_id,title,description,requirement_type,rule_page_id,external_url,sort_order)
         VALUES (?,?,?,?,?,?,?,?)`).bind(uid(), id, safeText(r.title, 120), safeText(r.description, 1000), safeText(r.requirement_type, 60), safeText(r.rule_page_id, 80) || null, safeHttpUrl(r.external_url), i)));
@@ -923,11 +1310,14 @@ async function api(request, env) {
     const owner = await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(userId).first();
     const card = await env.DB.prepare('SELECT id FROM card_catalog WHERE id=?').bind(cardId).first();
     if (!owner || !card) return fail('Jogador ou card não encontrado.', 404);
-    await env.DB.prepare('INSERT OR IGNORE INTO card_ownership (id,user_id,card_id,acquisition_note) VALUES (?,?,?,?)')
-      .bind(uid(), userId, cardId, safeText(data.note, 300)).run();
-    if (data.make_active === true) await env.DB.prepare('INSERT INTO active_cards (user_id,card_id) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET card_id=excluded.card_id,updated_at=datetime(\'now\')').bind(userId, cardId).run();
-    await audit(env, user, 'card_ownership', `${userId}:${cardId}`, 'card_assigned', { userId, cardId, active: data.make_active === true });
-    return json({ ok: true });
+    const price=Math.max(0,asInt(data.purchase_price,0));
+    await env.DB.prepare('INSERT OR IGNORE INTO card_ownership (id,user_id,card_id,acquisition_note,purchase_price) VALUES (?,?,?,?,?)')
+      .bind(uid(),userId,cardId,safeText(data.note,300),price).run();
+    await env.DB.prepare('UPDATE card_ownership SET acquisition_note=?,purchase_price=? WHERE user_id=? AND card_id=? AND refunded_at IS NULL').bind(safeText(data.note,300),price,userId,cardId).run();
+    let switchResult=null;
+    if(data.make_active===true) switchResult=await activateCardForUser(env,userId,cardId,user.id);
+    await audit(env,user,'card_ownership',`${userId}:${cardId}`,'card_assigned',{userId,cardId,active:data.make_active===true,purchasePrice:price});
+    return json({ok:true,switchResult});
   }
 
   const cardOwnershipUpdateMatch = path.match(/^\/api\/admin\/card-ownership\/([^/]+)$/);
@@ -962,9 +1352,9 @@ async function api(request, env) {
     const userId = safeText(data.user_id,80); const cardId = safeText(data.card_id,80);
     const owned = await env.DB.prepare('SELECT id FROM card_ownership WHERE user_id=? AND card_id=?').bind(userId,cardId).first();
     if (!owned) return fail('Esse jogador não possui o card selecionado.',404);
-    await env.DB.prepare(`INSERT INTO active_cards (user_id,card_id) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET card_id=excluded.card_id,updated_at=datetime('now')`).bind(userId,cardId).run();
-    await audit(env,user,'active_card',userId,'admin_active_card_changed',{cardId});
-    return json({ok:true});
+    const switchResult=await activateCardForUser(env,userId,cardId,user.id);
+    await audit(env,user,'active_card',userId,'admin_active_card_changed',{cardId,...switchResult});
+    return json({ok:true,...switchResult});
   }
 
   if (path === '/api/admin/card-character/attributes' && method === 'POST') {
@@ -1054,9 +1444,9 @@ async function api(request, env) {
     const data = await bodyJson(request); const cardId = safeText(data?.card_id, 80);
     const owned = await env.DB.prepare('SELECT id FROM card_ownership WHERE user_id=? AND card_id=?').bind(user.id, cardId).first();
     if (!owned) return fail('Você não possui esse card.', 403);
-    await env.DB.prepare('INSERT INTO active_cards (user_id,card_id) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET card_id=excluded.card_id,updated_at=datetime(\'now\')').bind(user.id, cardId).run();
-    await audit(env, user, 'active_card', user.id, 'active_card_changed', { cardId });
-    return json({ ok: true });
+    const switchResult=await activateCardForUser(env,user.id,cardId,user.id);
+    await audit(env,user,'active_card',user.id,'active_card_changed',{cardId,...switchResult});
+    return json({ok:true,...switchResult});
   }
 
   if (path === '/api/rules' && method === 'GET') {
@@ -1420,13 +1810,11 @@ async function api(request, env) {
   if (path === '/api/pets' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
     const rows = user.role === 'master'
-      ? await env.DB.prepare(`SELECT p.*,sc.name AS character_name,u.display_name AS player_name,cp.relationship FROM pets p
-        LEFT JOIN character_pets cp ON cp.pet_id=p.id LEFT JOIN scene_characters sc ON sc.id=cp.character_id
-        LEFT JOIN users u ON u.id=sc.user_id ORDER BY p.name`).all()
-      : await env.DB.prepare(`SELECT p.*,sc.name AS character_name,cp.relationship FROM pets p
-        JOIN character_pets cp ON cp.pet_id=p.id JOIN scene_characters sc ON sc.id=cp.character_id
-        WHERE sc.user_id=? ORDER BY p.name`).bind(user.id).all();
-    return json({ pets: rows.results || [] });
+      ? await env.DB.prepare(`SELECT p.*,cp.character_id,cp.is_public,sc.name AS character_name,u.display_name AS player_name,cp.relationship FROM pets p LEFT JOIN character_pets cp ON cp.pet_id=p.id LEFT JOIN scene_characters sc ON sc.id=cp.character_id LEFT JOIN users u ON u.id=sc.user_id ORDER BY p.name`).all()
+      : await env.DB.prepare(`SELECT p.*,cp.character_id,cp.is_public,sc.name AS character_name,cp.relationship FROM pets p JOIN character_pets cp ON cp.pet_id=p.id JOIN scene_characters sc ON sc.id=cp.character_id WHERE sc.user_id=? ORDER BY p.name`).bind(user.id).all();
+    const pets=[];
+    for(const pet of (rows.results||[])){const abilities=await env.DB.prepare('SELECT id,name,category,description FROM pet_abilities WHERE pet_id=? ORDER BY created_at DESC').bind(pet.id).all();pets.push({...pet,abilities:abilities.results||[]});}
+    return json({ pets });
   }
   if (path === '/api/admin/pets' && method === 'POST') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
@@ -1436,11 +1824,26 @@ async function api(request, env) {
     if(!char) return fail('Personagem não encontrado.',404);
     const id=uid();
     await env.DB.batch([
-      env.DB.prepare('INSERT INTO pets (id,name,species,description,capabilities_text,restrictions_text,created_by) VALUES (?,?,?,?,?,?,?)').bind(id,name,safeText(data.species,100),safeText(data.description,2000),safeText(data.capabilities_text,2000),safeText(data.restrictions_text,2000),user.id),
+      env.DB.prepare('INSERT INTO pets (id,name,species,description,capabilities_text,restrictions_text,image_url,created_by) VALUES (?,?,?,?,?,?,?,?)').bind(id,name,safeText(data.species,100),safeText(data.description,2000),safeText(data.capabilities_text,2000),safeText(data.restrictions_text,2000),safeImageUrl(data.image_url),user.id),
       env.DB.prepare('INSERT INTO character_pets (character_id,pet_id,relationship) VALUES (?,?,?)').bind(characterId,id,safeText(data.relationship,80)||'pet')
     ]);
     await audit(env,user,'pet',id,'pet_linked',{characterId,name});
     return json({ok:true,id},201);
+  }
+
+  if(path==='/api/admin/pet-abilities' && method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const data=await bodyJson(request)||{};const petId=safeText(data.pet_id,80);const name=safeText(data.name,120);
+    if(!petId||!name)return fail('Pet e nome da habilidade são obrigatórios.');
+    const pet=await env.DB.prepare('SELECT id,name FROM pets WHERE id=?').bind(petId).first();if(!pet)return fail('Pet não encontrado.',404);
+    const id=uid();await env.DB.prepare('INSERT INTO pet_abilities (id,pet_id,name,category,description,created_by) VALUES (?,?,?,?,?,?)').bind(id,petId,name,safeText(data.category,60)||'Habilidade',safeText(data.description,2000),user.id).run();
+    await audit(env,user,'pet_ability',id,'pet_ability_added',{petId,name});return json({ok:true,id},201);
+  }
+  const petAbilityDeleteMatch=path.match(/^\/api\/admin\/pet-abilities\/([^/]+)$/);
+  if(petAbilityDeleteMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(petAbilityDeleteMatch[1]);
+    const row=await env.DB.prepare('SELECT id,pet_id,name FROM pet_abilities WHERE id=?').bind(id).first();if(!row)return fail('Habilidade do pet não encontrada.',404);
+    await env.DB.prepare('DELETE FROM pet_abilities WHERE id=?').bind(id).run();await audit(env,user,'pet_ability',id,'pet_ability_removed',{petId:row.pet_id,name:row.name});return json({ok:true});
   }
 
   if (path === '/api/admin/audit' && method === 'GET') {
@@ -1468,8 +1871,9 @@ export default {
       if (!env.ASSETS) return new Response('Frontend assets binding is missing.', { status: 500 });
       return env.ASSETS.fetch(request);
     } catch (error) {
-      console.error('Hylex Worker error:', error);
-      return fail('Erro interno. Consulte os logs do Worker.', 500);
+      const diagnosticId=crypto.randomUUID();
+      console.error(JSON.stringify({component:'hylex-api',diagnosticId,path:url.pathname,method:request.method,errorName:error?.name||'Error',errorMessage:String(error?.message||error).slice(0,500),stack:String(error?.stack||'').slice(0,1800)}));
+      return json({error:'Erro interno. Consulte os logs do Worker.',diagnosticId},500);
     }
   }
 };

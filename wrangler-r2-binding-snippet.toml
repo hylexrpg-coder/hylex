@@ -1,0 +1,5 @@
+# Adicione este bloco ao FINAL do seu wrangler.toml existente.
+# Não substitua o arquivo atual: preserve name, main, D1 database_id e [assets].
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "hylex"
