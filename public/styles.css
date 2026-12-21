@@ -84,3 +84,125 @@
 
 .sql-migration{white-space:pre-wrap;overflow-wrap:anywhere;padding:13px;background:#090f1a;border:1px solid #34445d;border-radius:10px;color:#c8ddff;font-size:11px;line-height:1.6}
 .sidebar-collapsed #sidebar-collapse .icon{transform:rotate(180deg)}
+
+/* v0.1.6 — split navigation, mode switch, hidden/collapsed sidebar and character tools */
+.layout{grid-template-columns:258px minmax(0,1fr);transition:grid-template-columns .22s ease}
+.sidebar{display:flex;flex-direction:column;gap:0;padding:18px 13px 16px;overflow-y:auto;overflow-x:hidden}
+.side-brand-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 2px 15px;border-bottom:1px solid #202c40;margin-bottom:5px}
+.side-brand{padding:4px 7px 4px;min-width:0;display:flex;align-items:center;gap:10px}
+.sidebar-controls{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.sidebar-control{width:31px;height:31px;display:grid;place-items:center;padding:0;border:1px solid #2d3b52;background:#101a29;color:#9eacc2;border-radius:9px}
+.sidebar-control:hover{background:#1b2a40;color:#fff;border-color:#657d9e}
+.sidebar-control.close:hover{background:#41232c;color:#ffc0c6;border-color:#81434d}
+.sidebar-mode-label{margin:13px 9px 2px;padding:7px 9px;border:1px solid #32435b;border-radius:8px;background:linear-gradient(90deg,#1d2b40,#151f2f);color:#d4bc8a;font-size:9px;font-weight:900;letter-spacing:1.8px}
+.side-section{margin-top:12px;padding:10px 11px 7px;border-top:1px solid #1d293c;color:#667891;font-size:9px;letter-spacing:1.8px}
+.nav{gap:4px;padding:0 3px}
+.nav button{min-height:40px;position:relative;border-radius:10px;padding:9px 11px;transition:background .16s,border-color .16s,color .16s}
+.nav button.active{background:linear-gradient(100deg,#263750,#182537);border-color:#405574;color:#fff;box-shadow:inset 2px 0 0 var(--gold)}
+.nav .nav-icon{width:22px;height:22px;display:grid;place-items:center;flex:0 0 22px;color:#91a4bf}
+.nav button.active .nav-icon{color:var(--gold)}
+.nav-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-bottom{margin-top:auto;padding:12px 10px 9px}
+.side-status{display:grid;gap:4px;overflow:hidden;margin-bottom:9px}
+.side-status strong{letter-spacing:1px;font-size:10px}
+.side-status span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logout-button{justify-content:flex-start!important;padding:9px 11px!important}
+.main{min-width:0}
+.topbar{height:72px;padding:0 clamp(14px,2.4vw,34px);gap:14px;background:rgba(9,14,23,.92);border-bottom:1px solid #263249;box-shadow:0 8px 24px #00000018;z-index:15}
+.topbar-left{display:flex;align-items:center;gap:12px;min-width:0}
+.topbar-heading{min-width:0;display:grid;gap:3px}
+.topbar-kicker{font-size:8px;letter-spacing:2px;color:#71839d;font-weight:900}
+.topbar h1{font-size:16px;letter-spacing:.1px;line-height:1.2}
+.top-meta{display:flex;align-items:center;justify-content:flex-end;gap:13px;min-width:0}
+.mode-switch{display:flex;align-items:center;gap:3px;padding:4px;border:1px solid #2a3850;background:#0d1522;border-radius:999px;box-shadow:inset 0 1px 4px #0006}
+.mode-switch button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 13px;border:1px solid transparent;border-radius:999px;background:transparent;color:#91a0b7;font-size:11px;font-weight:900;letter-spacing:.35px;transition:all .16s}
+.mode-switch button:hover{color:white;background:#1a273b}
+.mode-switch button.active.card-active{color:#f0dcff;background:linear-gradient(135deg,#46315e,#2a213d);border-color:#6c5487;box-shadow:0 3px 12px #8c5ec226}
+.mode-switch button.active.scene-active{color:#f3dfb4;background:linear-gradient(135deg,#4b3d27,#30281d);border-color:#846b41;box-shadow:0 3px 12px #d7b77720}
+.profile-avatar-button{position:relative;width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;padding:2px;border:1px solid #425574;background:linear-gradient(145deg,#25354d,#121c2c);border-radius:50%;color:var(--gold);box-shadow:0 0 0 3px #ffffff04;transition:transform .16s,border-color .16s}
+.profile-avatar-button:hover{transform:translateY(-1px);border-color:var(--gold)}
+.profile-avatar-button .avatar{width:34px;height:34px;border-radius:50%;background:linear-gradient(145deg,#4b3c2a,#29364b);color:#f0d8a3;font-size:12px}
+.profile-online{position:absolute;right:0;bottom:0;width:10px;height:10px;background:#71d6a0;border:2px solid #0b111d;border-radius:50%}
+.sidebar-open{display:none;width:36px;height:36px;align-items:center;justify-content:center;padding:0}
+.sidebar-hidden{grid-template-columns:minmax(0,1fr)}
+.sidebar-hidden #sidebar{display:none}
+.sidebar-hidden .sidebar-open{display:inline-flex}
+.sidebar-collapsed{grid-template-columns:78px minmax(0,1fr)}
+.sidebar-collapsed .sidebar{padding:14px 8px 12px;overflow-x:visible}
+.sidebar-collapsed .side-brand-row{display:flex;flex-direction:column;gap:9px;padding-bottom:11px}
+.sidebar-collapsed .side-brand{justify-content:center;padding:3px 0}
+.sidebar-collapsed .brand-copy,.sidebar-collapsed .side-section,.sidebar-collapsed .sidebar-mode-label,.sidebar-collapsed .nav-label,.sidebar-collapsed .side-status{display:none}
+.sidebar-collapsed .sidebar-controls{justify-content:center;gap:3px}
+.sidebar-collapsed .sidebar-control{width:27px;height:27px}
+.sidebar-collapsed .nav{padding:0 1px;gap:6px}
+.sidebar-collapsed .nav button{justify-content:center;width:100%;height:43px;padding:9px 5px;gap:0;border-radius:11px}
+.sidebar-collapsed .nav .nav-icon{width:24px;height:24px;flex-basis:24px}
+.sidebar-collapsed .nav button:hover{background:#1d2d43}
+.sidebar-collapsed .side-bottom{padding:7px 2px;background:transparent;border:0}
+.sidebar-collapsed .side-bottom .logout-button{justify-content:center!important;padding:9px 4px!important}
+.sidebar-collapsed .side-bottom .logout-button .nav-label{display:none}
+.sidebar-collapsed .side-brand .brand-mark-mini{width:39px;height:39px}
+.character-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,410px),1fr));gap:15px;align-items:start}
+.scene-character-panel{padding:18px;overflow:hidden}
+.character-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:13px}
+.character-card-head h2{font-size:18px;margin:5px 0 4px}
+.character-card-head p{font-size:11px;margin:0}
+.scene-character-art{display:block;width:100%;max-height:185px;object-fit:cover;border-radius:12px;margin:0 0 13px;border:1px solid #2c3a50}
+.stat-section-label{margin:13px 0 8px;color:#7488a5;font-size:9px;font-weight:900;letter-spacing:1.7px}
+.character-stat-grid{gap:7px}
+.character-stat-grid>div{min-width:0}
+.character-backstory{margin:13px 0 0;white-space:pre-wrap}
+.character-subsection{margin-top:15px;padding-top:13px;border-top:1px solid #253148}
+.character-subsection .panel-head{margin-bottom:9px}
+.ability-list{display:grid;gap:8px}
+.ability-row{padding:9px 10px;border:1px solid #28374d;background:#0d1624;border-radius:10px}
+.ability-row>strong{font-size:12px;margin-right:8px}
+.ability-row .hint{margin:6px 0 0}
+.mini-inventory{display:grid;gap:6px}
+.mini-inventory>div{display:flex;justify-content:space-between;gap:12px;padding:7px 9px;background:#0d1624;border:1px solid #26344a;border-radius:8px;font-size:11px}
+.mini-inventory strong{color:#d9c18f;white-space:nowrap}
+.character-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+.character-actions .btn{display:inline-flex;align-items:center;gap:7px}
+.master-character-tools{margin-top:13px;border-top:1px solid #26334a;padding-top:11px}
+.master-character-tools summary{display:flex;align-items:center;gap:7px;cursor:pointer;color:#d5bd8f;font-size:11px;font-weight:900;list-style:none}
+.master-character-tools summary::-webkit-details-marker{display:none}
+.master-tools-content{padding-top:10px}
+.quick-adjust-form,.ability-form{padding:10px;border:1px solid #2b3a52;background:#0d1624;border-radius:11px}
+.quick-adjust-form .field,.ability-form .field{margin:5px 0}
+.statement-filter{max-width:460px;margin:10px 0}
+.money-positive{color:var(--green)!important;font-weight:900}
+.money-negative{color:var(--red)!important;font-weight:900}
+.bank-separation{display:flex;flex-direction:column;justify-content:center}
+@media(max-width:760px){
+  .layout,.layout.sidebar-collapsed,.layout.sidebar-hidden{grid-template-columns:minmax(0,1fr)}
+  .sidebar{position:fixed;z-index:30;left:-290px;top:0;width:270px;height:100dvh;transition:left .22s,padding .2s;box-shadow:var(--shadow)}
+  .sidebar.open{left:0}
+  .sidebar-collapsed .sidebar{padding:18px 13px 16px}
+  .sidebar-collapsed .side-brand-row{display:flex;flex-direction:row;justify-content:space-between}
+  .sidebar-collapsed .brand-copy,.sidebar-collapsed .side-section,.sidebar-collapsed .sidebar-mode-label,.sidebar-collapsed .nav-label,.sidebar-collapsed .side-status{display:block}
+  .sidebar-collapsed .side-brand{justify-content:flex-start;padding:4px 7px}
+  .sidebar-collapsed .sidebar-controls{flex-direction:row}
+  .sidebar-collapsed .nav{padding:0 3px}
+  .sidebar-collapsed .nav button{justify-content:flex-start;width:100%;height:auto;padding:9px 11px;gap:11px}
+  .sidebar-collapsed .nav .nav-icon{width:22px;height:22px;flex-basis:22px}
+  .sidebar-collapsed .side-bottom{padding:12px 10px 9px;border:1px solid var(--line);background:#101827}
+  .sidebar-collapsed .side-bottom .logout-button{justify-content:flex-start!important;padding:9px 11px!important}
+  .sidebar-collapsed .side-bottom .logout-button .nav-label{display:inline}
+  .sidebar-open{display:none!important}
+  .mobile-menu{display:inline-flex}
+  .topbar{height:66px;padding:0 12px;gap:8px}
+  .topbar-kicker{display:none}
+  .topbar h1{font-size:14px}
+  .top-meta{gap:8px}
+  .mode-switch{gap:1px;padding:3px}
+  .mode-switch button{min-height:31px;padding:6px 9px;font-size:10px;gap:4px}
+  .mode-switch button .icon{width:13px;height:13px}
+  .profile-avatar-button{width:38px;height:38px;flex-basis:38px}
+  .profile-avatar-button .avatar{width:30px;height:30px}
+  .content{padding:20px 13px 40px}
+  .character-grid{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.layout,.sidebar,.mode-switch button{transition:none}}
+
+/* Fechar a lateral remove também o espaço reservado à faixa minimizada. */
+.sidebar-hidden.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}

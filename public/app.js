@@ -1,6 +1,6 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
-const state = { user: null, profile: null, page: 'dashboard', academyUrl: '', bootstrapConfigured: false, schemaReady: null, missingTables: [], missingColumns: [], cardDetails: null, ruleFocus: null, players: [], characters: [], sceneList: [], rules: [], createdPlayerCredential: null };
+const state = { user: null, profile: null, page: 'dashboard', mode: localStorage.getItem('hylex.mode') === 'card' ? 'card' : 'scene', inventoryTargetCharacter: '', walletStatementUser: '', academyUrl: '', bootstrapConfigured: false, schemaReady: null, missingTables: [], missingColumns: [], cardDetails: null, ruleFocus: null, players: [], characters: [], characterAbilities: [], inventoryItems: [], sceneList: [], rules: [], createdPlayerCredential: null };
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate = value => value ? new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', {dateStyle:'short',timeStyle:'short'}) : '—';
@@ -59,7 +59,13 @@ function icon(name, size = 18) {
     copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
     check:'<path d="m5 12 4 4L19 6"/>',
     chevron:'<path d="m9 18 6-6-6-6"/>',
-    shield:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>'
+    shield:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+    close:'<path d="M18 6 6 18M6 6l12 12"/>',
+    panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M12 8h5M12 12h5M12 16h3"/>',
+    cardMode:'<rect x="4" y="3" width="13" height="18" rx="2"/><path d="M8 7h5M8 11h5M8 15h3M17 7h3v14h-3"/>',
+    sceneMode:'<path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/><path d="M9 10h.01M15 10h.01"/>',
+    wand:'<path d="m15 4 5 5M4 20 18 6M6 18l-2-2M9 15l-2-2M12 12l-2-2M17 3l1-2M21 7l2-1M20 12l2 1"/>',
+    clipboard:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M8 10h8M8 14h8M8 18h5"/>'
   };
   return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || '<circle cx="12" cy="12" r="9"/>'}</svg>`;
 }
@@ -73,7 +79,7 @@ async function boot() {
     state.missingTables = Array.isArray(status.missingTables) ? status.missingTables : [];
     state.missingColumns = Array.isArray(status.missingColumns) ? status.missingColumns : [];
     if (!status.initialized) return renderSetup();
-    if (state.missingColumns.length) return renderMigrationRequired();
+    if (state.missingColumns.length || state.missingTables.length) return renderMigrationRequired();
     try {
       const me = await api('/api/me');
       state.user = me.user; state.profile = me; if (me.mustChangePassword) return renderForcePasswordChange(); return renderShell();
@@ -94,8 +100,30 @@ function renderSetup() {
     <button class="btn primary block" type="submit" ${state.schemaReady ? '' : 'disabled'}>Criar administrador</button><p class="hint">A conta criada terá acesso de Mestre. Não compartilhe essa senha.</p></form></div>`;
 }
 function renderMigrationRequired() {
-  app.innerHTML = `<div class="auth-wrap"><div class="auth-card"><div class="brand">HYLEX VERSE</div><div class="subbrand">ATUALIZAÇÃO DO BANCO</div><h1>Uma migration precisa ser aplicada</h1><p class="muted">O Worker foi atualizado, mas o banco D1 ainda não possui as colunas necessárias para o novo sistema de senhas provisórias.</p><div class="notice">Colunas pendentes: <strong>${esc(state.missingColumns.join(', '))}</strong></div><p class="hint">Na Cloudflare, abra D1 → seu banco → Console e execute uma única vez:</p><pre class="sql-migration">ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1));
-ALTER TABLE users ADD COLUMN temporary_password_used INTEGER NOT NULL DEFAULT 0 CHECK (temporary_password_used IN (0,1));</pre><button class="btn secondary block" type="button" id="copy-migration">${icon('copy',16)} Copiar SQL</button><p class="hint">Depois atualize esta página. Não execute a migration duas vezes.</p></div></div>`;
+  const statements = [];
+  if (state.missingColumns.includes('users.must_change_password')) statements.push('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1));');
+  if (state.missingColumns.includes('users.temporary_password_used')) statements.push('ALTER TABLE users ADD COLUMN temporary_password_used INTEGER NOT NULL DEFAULT 0 CHECK (temporary_password_used IN (0,1));');
+  if (state.missingTables.includes('scene_character_abilities')) statements.push(`CREATE TABLE IF NOT EXISTS scene_character_abilities (
+  id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL REFERENCES scene_characters(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'Habilidade',
+  description TEXT NOT NULL DEFAULT '',
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_scene_character_abilities_character
+  ON scene_character_abilities(character_id, created_at DESC);`);
+  if (state.missingTables.includes('auth_login_attempts')) statements.push(`CREATE TABLE IF NOT EXISTS auth_login_attempts (
+  id TEXT PRIMARY KEY,
+  username_key TEXT NOT NULL,
+  ip_key TEXT NOT NULL,
+  attempted_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_auth_login_attempts_username ON auth_login_attempts(username_key, attempted_at);
+CREATE INDEX IF NOT EXISTS idx_auth_login_attempts_ip ON auth_login_attempts(ip_key, attempted_at);`);
+  const sql = statements.join('\n\n');
+  app.innerHTML = `<div class="auth-wrap"><div class="auth-card"><div class="brand">HYLEX VERSE</div><div class="subbrand">ATUALIZAÇÃO DO BANCO</div><h1>Atualização do D1 necessária</h1><p class="muted">O Worker detectou uma atualização de banco pendente. Execute o SQL abaixo uma única vez no Console do D1 antes de continuar.</p><div class="notice">Tabelas pendentes: <strong>${esc(state.missingTables.join(', ') || 'nenhuma')}</strong><br>Colunas pendentes: <strong>${esc(state.missingColumns.join(', ') || 'nenhuma')}</strong></div><p class="hint">Cloudflare → D1 → seu banco → Console:</p><pre class="sql-migration" id="migration-sql">${esc(sql)}</pre><button class="btn secondary block" type="button" id="copy-migration">${icon('copy',16)} Copiar SQL</button><p class="hint">Depois atualize esta página. Não execute novamente quando a tabela e as colunas já existirem.</p></div></div>`;
 }
 
 function renderLogin() {
@@ -112,27 +140,37 @@ function renderForcePasswordChange() {
     <div class="notice blue">A senha provisória já foi consumida no primeiro login. Se você sair antes de salvar, peça ao Mestre para gerar outra.</div><button class="btn primary block" type="submit">Salvar minha senha e entrar</button><button class="btn ghost block" type="button" id="logout" style="margin-top:8px">Sair</button></form></div>`;
 }
 
-const navItems = [
-  {section:'GERAL',items:[['dashboard','Visão geral']]},
-  {section:'CENA',items:[['character','Personagem'],['wallet-scene','Banco de Cena'],['inventory','Inventário'],['crafting','Crafting e receitas'],['bosses','Bosses e monstros'],['missions','Missões'],['pets','Pets'],['scenes','Cenas']]},
-  {section:'CARD',items:[['cards','Coleção e fichas'],['wallet-card','Banco de Card'],['arcade','Arcade'],['arena','Arena'],['teams','Times'],['events','Eventos']]},
-  {section:'COMUNIDADE',items:[['players','Encontrar jogadores'],['rules','Regras e Academia']]},
-  {section:'ADMINISTRAÇÃO',items:[['audit','Auditoria']]},
-  {section:'CONTA',items:[['profile','Meu perfil']]}
+const commonNav = [
+  {section:'INÍCIO',items:[['dashboard','Visão geral']]},
+  {section:'COMUNIDADE',items:[['players','Encontrar jogadores'],['rules','Regras e instruções']]},
+  {section:'ADMINISTRAÇÃO',items:[['audit','Auditoria']]}
 ];
-const titles = {dashboard:'Visão geral',character:'Personagem de Cena',crafting:'Crafting e receitas',bosses:'Bosses e monstros',missions:'Missões',pets:'Pets','wallet-scene':'Banco de Cena','wallet-card':'Banco de Card',inventory:'Inventário',scenes:'Cenas',cards:'Coleção e fichas',arcade:'Arcade',arena:'Arena semanal',teams:'Times',events:'Eventos',players:'Encontrar jogadores',rules:'Regras e instruções',audit:'Auditoria',profile:'Meu perfil'};
-
+const modeNav = {
+  scene:[{section:'CENA · NARRATIVA',items:[['character','Personagem e ficha'],['wallet-scene','Banco e extrato'],['inventory','Inventário'],['crafting','Crafting e receitas'],['bosses','Bosses e monstros'],['missions','Missões'],['pets','Pets e companheiros'],['scenes','Cenas e rodadas']]}],
+  card:[{section:'CARD · COLEÇÃO',items:[['cards','Coleção e fichas'],['wallet-card','Banco e extrato'],['arcade','Arcade'],['arena','Arena semanal'],['teams','Times'],['events','Eventos']]}]
+};
+const pageModes = {character:'scene','wallet-scene':'scene',inventory:'scene',crafting:'scene',bosses:'scene',missions:'scene',pets:'scene',scenes:'scene',cards:'card','wallet-card':'card',arcade:'card',arena:'card',teams:'card',events:'card'};
+const titles = {dashboard:'Visão geral',character:'Personagem de Cena',crafting:'Crafting e receitas',bosses:'Bosses e monstros',missions:'Missões',pets:'Pets','wallet-scene':'Banco de Cena', 'wallet-card':'Banco de Card',inventory:'Inventário',scenes:'Cenas',cards:'Coleção e fichas',arcade:'Arcade',arena:'Arena semanal',teams:'Times',events:'Eventos',players:'Encontrar jogadores',rules:'Regras e instruções',audit:'Auditoria',profile:'Meu perfil'};
+function setMode(mode) {
+  if (!['scene','card'].includes(mode)) return;
+  state.mode = mode;
+  localStorage.setItem('hylex.mode', mode);
+  if (pageModes[state.page] && pageModes[state.page] !== mode) state.page = mode === 'scene' ? 'character' : 'cards';
+  renderShell();
+}
 function renderShell() {
   const isMaster = state.user.role === 'master';
   const collapsed = window.innerWidth > 760 && localStorage.getItem('hylex.sidebarCollapsed') === 'true';
-  const visibleSections = navItems.map(section=>`<div class="side-section">${section.section}</div><nav class="nav">${section.items.filter(([key])=>key!=='audit'||isMaster).map(([key,label])=>{
+  const hidden = window.innerWidth > 760 && localStorage.getItem('hylex.sidebarHidden') === 'true';
+  const groups = [...commonNav.slice(0,1), ...modeNav[state.mode], ...commonNav.slice(1)];
+  const visibleSections = groups.map(section=>`<div class="side-section">${section.section}</div><nav class="nav">${section.items.filter(([key])=>key!=='audit'||isMaster).map(([key,label])=>{
     const iconName = key.startsWith('wallet') ? 'wallet' : key;
-    return `<button data-nav="${key}" class="${state.page===key?'active':''}" title="${esc(label)}" aria-label="${esc(label)}"><span class="nav-icon">${icon(iconName,18)}</span><span class="nav-label">${label}</span><span class="mode-tag">${key==='character'||key==='inventory'||key==='scenes'||key==='wallet-scene'?'CENA':key==='cards'||key==='wallet-card'||key==='arena'||key==='arcade'||key==='teams'||key==='events'?'CARD':''}</span></button>`;
+    return `<button data-nav="${key}" class="${state.page===key?'active':''}" title="${esc(label)}" aria-label="${esc(label)}"><span class="nav-icon">${icon(iconName,18)}</span><span class="nav-label">${label}</span></button>`;
   }).join('')}</nav>`).join('');
-  app.innerHTML = `<div class="layout${collapsed?' sidebar-collapsed':''}" id="app-layout"><aside class="sidebar" id="sidebar"><div class="side-brand"><div class="brand-mark-mini">H</div><div class="brand-copy"><div class="brand">HYLEX VERSE</div><div class="subbrand">RPG MANAGEMENT SYSTEM</div></div></div>
-    ${visibleSections}
+  app.innerHTML = `<div class="layout${collapsed?' sidebar-collapsed':''}${hidden?' sidebar-hidden':''}" id="app-layout"><aside class="sidebar" id="sidebar"><div class="side-brand-row"><div class="side-brand"><div class="brand-mark-mini">H</div><div class="brand-copy"><div class="brand">HYLEX VERSE</div><div class="subbrand">RPG MANAGEMENT SYSTEM</div></div></div><div class="sidebar-controls"><button class="sidebar-control" id="sidebar-collapse" title="Minimizar / expandir barra lateral" aria-label="Minimizar / expandir barra lateral">${icon('collapse',17)}</button><button class="sidebar-control close" id="sidebar-hide" title="Fechar barra lateral" aria-label="Fechar barra lateral">${icon('close',17)}</button></div></div>
+    <div class="sidebar-mode-label">${state.mode==='scene'?'MODO CENA':'MODO CARD'}</div>${visibleSections}
     <div class="side-bottom"><div class="side-status"><strong>${isMaster?'MODO MESTRE':'MODO JOGADOR'}</strong><span>${esc(state.user.display_name)} • Conta protegida</span></div><button class="btn ghost small block logout-button" id="logout" title="Sair">${icon('logout',16)}<span class="nav-label">Sair</span></button></div>
-    </aside><main class="main"><header class="topbar"><div class="topbar-left"><button class="btn ghost small mobile-menu" id="menu-toggle" aria-label="Abrir menu">${icon('menu',18)}</button><button class="btn ghost small desktop-collapse" id="sidebar-collapse" aria-label="Recolher ou expandir menu" title="Recolher ou expandir menu">${icon('collapse',18)}</button><h1>${esc(titles[state.page] || 'Hylex Verse')}</h1></div><div class="top-meta"><span class="badge ${isMaster?'gold':'green'}">${isMaster?'MESTRE':'JOGADOR'}</span><button class="profile-chip" data-nav="profile" title="Ver meu perfil"><div class="avatar">${esc(initials(state.user.display_name))}</div><span class="profile-chip-copy"><strong>${esc(state.user.display_name)}</strong><small>Meu perfil</small></span>${icon('chevron',15)}</button></div></header><section class="content" id="page-content"><div class="empty">Carregando...</div></section></main></div>`;
+    </aside><main class="main"><header class="topbar"><div class="topbar-left"><button class="btn ghost small mobile-menu" id="menu-toggle" aria-label="Abrir menu">${icon('menu',18)}</button><button class="btn ghost small sidebar-open" id="sidebar-open" aria-label="Abrir barra lateral" title="Abrir barra lateral">${icon('panel',18)}</button><div class="topbar-heading"><span class="topbar-kicker">HYLEX VERSE</span><h1>${esc(titles[state.page] || 'Hylex Verse')}</h1></div></div><div class="top-meta"><div class="mode-switch" role="group" aria-label="Alternar modalidade"><button type="button" data-mode-switch="card" class="${state.mode==='card'?'active card-active':''}">${icon('cardMode',15)}<span>Card</span></button><button type="button" data-mode-switch="scene" class="${state.mode==='scene'?'active scene-active':''}">${icon('sceneMode',15)}<span>Cena</span></button></div><button class="profile-avatar-button" data-nav="profile" title="Meu perfil" aria-label="Abrir meu perfil"><span class="avatar">${esc(initials(state.user.display_name))}</span><span class="profile-online"></span></button></div></header><section class="content" id="page-content"><div class="empty">Carregando...</div></section></main></div>`;
   loadPage();
 }
 
@@ -182,36 +220,50 @@ async function pageDashboard() {
 function stat(label,value,foot){return `<div class="stat"><div class="stat-label">${esc(label)}</div><div class="stat-value">${fmtMoney(value)}</div><div class="stat-foot">${esc(foot)}</div></div>`;}
 
 async function pageCharacter() {
-  const d = await api('/api/characters'); state.characters = d.characters;
+  const [d, abilityData, inventoryData] = await Promise.all([api('/api/characters'), api('/api/character-abilities'), api('/api/inventory')]);
+  state.characters = d.characters; state.characterAbilities = abilityData.abilities || []; state.inventoryItems = inventoryData.items || [];
   const players = state.user.role==='master' ? await api('/api/admin/players') : null;
+  const master = state.user.role === 'master';
   if (!d.characters.length) {
-    const playerOptions = players ? players.players.map(p=>({value:p.id,label:p.display_name})):[];
-    return `${pageHeader('MODO CENA','Seu personagem','O personagem de Cena é criado pelo jogador e possui evolução, atributos e inventário próprios.')}
-      <div class="panel"><div class="panel-head"><h2>Criar personagem de Cena</h2></div><form id="scene-character-form" class="form-grid">${players?selectField('Vincular ao jogador','user_id',playerOptions):''}${field('Nome do personagem','name','text','','required')}${field('Raça','race')}${field('Classe','character_class')}${field('Imagem (URL opcional)','image_url','url')}<div class="full">${textarea('História / descrição','backstory')}</div><div class="full"><button class="btn primary" type="submit">Criar ficha</button></div></form><p class="hint">A ficha inicia com HP 100, Força/Resistência/Inteligência/Percepção em 10 e Vigor em 100. O Mestre controla alterações posteriores.</p></div>`;
+    const playerOptions = players ? players.players.map(p=>({value:p.id,label:p.display_name})) : [];
+    return `${pageHeader('MODO CENA','Seu personagem','O personagem de Cena é criado pelo próprio jogador e possui evolução, atributos e inventário independentes.')}
+      <div class="panel"><div class="panel-head"><h2>Criar personagem de Cena</h2></div><form id="scene-character-form" class="form-grid">${players?selectField('Vincular ao jogador','user_id',playerOptions):''}${field('Nome do personagem','name','text','','required')}${field('Raça','race')}${field('Classe','character_class')}${field('Imagem (URL opcional)','image_url','url')}<div class="full">${textarea('História / descrição','backstory')}</div><div class="full"><button class="btn primary" type="submit">Criar ficha</button></div></form><p class="hint">A ficha inicia com HP 100, atributos principais em 10 e Vigor em 100.</p></div>`;
   }
-  return `${pageHeader('MODO CENA','Personagem e ficha','A ficha de Cena é independente do personagem Card.')}
-    <div class="grid ${state.user.role==='master'?'two':'two'}">${d.characters.map(ch=>`<div class="panel"><div class="panel-head"><div><span class="eyebrow">${esc(ch.player_name || state.user.display_name)}</span><h2 style="margin-top:5px">${esc(ch.name)}</h2></div><span class="badge green">${esc(ch.state)}</span></div>${ch.image_url?`<img src="${esc(ch.image_url)}" alt="Personagem" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin-bottom:12px" onerror="this.style.display='none'">`:''}<p class="muted">${esc(ch.race || 'Raça não definida')} • ${esc(ch.character_class || 'Classe não definida')}</p><div class="grid three">${miniStat('HP',ch.hp)}${miniStat('FOR',ch.strength)}${miniStat('RES',ch.physical_resistance)}${miniStat('VIG',ch.vigor)}${miniStat('INT',ch.intelligence)}${miniStat('PER',ch.perception)}</div><div class="divider"></div><div class="grid three">${miniStat('Fome',ch.hunger)}${miniStat('Sede',ch.thirst)}${miniStat('Sono',ch.sleep)}</div>${ch.backstory?`<p class="hint" style="margin-top:14px">${esc(ch.backstory)}</p>`:''}</div>`).join('')}</div>
-    ${state.user.role==='master'?`<div class="panel" style="margin-top:15px"><h2>Cadastrar personagem para outro jogador</h2><form id="scene-character-form" class="form-grid">${selectField('Jogador','user_id',players.players.filter(p=>!d.characters.some(c=>c.user_id===p.id)).map(p=>({value:p.id,label:p.display_name})))}${field('Nome do personagem','name','text','','required')}${field('Raça','race')}${field('Classe','character_class')}${field('Imagem (URL)','image_url','url')}<div class="full">${textarea('História / descrição','backstory')}</div><div class="full"><button class="btn primary">Criar ficha</button></div></form></div>
-    <div class="panel" style="margin-top:15px"><h2>Alterar atributos e barras</h2><p class="hint">Informe valores exatos aprovados pelo Mestre. Vigor e barras de sobrevivência variam de 0 a 100.</p><form id="attribute-form" class="form-grid">${selectField('Personagem','character_id',d.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name}`})))}${field('HP atual','hp','number')}${field('HP máximo','hp_max','number')}${field('Força','strength','number')}${field('Resistência física','physical_resistance','number')}${field('Vigor (0–100)','vigor','number')}${field('Inteligência','intelligence','number')}${field('Percepção','perception','number')}${field('Fome (0–100)','hunger','number')}${field('Sede (0–100)','thirst','number')}${field('Sono (0–100)','sleep','number')}<div class="full"><button class="btn primary">Salvar valores informados</button></div></form></div>
-    <div class="panel" style="margin-top:15px"><h2>Registrar padrão de atributo secreto</h2><p class="hint">Somente o Mestre pode consultar e registrar estas observações. Não são exibidas aos jogadores.</p><form id="secret-form" class="form-grid">${selectField('Personagem','character_id',d.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name}`})))}${selectField('Atributo observado','attribute_key',[{value:'vitalidade',label:'Vitalidade'},{value:'resistencia_a_dor',label:'Resistência à dor'},{value:'ossos_reforcados',label:'Ossos reforçados'},{value:'controle_de_si',label:'Controle de si'},{value:'instinto',label:'Instinto'},{value:'precisao',label:'Precisão'}])}<div class="full">${textarea('Observação confidencial','observation','','required')}</div><div class="full"><button class="btn secondary">Registrar observação secreta</button></div></form><div class="divider"></div><h3>Desbloqueio aprovado pelo Mestre</h3><form id="secret-unlock-form" class="form-grid">${selectField('Personagem','character_id',d.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name}`})))}${selectField('Atributo','attribute_key',[{value:'vitalidade',label:'Vitalidade'},{value:'resistencia_a_dor',label:'Resistência à dor'},{value:'ossos_reforcados',label:'Ossos reforçados'},{value:'controle_de_si',label:'Controle de si'},{value:'instinto',label:'Instinto'},{value:'precisao',label:'Precisão'}])}<div class="full">${textarea('Justificativa / observação do Mestre','notes')}</div><div class="full"><button class="btn primary">Confirmar desbloqueio</button></div></form></div>`:''}`;
+  const attributeOptions = [{value:'hp',label:'HP atual'},{value:'hp_max',label:'HP máximo'},{value:'strength',label:'Força'},{value:'physical_resistance',label:'Resistência física'},{value:'vigor',label:'Vigor'},{value:'intelligence',label:'Inteligência'},{value:'perception',label:'Percepção'},{value:'hunger',label:'Fome'},{value:'thirst',label:'Sede'},{value:'sleep',label:'Sono'}];
+  const cards = d.characters.map(ch=>{
+    const abilities = state.characterAbilities.filter(a=>a.character_id===ch.id);
+    const items = state.inventoryItems.filter(i=>i.character_id===ch.id);
+    const abilityList = abilities.length ? `<div class="ability-list">${abilities.map(a=>`<div class="ability-row"><strong>${esc(a.name)}</strong><span class="badge">${esc(a.category||'Habilidade')}</span>${a.description?`<p class="hint">${esc(a.description)}</p>`:''}</div>`).join('')}</div>` : '<p class="hint">Nenhuma habilidade adicional cadastrada.</p>';
+    return `<article class="panel scene-character-panel"><div class="character-card-head"><div><span class="eyebrow">${esc(ch.player_name || state.user.display_name)}</span><h2>${esc(ch.name)}</h2><p class="muted">${esc(ch.race || 'Raça não definida')} · ${esc(ch.character_class || 'Classe não definida')}</p></div><span class="badge green">${esc(ch.state)}</span></div>${ch.image_url?`<img src="${esc(ch.image_url)}" alt="Personagem" class="scene-character-art" onerror="this.style.display='none'">`:''}<div class="stat-section-label">ATRIBUTOS</div><div class="grid three character-stat-grid">${miniStat('HP',ch.hp)}${miniStat('FOR',ch.strength)}${miniStat('RES',ch.physical_resistance)}${miniStat('VIG',ch.vigor)}${miniStat('INT',ch.intelligence)}${miniStat('PER',ch.perception)}</div><div class="stat-section-label">SOBREVIVÊNCIA</div><div class="grid three character-stat-grid">${miniStat('Fome',ch.hunger)}${miniStat('Sede',ch.thirst)}${miniStat('Sono',ch.sleep)}</div>${ch.backstory?`<p class="hint character-backstory">${esc(ch.backstory)}</p>`:''}<div class="character-subsection"><div class="panel-head"><h3>Habilidades</h3><span class="badge">${abilities.length}</span></div>${abilityList}</div><div class="character-subsection"><div class="panel-head"><h3>Inventário</h3><span class="badge">${items.length} tipos de item</span></div>${items.length?`<div class="mini-inventory">${items.map(i=>`<div><span>${esc(i.item_name)}</span><strong>× ${i.quantity}</strong></div>`).join('')}</div>`:'<p class="hint">Nenhum item registrado.</p>'}</div><div class="character-actions"><button class="btn secondary small" data-copy-character="${ch.id}">${icon('clipboard',15)} Copiar FP + Inventário</button>${master?`<button class="btn ghost small" data-inventory-character="${ch.id}">${icon('inventory',15)} Adicionar item</button>`:''}</div>${master?`<details class="master-character-tools"><summary>${icon('wand',15)} Ferramentas do Mestre</summary><div class="master-tools-content"><form class="quick-adjust-form form-grid" data-character-adjust="${ch.id}">${selectField('Atributo','field',attributeOptions)}${field('Pontos (+/-)','delta','number','1','step="1" required')}<div class="full"><button class="btn secondary small">Aplicar ajuste</button></div></form><div class="divider"></div><form class="ability-form form-grid" data-character-ability="${ch.id}"><input type="hidden" name="character_id" value="${ch.id}">${field('Nome da habilidade','name','text','','required')}${field('Categoria','category','text','Habilidade')}<div class="full">${textarea('Descrição / funcionamento','description')}</div><div class="full"><button class="btn primary small">Adicionar habilidade</button></div></form></div></details>`:''}</article>`;
+  }).join('');
+  return `${pageHeader('MODO CENA','Personagens e fichas','Consulte, copie e administre fichas completas. O Mestre pode ajustar atributos, adicionar habilidades e encaminhar itens ao inventário.')}
+    <div class="character-grid">${cards}</div>
+    ${master?`<div class="panel" style="margin-top:16px"><h2>Cadastrar personagem para outro jogador</h2><form id="scene-character-form" class="form-grid">${selectField('Jogador','user_id',players.players.filter(p=>!d.characters.some(c=>c.user_id===p.id)).map(p=>({value:p.id,label:p.display_name})))}${field('Nome do personagem','name','text','','required')}${field('Raça','race')}${field('Classe','character_class')}${field('Imagem (URL)','image_url','url')}<div class="full">${textarea('História / descrição','backstory')}</div><div class="full"><button class="btn primary">Criar ficha</button></div></form></div>
+    <div class="panel" style="margin-top:16px"><h2>Registrar padrão de atributo secreto</h2><p class="hint">Somente o Mestre pode consultar e registrar estas observações. Não são exibidas aos jogadores.</p><form id="secret-form" class="form-grid">${selectField('Personagem','character_id',d.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name}`})))}${selectField('Atributo observado','attribute_key',[{value:'vitalidade',label:'Vitalidade'},{value:'resistencia_a_dor',label:'Resistência à dor'},{value:'ossos_reforcados',label:'Ossos reforçados'},{value:'controle_de_si',label:'Controle de si'},{value:'instinto',label:'Instinto'},{value:'precisao',label:'Precisão'}])}<div class="full">${textarea('Observação confidencial','observation','','required')}</div><div class="full"><button class="btn secondary">Registrar observação secreta</button></div></form><div class="divider"></div><h3>Desbloqueio aprovado pelo Mestre</h3><form id="secret-unlock-form" class="form-grid">${selectField('Personagem','character_id',d.characters.map(c=>({value:c.id,label:`${c.name} — ${c.player_name}`})))}${selectField('Atributo','attribute_key',[{value:'vitalidade',label:'Vitalidade'},{value:'resistencia_a_dor',label:'Resistência à dor'},{value:'ossos_reforcados',label:'Ossos reforçados'},{value:'controle_de_si',label:'Controle de si'},{value:'instinto',label:'Instinto'},{value:'precisao',label:'Precisão'}])}<div class="full">${textarea('Justificativa / observação do Mestre','notes')}</div><div class="full"><button class="btn primary">Confirmar desbloqueio</button></div></form></div>`:''}`;
 }
 function miniStat(label,value){return `<div style="padding:9px;background:#0c1421;border-radius:10px"><div class="muted" style="font-size:9px">${label}</div><strong style="font:600 15px Orbitron">${value ?? '—'}</strong></div>`;}
 
 async function pageWallet(mode) {
-  const d = await api('/api/wallets'); const isScene=mode==='scene'; const balance=isScene?d.scene:d.card; const tx=d.transactions.filter(x=>x.mode===mode);
+  const d = await api('/api/wallets'); const isScene=mode==='scene'; const balance=isScene?d.scene:d.card;
   const admin = state.user.role==='master';
   const players=admin?await api('/api/admin/players'):null; const allWallets=admin?await api(`/api/admin/wallets?mode=${mode}`):null;
-  return `${pageHeader(isScene?'MODO CENA':'MODO CARD',isScene?'Banco de Cena':'Banco de Card',`Economia exclusiva de ${isScene?'Cena':'Card'}. Os saldos das duas modalidades nunca são compartilhados.`)}
-    <div class="grid two"><div class="stat"><div class="stat-label">SALDO DISPONÍVEL</div><div class="stat-value">${fmtMoney(balance)}</div><div class="stat-foot">Créditos internos • ${isScene?'Cena':'Card'}</div></div><div class="panel"><h2>Separação de economias</h2><p class="hint">${isScene?`Banco de Card: ${fmtMoney(d.card)} créditos. Este valor não está disponível em Cena.`:`Banco de Cena: ${fmtMoney(d.scene)} créditos. Este valor não está disponível em Card.`}</p></div></div>
-    ${admin?`<div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Registrar movimentação</h2><span class="badge gold">Somente Mestre</span></div><form id="wallet-form" class="form-grid">${selectField('Jogador','user_id',players.players.map(p=>({value:p.id,label:p.display_name})))}${field('Valor (+ crédito / - débito)','delta','number','0','required step="1"')}${field('Motivo','reason','text','','required') }<div class="full"><input type="hidden" name="mode" value="${mode}"><button class="btn primary">Confirmar movimentação</button></div></form></div>`:''}
-    ${admin?`<div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Saldo de todos os jogadores</h2><span class="badge">${allWallets.wallets.length} carteiras</span></div>${allWallets.wallets.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Jogador</th><th>Usuário</th><th>Saldo ${isScene?'Cena':'Card'}</th></tr></thead><tbody>${allWallets.wallets.map(w=>`<tr><td>${esc(w.display_name)}</td><td>@${esc(w.username)}</td><td>${fmtMoney(w.balance)}</td></tr>`).join('')}</tbody></table></div>`:empty('Nenhuma carteira cadastrada.')}</div>`:''}
-    <div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Extrato recente</h2><span class="badge">${tx.length} registros</span></div>${tx.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Motivo</th><th>Variação</th><th>Saldo após</th></tr></thead><tbody>${tx.map(t=>`<tr><td>${fmtDate(t.created_at)}</td><td>${esc(t.reason)}</td><td style="color:${t.delta>=0?'var(--green)':'var(--red)'}">${t.delta>0?'+':''}${fmtMoney(t.delta)}</td><td>${fmtMoney(t.balance_after)}</td></tr>`).join('')}</tbody></table></div>`:empty('Nenhuma movimentação registrada.')}</div>`;
+  let statement = {transactions:d.transactions.filter(x=>x.mode===mode), user:null};
+  if (admin && players.players.length) {
+    if (!players.players.some(p=>p.id===state.walletStatementUser)) state.walletStatementUser=players.players[0].id;
+    if (state.walletStatementUser) statement=await api(`/api/admin/wallet-transactions?mode=${mode}&user_id=${encodeURIComponent(state.walletStatementUser)}&limit=250`);
+  }
+  const statementRows = statement.transactions || [];
+  return `${pageHeader(isScene?'MODO CENA':'MODO CARD',isScene?'Banco de Cena':'Banco de Card',`Consulte saldo e extrato detalhado. A economia de ${isScene?'Cena':'Card'} é independente da outra modalidade.`)}
+    <div class="grid two"><div class="stat"><div class="stat-label">SALDO DISPONÍVEL</div><div class="stat-value">${fmtMoney(balance)}</div><div class="stat-foot">Créditos internos · ${isScene?'Cena':'Card'}</div></div><div class="panel bank-separation"><span class="eyebrow">ECONOMIAS INDEPENDENTES</span><h2>${isScene?'Banco de Card':'Banco de Cena'}</h2><p class="hint">${isScene?`Seu saldo na modalidade Card é ${fmtMoney(d.card)} créditos. Ele não é compartilhado com Cena.`:`Seu saldo na modalidade Cena é ${fmtMoney(d.scene)} créditos. Ele não é compartilhado com Card.`}</p></div></div>
+    ${admin?`<div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Registrar movimentação</h2><span class="badge gold">Somente Mestre</span></div><form id="wallet-form" class="form-grid">${selectField('Jogador','user_id',players.players.map(p=>({value:p.id,label:p.display_name})))}${field('Valor (+ crédito / - débito)','delta','number','0','required step="1"')}${field('Motivo','reason','text','','required')}<div class="full"><input type="hidden" name="mode" value="${mode}"><button class="btn primary">Confirmar movimentação</button></div></form></div>`:''}
+    ${admin?`<div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Saldo das contas</h2><span class="badge">${allWallets.wallets.length} jogadores</span></div>${allWallets.wallets.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Jogador</th><th>Usuário</th><th>Saldo ${isScene?'Cena':'Card'}</th></tr></thead><tbody>${allWallets.wallets.map(w=>`<tr><td>${esc(w.display_name)}</td><td>@${esc(w.username)}</td><td>${fmtMoney(w.balance)}</td></tr>`).join('')}</tbody></table></div>`:empty('Nenhuma carteira cadastrada.')}</div>`:''}
+    <div class="panel bank-statement" style="margin-top:15px"><div class="panel-head"><div><span class="eyebrow">MOVIMENTAÇÕES</span><h2>Extrato da conta</h2></div><span class="badge">${statementRows.length} registros</span></div>${admin?`<div class="statement-filter">${selectField('Conta do jogador','wallet_extract_user',players.players.map(p=>({value:p.id,label:`${p.display_name} (@${p.username})`})),state.walletStatementUser)}</div><p class="hint">Selecione uma conta para consultar créditos, débitos, motivos e saldo após cada movimentação.</p>`:`<p class="hint">Este extrato mostra as movimentações da sua própria conta.</p>`}${statementRows.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Descrição / motivo</th><th>Movimentação</th><th>Saldo após</th><th>Registrado por</th></tr></thead><tbody>${statementRows.map(t=>`<tr><td>${fmtDate(t.created_at)}</td><td>${esc(t.reason)}</td><td class="${t.delta>=0?'money-positive':'money-negative'}">${t.delta>0?'+':''}${fmtMoney(t.delta)}</td><td>${fmtMoney(t.balance_after)}</td><td>${esc(t.created_by_name||'Sistema')}</td></tr>`).join('')}</tbody></table></div>`:empty('Ainda não há movimentações nesta conta.')}</div>`;
 }
 
 async function pageInventory() {
   const [d,charData]=await Promise.all([api('/api/inventory'),api('/api/characters')]); const chars=charData.characters; state.characters=chars;
   return `${pageHeader('MODO CENA','Inventário','Itens e recursos pertencem aos personagens de Cena. O Mestre registra concessões e perdas.')}
-    ${state.user.role==='master'?`<div class="panel"><div class="panel-head"><h2>Adicionar item</h2><span class="badge gold">Mestre</span></div><form id="inventory-form" class="form-grid">${selectField('Personagem','character_id',chars.map(c=>({value:c.id,label:`${c.name} — ${c.player_name||''}`})))}${field('Nome do item','item_name','text','','required')}${field('Categoria','category','text','Recurso')}${field('Quantidade','quantity','number','1','min="1" required')}<div class="full">${textarea('Descrição','description')}</div><div class="full"><button class="btn primary">Adicionar ao inventário</button></div></form></div>`:''}
+    ${state.user.role==='master'?`<div class="panel"><div class="panel-head"><h2>Adicionar item</h2><span class="badge gold">Mestre</span></div><form id="inventory-form" class="form-grid">${selectField('Personagem','character_id',chars.map(c=>({value:c.id,label:`${c.name} — ${c.player_name||''}`})),state.inventoryTargetCharacter)}${field('Nome do item','item_name','text','','required')}${field('Categoria','category','text','Recurso')}${field('Quantidade','quantity','number','1','min="1" required')}<div class="full">${textarea('Descrição','description')}</div><div class="full"><button class="btn primary">Adicionar ao inventário</button></div></form></div>`:''}
     <div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Itens registrados</h2><span class="badge">${d.items.length}</span></div>${d.items.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Personagem</th>${state.user.role==='master'?'<th>Jogador</th>':''}<th>Item</th><th>Categoria</th><th>Quantidade</th><th>Descrição</th></tr></thead><tbody>${d.items.map(i=>`<tr><td>${esc(i.character_name)}</td>${state.user.role==='master'?`<td>${esc(i.player_name)}</td>`:''}<td>${esc(i.item_name)}</td><td>${esc(i.category)}</td><td>${i.quantity}</td><td>${esc(i.description)}</td></tr>`).join('')}</tbody></table></div>`:empty('Nenhum item cadastrado ainda.')}</div>`;
 }
 
@@ -296,7 +348,7 @@ async function pageEvents() {
 async function pagePlayers() {
   const d=await api('/api/players'); const players=d.players;
   return `${pageHeader('COMUNIDADE','Encontrar jogadores','Pesquise os participantes e encontre pessoas por nome, personagem ou equipe. Contatos só aparecem quando autorizados.')}
-    ${state.user.role==='master'?`<div class="panel" style="margin-bottom:15px"><div class="panel-head"><h2>Cadastrar jogador</h2><span class="badge gold">Acesso inicial</span></div><form id="player-form" class="form-grid">${field('Nome de usuário','username','text','','required minlength="3" maxlength="40" autocomplete="off"')}${field('Nome de exibição','display_name','text','','required maxlength="80"')}<div class="full"><button class="btn primary">Criar conta e gerar senha provisória</button></div></form><p class="hint">Uma senha aleatória será gerada pelo servidor e exibida uma única vez. No primeiro login, o jogador será obrigado a criar sua própria senha.</p>${state.createdPlayerCredential?`<div class="credential-box"><div><span class="badge green">Conta criada</span><h3>${esc(state.createdPlayerCredential.displayName)}</h3><p class="hint">Usuário: <strong>${esc(state.createdPlayerCredential.username)}</strong></p></div><label class="credential-label">Senha provisória — copie e entregue em particular</label><div class="credential-row"><code id="temp-password-value">${esc(state.createdPlayerCredential.password)}</code><button type="button" class="btn secondary small" data-copy-temp>${icon('copy',15)} Copiar</button></div><button type="button" class="btn ghost small" data-dismiss-temp>Fechar esta senha</button></div>`:''}</div>`:''}
+    ${state.user.role==='master'?`<div class="panel" style="margin-bottom:15px"><div class="panel-head"><h2>Cadastrar jogador</h2><span class="badge gold">Acesso inicial</span></div><form id="player-form" class="form-grid">${field('Nome de usuário','username','text','','required minlength="3" maxlength="40" autocomplete="off"')}${field('Nome de exibição','display_name','text','','required maxlength="80"')}${field('Nome do personagem (base da senha)','temporary_name','text','','placeholder="Ex.: Gojo"')}<div class="full"><button class="btn primary">Criar conta e gerar senha provisória</button></div></form><p class="hint">A senha inicial será simples, formada pelo nome do personagem + três números (ex.: Gojo123). Ela só funciona no primeiro acesso; depois o jogador cria sua senha pessoal. O nome de usuário poderá ser alterado pelo jogador no perfil.</p>${state.createdPlayerCredential?`<div class="credential-box"><div><span class="badge green">Conta criada</span><h3>${esc(state.createdPlayerCredential.displayName)}</h3><p class="hint">Usuário: <strong>${esc(state.createdPlayerCredential.username)}</strong></p></div><label class="credential-label">Senha provisória — copie e entregue em particular</label><div class="credential-row"><code id="temp-password-value">${esc(state.createdPlayerCredential.password)}</code><button type="button" class="btn secondary small" data-copy-temp>${icon('copy',15)} Copiar</button></div><button type="button" class="btn ghost small" data-dismiss-temp>Fechar esta senha</button></div>`:''}</div>`:''}
     <div class="panel"><div class="field"><label for="player-search">Pesquisar</label><input id="player-search" placeholder="Nome, usuário, personagem ou time..."></div><div class="list" id="players-list">${players.length?players.map(p=>playerRow(p)).join(''):empty('Nenhum jogador cadastrado.')}</div></div>`;
 }
 
@@ -321,19 +373,35 @@ function pageProfile() {
   const p=state.profile?.user||{};
   const scene=state.profile?.sceneCharacter;
   const card=state.profile?.activeCard;
-  return `${pageHeader('CONTA','Meu perfil','Consulte seus dados de jogador e atualize suas informações de contato.')}
+  return `${pageHeader('CONTA','Meu perfil','Gerencie seu nome de usuário, identificação e informações de contato.')}
     <div class="profile-overview panel"><div class="profile-avatar-large">${esc(initials(p.display_name||p.username))}</div><div class="profile-overview-main"><span class="badge ${p.role==='master'?'gold':'green'}">${p.role==='master'?'MESTRE':'JOGADOR'}</span><h2>${esc(p.display_name||'Jogador')}</h2><p class="muted">@${esc(p.username||'')}</p><small class="muted">Membro desde ${fmtDate(p.created_at)}</small></div></div>
     <div class="grid two profile-characters"><div class="panel"><span class="eyebrow">MODO CENA</span><h3>${esc(scene?.name||'Personagem não criado')}</h3><p class="hint">${scene?`${esc(scene.race||'Raça não definida')} • ${esc(scene.character_class||'Classe não definida')}`:'Seu personagem criado por você aparecerá aqui.'}</p></div><div class="panel"><span class="eyebrow">MODO CARD</span><h3>${esc(card?.name||'Nenhum card ativo')}</h3><p class="hint">${card?esc(card.franchise||'Personagem da ficção'):'Seu card ativo aparecerá aqui.'}</p></div></div>
-    <div class="panel"><div class="panel-head"><h2>Dados e contato</h2><span class="badge">Conta pessoal</span></div><form id="profile-form">${field('Nome de exibição','display_name','text',p.display_name||'')}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}<label class="inline" style="font-size:12px;color:#c1cadd;margin:10px 0"><input type="checkbox" name="whatsapp_visible" ${p.whatsapp_visible?'checked':''}> Permitir que outros jogadores vejam meu WhatsApp</label><p class="hint">O número é armazenado criptografado no banco. Só será compartilhado no diretório quando você autorizar.</p><button class="btn primary">Salvar perfil</button></form></div>`;
+    <div class="panel"><div class="panel-head"><h2>Dados da conta e contato</h2><span class="badge">Conta pessoal</span></div><form id="profile-form">${field('Nome de usuário (pode alterar)','username','text',p.username||'','required minlength="3" maxlength="40" autocomplete="username"')}${field('Nome de exibição','display_name','text',p.display_name||'')}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}<label class="inline" style="font-size:12px;color:#c1cadd;margin:10px 0"><input type="checkbox" name="whatsapp_visible" ${p.whatsapp_visible?'checked':''}> Permitir que outros jogadores vejam meu WhatsApp</label><p class="hint">O nome de usuário deve ser único. O número é armazenado criptografado e só será compartilhado no diretório quando você autorizar.</p><button class="btn primary">Salvar perfil</button></form></div>`;
 }
 
 // Delegated interaction handlers keep the app lightweight and avoid inline script injection.
 document.addEventListener('click', async event => {
+  const modeButton = event.target.closest('[data-mode-switch]');
+  if (modeButton) { setMode(modeButton.dataset.modeSwitch); return; }
   const nav = event.target.closest('[data-nav]');
-  if (nav) { state.page=nav.dataset.nav; state.cardDetails=null; $('#sidebar')?.classList.remove('open'); renderShell(); return; }
+  if (nav) { state.page=nav.dataset.nav; state.cardDetails=null; $('#sidebar')?.classList.remove('open'); if(pageModes[state.page]) { state.mode=pageModes[state.page]; localStorage.setItem('hylex.mode',state.mode); } renderShell(); return; }
   if (event.target.closest('#menu-toggle')) { $('#sidebar')?.classList.toggle('open'); return; }
-  if (event.target.closest('#copy-migration')) { const sql='ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1));'; try { await navigator.clipboard.writeText(sql); toast('SQL da migration copiado.'); } catch { toast('Selecione e copie o SQL exibido.',true); } return; }
+  if (event.target.closest('#sidebar-open')) { localStorage.setItem('hylex.sidebarHidden','false'); $('#app-layout')?.classList.remove('sidebar-hidden'); return; }
+  if (event.target.closest('#sidebar-hide')) { if(window.innerWidth<=760){ $('#sidebar')?.classList.remove('open'); return; } localStorage.setItem('hylex.sidebarHidden','true'); $('#app-layout')?.classList.add('sidebar-hidden'); $('#sidebar')?.classList.remove('open'); return; }
+  if (event.target.closest('#copy-migration')) { const sql=$('#migration-sql')?.textContent||''; try { await navigator.clipboard.writeText(sql); toast('SQL da migration copiado.'); } catch { toast('Selecione e copie o SQL exibido.',true); } return; }
   if (event.target.closest('#sidebar-collapse')) { const layout=$('#app-layout'); layout?.classList.toggle('sidebar-collapsed'); localStorage.setItem('hylex.sidebarCollapsed', layout?.classList.contains('sidebar-collapsed')?'true':'false'); return; }
+  const copyCharacter = event.target.closest('[data-copy-character]');
+  if (copyCharacter) {
+    const id=copyCharacter.dataset.copyCharacter; const ch=state.characters.find(c=>c.id===id);
+    if(!ch){toast('Ficha não encontrada.',true);return;}
+    const abilities=state.characterAbilities.filter(a=>a.character_id===id);
+    const items=state.inventoryItems.filter(i=>i.character_id===id);
+    const textOut=[`FICHA DE PERSONAGEM — ${ch.name}`,`Jogador: ${ch.player_name||state.user.display_name}`,`Estado: ${ch.state||'—'}`,`Raça: ${ch.race||'—'}`,`Classe: ${ch.character_class||'—'}`,`HP: ${ch.hp??'—'} / ${ch.hp_max??'—'}`,`Força: ${ch.strength??'—'}`,`Resistência física: ${ch.physical_resistance??'—'}`,`Vigor: ${ch.vigor??'—'}`,`Inteligência: ${ch.intelligence??'—'}`,`Percepção: ${ch.perception??'—'}`,`Fome: ${ch.hunger??'—'} | Sede: ${ch.thirst??'—'} | Sono: ${ch.sleep??'—'}`,`História: ${ch.backstory||'—'}`,'','HABILIDADES',...(abilities.length?abilities.map(a=>`- ${a.name} (${a.category||'Habilidade'}): ${a.description||'Sem descrição'}`):['- Nenhuma habilidade adicional cadastrada']),'','INVENTÁRIO',...(items.length?items.map(i=>`- ${i.item_name} x${i.quantity} [${i.category||'Item'}]${i.description?` — ${i.description}`:''}`):['- Vazio'])].join('\n');
+    try { await navigator.clipboard.writeText(textOut); toast('Ficha e inventário copiados!'); } catch { const box=document.createElement('textarea'); box.value=textOut; document.body.append(box); box.select(); const ok=document.execCommand('copy'); box.remove(); toast(ok?'Ficha e inventário copiados!':'Não foi possível copiar automaticamente.',!ok); }
+    return;
+  }
+  const inventoryCharacter = event.target.closest('[data-inventory-character]');
+  if(inventoryCharacter){state.inventoryTargetCharacter=inventoryCharacter.dataset.inventoryCharacter;state.page='inventory';setMode('scene');return;}
   const resetTemp=event.target.closest('[data-reset-temp]');
   if(resetTemp){try{const result=await api(`/api/admin/players/${encodeURIComponent(resetTemp.dataset.resetTemp)}/temporary-password`,{method:'POST',body:{}});state.createdPlayerCredential={username:result.username,displayName:result.displayName,password:result.temporaryPassword};toast('Nova senha provisória criada. A senha anterior foi invalidada.');loadPage();}catch(e){toast(e.message,true);}return;}
   if (event.target.closest('[data-dismiss-temp]')) { state.createdPlayerCredential=null; loadPage(); return; }
@@ -397,6 +465,14 @@ document.addEventListener('submit', async event => {
       $('#engine-preview-result').innerHTML=`<div class="divider"></div><div class="notice blue"><strong>${esc(r.outcome)}</strong> — ${r.raw} ${r.modifier>=0?'+':''}${r.modifier} = ${r.final}<br>Desequilíbrio: ${a.imbalance} • Custo de vigor: ${a.vigorCost} • Vigor após a ação (prévia): ${a.vigorAfter}<br>Redução de dano por resistência: ${a.resistanceReductionPercent}% • Custo potencial de HP em ataque forte: ${a.hpCostPercent}% do HP máximo<br>Chance calculada de fratura em falha: ${a.fractureChancePercent}% • Ferimento grave: ${a.severeInjury?'sim':'não'}<br>Debuffs atuais — vigor: ${a.vigorPenalty}%, fome: ${a.hungerPenalty}%, sede: ${a.thirstPenalty}%, sono: ${a.sleepPenalty}%<br>Sobrevivência (${s.hours}h) — fome ${s.hungerBefore} → ${s.hungerAfterPreview}; sede ${s.thirstBefore} → ${s.thirstAfterPreview}; sono ${s.sleepBefore} → ${s.sleepAfterPreview}.<br>${esc(result.warning)}</div>`;
       if(submit){submit.disabled=false;submit.textContent='Calcular prévia';}return;
     }
+    if(form.matches('[data-character-adjust]')){
+      const characterId=form.dataset.characterAdjust;
+      await api(`/api/admin/characters/${encodeURIComponent(characterId)}/adjust`,{method:'POST',body:{field:values.field,delta:Number(values.delta)}});
+      toast('Atributo ajustado e registrado no histórico.');loadPage();return;
+    }
+    if(form.matches('[data-character-ability]')){
+      await api('/api/admin/character-abilities',{method:'POST',body:values});toast('Habilidade adicionada à ficha.');loadPage();return;
+    }
     if(form.id==='attribute-form'){
       const {character_id,...raw}=values;const data=Object.fromEntries(Object.entries(raw).filter(([,v])=>v!=='' ).map(([k,v])=>[k,Number(v)]));
       await api(`/api/admin/characters/${character_id}/attributes`,{method:'PATCH',body:data});toast('Ficha atualizada.');loadPage();return;
@@ -405,7 +481,7 @@ document.addEventListener('submit', async event => {
       await api('/api/admin/wallet-transactions',{method:'POST',body:{...values,delta:Number(values.delta)}});toast('Movimentação registrada.');loadPage();return;
     }
     if(form.id==='inventory-form'){
-      await api('/api/admin/inventory',{method:'POST',body:{...values,quantity:Number(values.quantity)}});toast('Item adicionado.');loadPage();return;
+      await api('/api/admin/inventory',{method:'POST',body:{...values,quantity:Number(values.quantity)}});state.inventoryTargetCharacter='';toast('Item adicionado.');loadPage();return;
     }
     if(form.id==='recipe-form'){
       values.ingredients=(values.ingredients_text||'').split('\n').map(x=>x.trim()).filter(Boolean).map(line=>{const [item_name,quantity]=line.split('|').map(v=>v.trim());return {item_name,quantity:Number(quantity)}});delete values.ingredients_text;
@@ -454,12 +530,16 @@ document.addEventListener('submit', async event => {
     }
     if(form.id==='profile-form'){
       values.whatsapp_visible=form.elements.whatsapp_visible.checked;
-      await api('/api/profile',{method:'PATCH',body:values});state.profile=await api('/api/me');toast('Perfil atualizado.');loadPage();return;
+      await api('/api/profile',{method:'PATCH',body:values});state.profile=await api('/api/me');state.user=state.profile.user;toast('Perfil atualizado.');renderShell();return;
     }
   } catch(error){
     if(form.id==='setup-form'){const box=$('#setup-error');if(box)box.innerHTML=`<div class="notice" role="alert"><strong>Não foi possível criar a conta.</strong><br>${esc(error.message)}<br><small>Confira também o estado de BOOTSTRAP_SECRET mostrado acima.</small></div>`;}
     else toast(error.message,true);
   } finally {if(submit){submit.disabled=false;submit.textContent=form.id==='setup-form'?'Criar administrador':(form.id==='login-form'?'Entrar':'Salvar');}}
+});
+
+document.addEventListener('change', event => {
+  if(event.target.name==='wallet_extract_user') { state.walletStatementUser=event.target.value; loadPage(); }
 });
 
 document.addEventListener('input', event => {

@@ -117,12 +117,11 @@ function secureShuffle(array) {
   }
   return out;
 }
-function generateTemporaryPassword() {
-  const groups = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#$%*-_'];
-  const all = groups.join('');
-  const chars = groups.map(group => group[randomBelow(group.length)]);
-  while (chars.length < 18) chars.push(all[randomBelow(all.length)]);
-  return secureShuffle(chars).join('');
+function generateTemporaryPassword(characterName = 'Hylex') {
+  // Senha provisória intencionalmente simples: nome do personagem + três dígitos.
+  // Ela é de uso único e o primeiro login exige a definição de uma senha pessoal forte.
+  const base = safeText(characterName, 40).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 20) || 'Hylex';
+  return `${base}${String(100 + randomBelow(900))}`;
 }
 async function ensureArenaSeason(env) {
   const week = currentWeek();
@@ -170,7 +169,7 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     // Report only the presence of required tables; never expose credentials or secret values.
-    const requiredTables = ['users', 'sessions', 'scene_wallets', 'card_wallets', 'audit_logs'];
+    const requiredTables = ['users', 'sessions', 'scene_wallets', 'card_wallets', 'audit_logs', 'scene_character_abilities', 'auth_login_attempts'];
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -201,7 +200,7 @@ async function api(request, env) {
     }));
     logSetup('attempt_started');
     try {
-      const requiredTables = ['users', 'sessions', 'scene_wallets', 'card_wallets', 'audit_logs'];
+      const requiredTables = ['users', 'sessions', 'scene_wallets', 'card_wallets', 'audit_logs', 'scene_character_abilities', 'auth_login_attempts'];
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -282,8 +281,21 @@ async function api(request, env) {
     const data = await bodyJson(request);
     const username = safeText(data?.username, 80);
     const password = String(data?.password || '');
+    const usernameKey = await sha256(username.toLowerCase());
+    const clientIp = request.headers.get('CF-Connecting-IP') || 'unknown';
+    const ipKey = await sha256(clientIp);
+    await env.DB.prepare(`DELETE FROM auth_login_attempts WHERE attempted_at < datetime('now','-1 day')`).run();
+    const attempts = await env.DB.prepare(`SELECT
+      (SELECT COUNT(*) FROM auth_login_attempts WHERE username_key=? AND attempted_at > datetime('now','-15 minutes')) AS username_attempts,
+      (SELECT COUNT(*) FROM auth_login_attempts WHERE ip_key=? AND attempted_at > datetime('now','-15 minutes')) AS ip_attempts`).bind(usernameKey, ipKey).first();
+    if (Number(attempts?.username_attempts || 0) >= 8 || Number(attempts?.ip_attempts || 0) >= 30) {
+      return fail('Muitas tentativas de acesso. Aguarde 15 minutos antes de tentar novamente.', 429);
+    }
     const user = await env.DB.prepare(`SELECT id,username,display_name,password_hash,role,status,must_change_password,temporary_password_used FROM users WHERE username=? COLLATE NOCASE`).bind(username).first();
-    if (!user || user.status !== 'active' || !(await verifyPassword(password, user.password_hash))) return fail('Usuário ou senha inválidos.', 401);
+    if (!user || user.status !== 'active' || !(await verifyPassword(password, user.password_hash))) {
+      await env.DB.prepare('INSERT INTO auth_login_attempts (id,username_key,ip_key) VALUES (?,?,?)').bind(uid(), usernameKey, ipKey).run();
+      return fail('Usuário ou senha inválidos.', 401);
+    }
     if (user.must_change_password && user.temporary_password_used) return fail('Esta senha provisória já foi utilizada. Solicite ao Mestre uma nova senha provisória.', 409);
     const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
     const token = bytesToBase64(tokenBytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
@@ -300,6 +312,7 @@ async function api(request, env) {
       throw error;
     }
     await getOrCreateWallets(env, user.id);
+    await env.DB.prepare('DELETE FROM auth_login_attempts WHERE username_key=?').bind(usernameKey).run();
     const { password_hash, ...safeUser } = user;
     return json({ ok: true, user: safeUser, mustChangePassword: Boolean(user.must_change_password) }, 200, { 'set-cookie': cookieHeader(token, SESSION_DAYS * 86400) });
   }
@@ -347,16 +360,27 @@ async function api(request, env) {
   if (path === '/api/profile' && method === 'PATCH') {
     const authError = requireRole(user); if (authError) return authError;
     const data = await bodyJson(request);
+    const username = safeText(data?.username, 40);
     const displayName = safeText(data?.display_name, 80);
     const phone = safeText(data?.whatsapp, 30).replace(/[^+0-9]/g, '');
     const visible = data?.whatsapp_visible === true ? 1 : 0;
+    if (username && !/^[a-zA-Z0-9_.-]{3,40}$/.test(username)) return fail('Nome de usuário inválido. Use de 3 a 40 caracteres: letras sem acento, números, ponto, _ ou hífen.');
+    if (username) {
+      const duplicate = await env.DB.prepare('SELECT id FROM users WHERE username=? COLLATE NOCASE AND id<>?').bind(username, user.id).first();
+      if (duplicate) return fail('Este nome de usuário já está em uso. Escolha outro.', 409);
+    }
     let encrypted = null;
     if (phone) {
       try { encrypted = await encryptContact(phone, env); } catch (e) { return fail(e.message, 503); }
     }
-    await env.DB.prepare('UPDATE users SET display_name=?, whatsapp=?, whatsapp_visible=? WHERE id=?')
-      .bind(displayName || user.display_name, encrypted, visible, user.id).run();
-    await audit(env, user, 'user', user.id, 'profile_updated', { display_name: displayName, whatsapp_visible: !!visible });
+    try {
+      await env.DB.prepare('UPDATE users SET username=?, display_name=?, whatsapp=?, whatsapp_visible=? WHERE id=?')
+        .bind(username || user.username, displayName || user.display_name, encrypted, visible, user.id).run();
+    } catch (e) {
+      if (/UNIQUE|constraint/i.test(String(e?.message || ''))) return fail('Este nome de usuário já está em uso. Escolha outro.', 409);
+      throw e;
+    }
+    await audit(env, user, 'user', user.id, 'profile_updated', { username: username || user.username, display_name: displayName, whatsapp_visible: !!visible });
     return json({ ok: true });
   }
 
@@ -408,7 +432,7 @@ async function api(request, env) {
     if (!/^[a-zA-Z0-9_.-]{3,40}$/.test(username)) return fail('Nome de usuário inválido.');
     if (!displayName) return fail('Informe o nome de exibição.');
     // Generate a one-time credential on the server; it is returned only in this response.
-    const temporaryPassword = generateTemporaryPassword();
+    const temporaryPassword = generateTemporaryPassword(data?.temporary_name || displayName);
     const id = uid();
     try {
       const passwordHash = await hashPassword(temporaryPassword);
@@ -434,9 +458,13 @@ async function api(request, env) {
   if (temporaryResetMatch && method === 'POST') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
     const playerId = decodeURIComponent(temporaryResetMatch[1]);
-    const target = await env.DB.prepare("SELECT id,username,display_name FROM users WHERE id=? AND role='player'").bind(playerId).first();
+    const target = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,
+      COALESCE(NULLIF(sc.name,''),NULLIF(cc.name,''),u.display_name) AS temporary_name
+      FROM users u LEFT JOIN scene_characters sc ON sc.user_id=u.id
+      LEFT JOIN active_cards ac ON ac.user_id=u.id LEFT JOIN card_catalog cc ON cc.id=ac.card_id
+      WHERE u.id=? AND u.role='player'`).bind(playerId).first();
     if (!target) return fail('Jogador não encontrado.', 404);
-    const temporaryPassword = generateTemporaryPassword();
+    const temporaryPassword = generateTemporaryPassword(target.temporary_name);
     const passwordHash = await hashPassword(temporaryPassword);
     await env.DB.batch([
       env.DB.prepare("UPDATE users SET password_hash=?,must_change_password=1,temporary_password_used=0 WHERE id=? AND role='player'").bind(passwordHash, playerId),
@@ -450,10 +478,10 @@ async function api(request, env) {
   if (path === '/api/characters' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
     const rows = user.role === 'master'
-      ? await env.DB.prepare(`SELECT sc.*,u.display_name AS player_name,sa.hp,sa.strength,sa.physical_resistance,sa.vigor,sa.intelligence,sa.perception,sb.hunger,sb.thirst,sb.sleep
+      ? await env.DB.prepare(`SELECT sc.*,u.display_name AS player_name,sa.hp,sa.hp_max,sa.strength,sa.physical_resistance,sa.vigor,sa.intelligence,sa.perception,sb.hunger,sb.thirst,sb.sleep
         FROM scene_characters sc JOIN users u ON u.id=sc.user_id LEFT JOIN scene_attributes sa ON sa.character_id=sc.id
         LEFT JOIN survival_bars sb ON sb.character_id=sc.id ORDER BY sc.name`).all()
-      : await env.DB.prepare(`SELECT sc.*,u.display_name AS player_name,sa.hp,sa.strength,sa.physical_resistance,sa.vigor,sa.intelligence,sa.perception,sb.hunger,sb.thirst,sb.sleep
+      : await env.DB.prepare(`SELECT sc.*,u.display_name AS player_name,sa.hp,sa.hp_max,sa.strength,sa.physical_resistance,sa.vigor,sa.intelligence,sa.perception,sb.hunger,sb.thirst,sb.sleep
         FROM scene_characters sc JOIN users u ON u.id=sc.user_id LEFT JOIN scene_attributes sa ON sa.character_id=sc.id
         LEFT JOIN survival_bars sb ON sb.character_id=sc.id WHERE sc.user_id=?`).bind(user.id).all();
     return json({ characters: rows.results || [] });
@@ -509,12 +537,64 @@ async function api(request, env) {
     return json({ ok: true });
   }
 
+  const adjustCharacterMatch = path.match(/^\/api\/admin\/characters\/([^/]+)\/adjust$/);
+  if (adjustCharacterMatch && method === 'POST') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const characterId = decodeURIComponent(adjustCharacterMatch[1]);
+    const data = await bodyJson(request);
+    const field = safeText(data?.field, 40);
+    const delta = asInt(data?.delta, NaN);
+    const attributeFields = new Set(['hp','hp_max','strength','physical_resistance','vigor','intelligence','perception']);
+    const survivalFields = new Set(['hunger','thirst','sleep']);
+    const table = attributeFields.has(field) ? 'scene_attributes' : survivalFields.has(field) ? 'survival_bars' : '';
+    if (!table || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 100000) return fail('Atributo ou quantidade inválida.');
+    const exists = await env.DB.prepare('SELECT id FROM scene_characters WHERE id=?').bind(characterId).first();
+    if (!exists) return fail('Personagem não encontrado.', 404);
+    const currentRow = await env.DB.prepare(`SELECT ${field} AS current_value${field === 'hp' ? ',hp_max' : ''} FROM ${table} WHERE character_id=?`).bind(characterId).first();
+    if (!currentRow) return fail('Ficha do personagem não encontrada.', 404);
+    let next = Number(currentRow.current_value) + delta;
+    if (field === 'vigor' || survivalFields.has(field)) next = clamp(next, 0, 100);
+    else if (field === 'hp_max') next = Math.max(1, next);
+    else if (field === 'hp') next = clamp(next, 0, Number(currentRow.hp_max || 100));
+    else next = Math.max(0, next);
+    if (field === 'hp_max') {
+      await env.DB.prepare(`UPDATE scene_attributes SET hp_max=?, hp=MIN(hp,?), updated_at=datetime('now') WHERE character_id=?`).bind(next, next, characterId).run();
+    } else {
+      await env.DB.prepare(`UPDATE ${table} SET ${field}=?, updated_at=datetime('now') WHERE character_id=?`).bind(next, characterId).run();
+    }
+    await audit(env, user, 'scene_character', characterId, 'character_value_adjusted', { field, previous: Number(currentRow.current_value), next, delta });
+    return json({ ok: true, field, previous: Number(currentRow.current_value), value: next, delta });
+  }
+
+  if (path === '/api/character-abilities' && method === 'GET') {
+    const authError = requireRole(user); if (authError) return authError;
+    const rows = user.role === 'master'
+      ? await env.DB.prepare(`SELECT a.*,sc.name AS character_name,u.display_name AS player_name FROM scene_character_abilities a JOIN scene_characters sc ON sc.id=a.character_id JOIN users u ON u.id=sc.user_id ORDER BY sc.name,a.created_at DESC`).all()
+      : await env.DB.prepare(`SELECT a.*,sc.name AS character_name FROM scene_character_abilities a JOIN scene_characters sc ON sc.id=a.character_id WHERE sc.user_id=? ORDER BY a.created_at DESC`).bind(user.id).all();
+    return json({ abilities: rows.results || [] });
+  }
+
+  if (path === '/api/admin/character-abilities' && method === 'POST') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const data = await bodyJson(request);
+    const characterId = safeText(data?.character_id, 80);
+    const name = safeText(data?.name, 120);
+    if (!characterId || !name) return fail('Personagem e nome da habilidade são obrigatórios.');
+    const character = await env.DB.prepare('SELECT id FROM scene_characters WHERE id=?').bind(characterId).first();
+    if (!character) return fail('Personagem não encontrado.', 404);
+    const id = uid();
+    await env.DB.prepare(`INSERT INTO scene_character_abilities (id,character_id,name,category,description,created_by) VALUES (?,?,?,?,?,?)`)
+      .bind(id, characterId, name, safeText(data?.category, 60) || 'Habilidade', safeText(data?.description, 2000), user.id).run();
+    await audit(env, user, 'scene_character_ability', id, 'character_ability_added', { characterId, name });
+    return json({ ok: true, id }, 201);
+  }
+
   if (path === '/api/wallets' && method === 'GET') {
     const authError = requireRole(user); if (authError) return authError;
     await getOrCreateWallets(env, user.id);
     const scene = await env.DB.prepare('SELECT balance FROM scene_wallets WHERE user_id=?').bind(user.id).first();
     const card = await env.DB.prepare('SELECT balance FROM card_wallets WHERE user_id=?').bind(user.id).first();
-    const transactions = await env.DB.prepare('SELECT mode,delta,balance_after,reason,created_at FROM wallet_transactions WHERE user_id=? ORDER BY created_at DESC LIMIT 20').bind(user.id).all();
+    const transactions = await env.DB.prepare('SELECT wt.mode,wt.delta,wt.balance_after,wt.reason,wt.created_at,actor.display_name AS created_by_name FROM wallet_transactions wt LEFT JOIN users actor ON actor.id=wt.created_by WHERE wt.user_id=? ORDER BY wt.created_at DESC LIMIT 20').bind(user.id).all();
     return json({ scene: scene?.balance || 0, card: card?.balance || 0, transactions: transactions.results || [] });
   }
   if (path === '/api/admin/wallets' && method === 'GET') {
@@ -524,6 +604,18 @@ async function api(request, env) {
     const rows = await env.DB.prepare(`SELECT u.id,u.username,u.display_name,COALESCE(w.balance,0) AS balance
       FROM users u LEFT JOIN ${table} w ON w.user_id=u.id WHERE u.role='player' ORDER BY u.display_name`).all();
     return json({ mode, wallets: rows.results || [] });
+  }
+
+  if (path === '/api/admin/wallet-transactions' && method === 'GET') {
+    const authError = requireRole(user, 'master'); if (authError) return authError;
+    const mode = url.searchParams.get('mode') === 'scene' ? 'scene' : url.searchParams.get('mode') === 'card' ? 'card' : '';
+    const userId = safeText(url.searchParams.get('user_id'), 80);
+    const limit = clamp(asInt(url.searchParams.get('limit'), 100), 1, 250);
+    if (!mode || !userId) return fail('Informe modalidade e jogador para consultar o extrato.');
+    const target = await env.DB.prepare('SELECT id,username,display_name FROM users WHERE id=?').bind(userId).first();
+    if (!target) return fail('Jogador não encontrado.', 404);
+    const rows = await env.DB.prepare(`SELECT wt.mode,wt.delta,wt.balance_after,wt.reason,wt.created_at,actor.display_name AS created_by_name FROM wallet_transactions wt LEFT JOIN users actor ON actor.id=wt.created_by WHERE wt.user_id=? AND wt.mode=? ORDER BY wt.created_at DESC LIMIT ?`).bind(userId, mode, limit).all();
+    return json({ mode, user: target, transactions: rows.results || [] });
   }
 
   if (path === '/api/admin/wallet-transactions' && method === 'POST') {
