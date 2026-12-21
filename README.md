@@ -1,13 +1,22 @@
-# Hylex Verse RPG Manager — v0.3.2
+# Hylex Verse RPG Manager — v0.3.3
 
 Plataforma do Hylex Verse com dois ambientes independentes (Cena e Card), conta central de jogador, painel do Mestre e infraestrutura Cloudflare Workers + D1 + R2. O projeto é preparado para atualização pelo navegador, sem CMD ou PowerShell.
 
 
+## v0.3.3 — Cargos vinculados às contas e permissões centrais
+- Criado cadastro central de cargos separado do HAREX BANK.
+- Vínculos de cargos pertencem à conta do usuário e suportam múltiplos cargos, modalidade e organização.
+- Separadas categorias hierárquicas e funcionais; Mestre continua sendo o único administrador geral da plataforma.
+- Criados os cargos funcionais padrão Ficheiro, Gedo e Organizador de Eventos, além de Líder, Vice-líder e Conselheiro.
+- Permissões são verificadas no Worker para biblioteca de regras, fichas/árvores do Card e criação de eventos.
+- Ficheiro recebe acesso de gestão à biblioteca de fichas e árvores do Card; Organizador de Eventos pode criar eventos; Conselheiro pode administrar Regras e Instruções.
+- HAREX BANK consulta os cargos hierárquicos centrais para salários; cargos funcionais não entram na folha diária.
+- Migração 0017 preserva e converte os cargos e vínculos antigos do HAREX BANK.
+
 ## v0.3.2 — Correção do HAREX BANK e biblioteca de regras
 - Corrigido o acesso à propriedade `id` de formulários, evitando a exceção no modo Card.
 - Regras e Instruções agora é uma biblioteca por categorias navegáveis, com páginas de explicação.
-- Mestre e Conselheiro (cargo funcional atribuído no HAREX BANK) podem gerenciar categorias e páginas.
-- Migration nova: `0016_rules_library_categories.sql`.
+- Migration 0016: biblioteca de categorias e páginas.
 
 ## v0.3.1 — HAREX BANK: folha diária e extratos
 Execute `migrations/0015_harex_payroll_statements.sql` uma única vez depois da 0014. Esta atualização adiciona cargos remunerados do Card, atribuição de múltiplos cargos, folha diária idempotente às 20h de Brasília, fechamento congelado para a lista Portadores do Pataco e extratos diários/semanais/mensais com botão de cópia.
@@ -35,12 +44,15 @@ Execute `migrations/0014_card_skill_trees.sql` uma única vez no Console do D1, 
 - HAREX BANK: bancos regionais, contas Cena/Card separadas, critérios de crédito configuráveis pelo Mestre, aprovação manual, empréstimos e livro-razão.
 - Hylex World: atlas hierárquico (mundo, continente, reino, região, cidade, distrito e estabelecimento), mapas ilustrados ou vetoriais, regiões com indicadores e pontos de interesse; edição exclusiva do Mestre.
 - Itens, pets, habilidades, receitas, crafting, bosses, missões, cenas e d100.
-- Diretório de jogadores, regras, times, eventos, Arena e painel administrativo/auditoria.
+- Diretório de jogadores, regras, times, eventos, Arena, cargos vinculados às contas e painel administrativo/auditoria.
 - Barra lateral expandida com nomes dos módulos, atalhos rápidos e opção de recolher/fechar; no modo minimizado, fica ancorada à esquerda com botão permanente para expandir novamente.
 - Navegação otimizada: a estrutura principal permanece montada ao trocar páginas; busca rápida de módulos e central visual de notificações.
 - Preferências pessoais: tema Carmesim Abissal (padrão) ou Dark Grafite, além de violeta, azul, ciano, vermelho, dourado e verde; cor de destaque personalizada com cálculo de contraste para texto dos botões; zoom de 50% a 180% em passos de 5%.
 - Preferências de aparência salvas por conta e carregadas automaticamente em novos acessos.
 - Diagnóstico do D1 com geração de SQL para tabelas/colunas pendentes, incluindo estruturas de Cena e personalização.
+
+## Cargos e permissões
+A arquitetura de cargos da v0.3.3 está documentada em `docs/ARQUITETURA-DE-CARGOS.md`. Ela separa conta, catálogo de cargos, permissões e remuneração.
 
 ## R2 existente
 Bucket: `hylex`  

@@ -1,3 +1,22 @@
+# Changelog — v0.3.3
+
+## Cargos e permissões vinculados às contas
+- Criado cadastro central `hv_roles`, com categoria, modalidade, organização, hierarquia e remuneração opcional.
+- Criada tabela `hv_user_roles`: cada vínculo referencia diretamente uma conta, com modalidade e organização; a mesma pessoa pode acumular cargos.
+- Criada tabela `hv_role_permissions` e verificação de permissões no Worker.
+- Mestre segue como papel administrativo de plataforma (`users.role='master'`); cargos do RPG não elevam privilégios administrativos.
+- Migrados cargos e vínculos antigos do HAREX BANK, sem apagar o histórico financeiro.
+- Folha do HAREX BANK passa a consultar cargos hierárquicos centrais; cadastro de cargos funcionais fica fora da folha.
+- Adicionado painel Mestre para cadastrar cargos, atribuir vínculos e configurar permissões.
+- Perfil da conta exibe os cargos vinculados na modalidade atual.
+- Ficheiro pode administrar fichas-base e árvores de habilidades do Card; Conselheiro administra a biblioteca de regras; Organizador de Eventos cria eventos.
+- Migration `0017_account_roles_permissions.sql`.
+
+## Limites desta etapa
+- O fluxo de produção/entrega de Cards pelo Gedo e os pagamentos por tarefa ainda não estão implementados.
+- A gestão funcional do Ficheiro no modo Cena ainda depende da implementação do editor/fluxo de fichas de Cena.
+- Cargos hierárquicos não recebem permissões de gestão automaticamente; cada permissão precisa ser concedida pelo Mestre.
+
 ## v0.3.1 — HAREX BANK: folha e extratos
 - Cargos remunerados do Card, múltiplos vínculos por pessoa, hierarquia e regra de remuneração adicional configurável.
 - Folha diária automática às 20h de Brasília, com proteção contra pagamento duplicado em reexecuções.

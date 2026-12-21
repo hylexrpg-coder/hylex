@@ -85,17 +85,31 @@ function requireRole(user, role = 'player') {
   if (role === 'master' && user.role !== 'master') return fail('Acesso exclusivo do Mestre.', 403);
   return null;
 }
-async function canManageRules(env, user) {
+async function hasPermission(env, user, module, action, mode = 'both') {
   if (!user) return false;
   if (user.role === 'master') return true;
-  // O cargo funcional de Conselheiro é reconhecido pelo vínculo hierárquico
-  // já cadastrado no HAREX BANK; não transforma o usuário em administrador da plataforma.
-  const row = await env.DB.prepare(`SELECT 1 AS allowed FROM harex_user_pay_roles ur
-    JOIN harex_pay_roles r ON r.id=ur.role_id
-    WHERE ur.user_id=? AND r.active=1
-      AND (lower(r.name) LIKE '%conselheiro%' OR lower(r.name) LIKE '%conselho%')
-    LIMIT 1`).bind(user.id).first();
+  const row = await env.DB.prepare(`SELECT 1 AS allowed
+    FROM hv_user_roles ur JOIN hv_roles r ON r.id=ur.role_id
+    JOIN hv_role_permissions p ON p.role_id=r.id
+    WHERE ur.user_id=? AND r.active=1 AND p.module=? AND p.action=?
+      AND (p.mode_scope='both' OR p.mode_scope=?)
+      AND (ur.mode='shared' OR ur.mode=? OR ?='both')
+      AND (r.mode_scope='both' OR r.mode_scope=? OR ?='both')
+    LIMIT 1`).bind(user.id,module,action,mode,mode,mode,mode,mode).first();
   return !!row;
+}
+async function canManageRules(env, user) {
+  return hasPermission(env,user,'rules','manage','both');
+}
+async function getAccountRoles(env,userId,mode='both') {
+  const result=await env.DB.prepare(`SELECT ur.id AS assignment_id,ur.mode,ur.organization_key,
+    r.id,r.name,r.description,r.category,r.mode_scope,r.hierarchy_order,r.display_section,r.is_functional,
+    r.daily_salary,r.stack_salary
+    FROM hv_user_roles ur JOIN hv_roles r ON r.id=ur.role_id
+    WHERE ur.user_id=? AND r.active=1 AND (ur.mode='shared' OR ur.mode=? OR ?='both')
+      AND (r.mode_scope='both' OR r.mode_scope=? OR ?='both')
+    ORDER BY r.hierarchy_order,r.name`).bind(userId,mode,mode,mode,mode).all();
+  return result.results||[];
 }
 async function audit(env, actor, targetType, targetId, action, details = {}) {
   await env.DB.prepare(`INSERT INTO audit_logs (id, actor_user_id, target_type, target_id, action, details_json)
@@ -252,9 +266,11 @@ function saoPauloBoundaryUtc(dayOffset, hour = 20, now = new Date()) {
 }
 function sqlUtc(date) { return date.toISOString().replace('T', ' ').slice(0, 19); }
 async function getPayRolesForUser(env, userId) {
-  const r = await env.DB.prepare(`SELECT r.id,r.name,r.section_name,r.hierarchy_order,r.daily_salary,r.stack_salary
-    FROM harex_user_pay_roles ur JOIN harex_pay_roles r ON r.id=ur.role_id
-    WHERE ur.user_id=? AND r.active=1 ORDER BY r.hierarchy_order ASC,r.daily_salary DESC,r.name`).bind(userId).all();
+  const r = await env.DB.prepare(`SELECT r.id,r.name,r.display_section AS section_name,r.hierarchy_order,r.daily_salary,r.stack_salary
+    FROM hv_user_roles ur JOIN hv_roles r ON r.id=ur.role_id
+    WHERE ur.user_id=? AND r.active=1 AND r.category='hierarchical'
+      AND (ur.mode IN ('card','shared')) AND (r.mode_scope IN ('card','both'))
+    ORDER BY r.hierarchy_order ASC,r.daily_salary DESC,r.name`).bind(userId).all();
   return r.results || [];
 }
 async function processDailyCardPayroll(env, at = new Date()) {
@@ -307,7 +323,7 @@ async function api(request, env) {
 
   if (path === '/api/status' && method === 'GET') {
     // Report only the presence of required tables; never expose credentials or secret values.
-    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows'];
+    const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows','hv_roles','hv_user_roles','hv_role_permissions'];
     const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const presentTables = new Set((tableRows.results || []).map(row => row.name));
     const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -393,7 +409,7 @@ async function api(request, env) {
     }));
     logSetup('attempt_started');
     try {
-      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows'];
+      const requiredTables = ['users','sessions','scene_characters','scene_attributes','survival_bars','scene_inventory','scene_items','scene_wallets','card_wallets','wallet_transactions','card_catalog','card_ownership','active_cards','card_switch_history','audit_logs','scene_character_abilities','auth_login_attempts','card_character_attributes','card_character_abilities','card_character_items','arena_seasons','arena_entries','recipes','recipe_ingredients','unlocked_recipes','crafting_history','creatures','missions','mission_participants','pets','character_pets','pet_abilities','race_subraces','scenes','scene_participants','scene_rounds','rules_pages','rules_categories','card_requirements','card_skill_sheets','card_catalog_skill_sheets','card_skill_trees','card_skill_tree_nodes','card_skill_tree_edges','teams','team_members','events','event_participants','notifications','secret_attributes','secret_observations','user_preferences','world_maps','world_map_regions','world_map_markers','harex_banks','harex_bank_memberships','harex_credit_criteria','harex_credit_profiles','harex_credit_factors','harex_loans','harex_loan_installments','harex_ledger','harex_pay_roles','harex_user_pay_roles','harex_salary_payments','harex_bank_closings','harex_bank_closing_rows','hv_roles','hv_user_roles','hv_role_permissions'];
       const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
       const presentTables = new Set((tableRows.results || []).map(row => row.name));
       const missingTables = requiredTables.filter(name => !presentTables.has(name));
@@ -1174,34 +1190,109 @@ async function api(request, env) {
     await env.DB.prepare('INSERT INTO world_map_markers(id,map_id,name,category,x,y,description) VALUES(?,?,?,?,?,?,?)').bind(id,mapId,name,safeText(d.category,40)||'poi',clamp(Number(d.x)||0.5,0,1),clamp(Number(d.y)||0.5,0,1),safeText(d.description,1500)).run();return json({ok:true,id},201);
   }
 
+  // CARGOS — cadastro central e vínculos pertencentes à conta do usuário.
+  if(path==='/api/my-roles'&&method==='GET'){
+    const authError=requireRole(user);if(authError)return authError;
+    const mode=url.searchParams.get('mode')==='scene'?'scene':'card';
+    return json({roles:await getAccountRoles(env,user.id,mode)});
+  }
+  if(path==='/api/admin/roles'&&method==='GET'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const [roles,assignments,players,permissions]=await Promise.all([
+      env.DB.prepare('SELECT * FROM hv_roles ORDER BY category,hierarchy_order,name').all(),
+      env.DB.prepare(`SELECT ur.*,u.display_name,u.username,r.name AS role_name,r.category,r.mode_scope AS role_mode_scope
+        FROM hv_user_roles ur JOIN users u ON u.id=ur.user_id JOIN hv_roles r ON r.id=ur.role_id
+        ORDER BY r.hierarchy_order,u.display_name`).all(),
+      env.DB.prepare("SELECT id,username,display_name FROM users WHERE status='active' ORDER BY display_name").all(),
+      env.DB.prepare('SELECT * FROM hv_role_permissions ORDER BY module,action').all()
+    ]);
+    return json({roles:roles.results||[],assignments:assignments.results||[],players:players.results||[],permissions:permissions.results||[]});
+  }
+  if(path==='/api/admin/roles'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};
+    const id=safeText(d.id,80)||uid(),name=safeText(d.name,80),category=['administrative','hierarchical','functional'].includes(d.category)?d.category:'functional';
+    const modeScope=['scene','card','both'].includes(d.mode_scope)?d.mode_scope:'both';
+    if(!name)return fail('Informe o nome do cargo.');
+    if(category==='administrative')return fail('Cargos administrativos da plataforma não podem ser criados aqui. O Mestre é definido pela conta.');
+    const duplicateName=await env.DB.prepare('SELECT id FROM hv_roles WHERE name=? COLLATE NOCASE AND id<>? LIMIT 1').bind(name,id).first();if(duplicateName)return fail('Já existe um cargo com esse nome. Edite ou reutilize o cargo existente.');
+    await env.DB.prepare(`INSERT INTO hv_roles(id,name,description,category,mode_scope,organization_key,hierarchy_order,display_section,is_functional,daily_salary,stack_salary,active)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,category=excluded.category,mode_scope=excluded.mode_scope,organization_key=excluded.organization_key,hierarchy_order=excluded.hierarchy_order,display_section=excluded.display_section,is_functional=excluded.is_functional,daily_salary=excluded.daily_salary,stack_salary=excluded.stack_salary,active=1,updated_at=datetime('now')`)
+      .bind(id,name,safeText(d.description,1000),category,modeScope,safeText(d.organization_key,80)||'shared',clamp(asInt(d.hierarchy_order,999),0,9999),safeText(d.display_section,80)||'Membros',category==='functional'?1:0,category==='hierarchical'?clamp(asInt(d.daily_salary),0,2147483647):0,category==='hierarchical'&&d.stack_salary?1:0).run();
+    await audit(env,user,'role',id,'role_saved',{name,category,modeScope});return json({ok:true,id});
+  }
+  const rolePermissionMatch=path.match(/^\/api\/admin\/roles\/([^/]+)\/permissions$/);
+  if(rolePermissionMatch&&method==='PUT'){
+    const authError=requireRole(user,'master');if(authError)return authError;const roleId=decodeURIComponent(rolePermissionMatch[1]),d=await bodyJson(request)||{};
+    const role=await env.DB.prepare('SELECT id FROM hv_roles WHERE id=?').bind(roleId).first();if(!role)return fail('Cargo não encontrado.',404);
+    const permissions=Array.isArray(d.permissions)?d.permissions:[];
+    const statements=[env.DB.prepare('DELETE FROM hv_role_permissions WHERE role_id=?').bind(roleId)];
+    for(const item of permissions){const module=safeText(item.module,60),action=safeText(item.action,60),scope=['scene','card','both'].includes(item.mode_scope)?item.mode_scope:'both';if(!module||!action)continue;statements.push(env.DB.prepare('INSERT OR IGNORE INTO hv_role_permissions(id,role_id,module,action,mode_scope) VALUES(?,?,?,?,?)').bind(uid(),roleId,module,action,scope));}
+    await env.DB.batch(statements);await audit(env,user,'role',roleId,'role_permissions_updated',{count:permissions.length});return json({ok:true});
+  }
+  const roleDeleteMatch=path.match(/^\/api\/admin\/roles\/([^/]+)$/);
+  if(roleDeleteMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(roleDeleteMatch[1]);
+    const row=await env.DB.prepare('SELECT id,name FROM hv_roles WHERE id=?').bind(id).first();if(!row)return fail('Cargo não encontrado.',404);
+    const assigned=await env.DB.prepare('SELECT COUNT(*) AS n FROM hv_user_roles WHERE role_id=?').bind(id).first();if(Number(assigned?.n||0)>0)return fail('Esse cargo ainda está vinculado a contas. Remova os vínculos antes de excluir.',409);
+    await env.DB.prepare('DELETE FROM hv_roles WHERE id=?').bind(id).run();await audit(env,user,'role',id,'role_deleted',{name:row.name});return json({ok:true});
+  }
+  if(path==='/api/admin/role-assignments'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const userId=safeText(d.user_id,80),roleId=safeText(d.role_id,80);
+    const mode=['scene','card','shared'].includes(d.mode)?d.mode:'shared',org=safeText(d.organization_key,80)||'shared';
+    const [target,role]=await Promise.all([env.DB.prepare("SELECT id FROM users WHERE id=? AND status='active'").bind(userId).first(),env.DB.prepare('SELECT * FROM hv_roles WHERE id=? AND active=1').bind(roleId).first()]);
+    if(!target||!role)return fail('Conta ou cargo não encontrado.',404);
+    if(role.mode_scope!=='both'&&(mode==='shared'||role.mode_scope!==mode))return fail('Esse cargo não está disponível nessa modalidade.');
+    const id=uid();await env.DB.prepare('INSERT OR IGNORE INTO hv_user_roles(id,user_id,role_id,mode,organization_key,granted_by) VALUES(?,?,?,?,?,?)').bind(id,userId,roleId,mode,org,user.id).run();
+    // Mantém a tabela antiga apenas como compatibilidade durante a transição; ela não é a fonte de permissões nem de remuneração.
+    if(role.daily_salary>0&&role.mode_scope!=='scene')await env.DB.prepare('INSERT OR IGNORE INTO harex_user_pay_roles(id,user_id,role_id,granted_by) VALUES(?,?,?,?)').bind(id,userId,roleId,user.id).run();
+    await audit(env,user,'user_role',id,'role_assigned',{userId,roleId,mode,organization:org});return json({ok:true});
+  }
+  const accountRoleDelete=path.match(/^\/api\/admin\/role-assignments\/([^/]+)$/);
+  if(accountRoleDelete&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(accountRoleDelete[1]);
+    const row=await env.DB.prepare('SELECT user_id,role_id FROM hv_user_roles WHERE id=?').bind(id).first();if(!row)return fail('Vínculo não encontrado.',404);
+    await env.DB.batch([env.DB.prepare('DELETE FROM hv_user_roles WHERE id=?').bind(id),env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE user_id=? AND role_id=?').bind(row.user_id,row.role_id)]);
+    await audit(env,user,'user_role',id,'role_unassigned',{userId:row.user_id,roleId:row.role_id});return json({ok:true});
+  }
+
   // HAREX BANK — daily Card payroll, immutable closing list and personal statements.
   if(path==='/api/harex/payroll'&&method==='GET'){
     const authError=requireRole(user,'master');if(authError)return authError;
-    const roles=await env.DB.prepare('SELECT * FROM harex_pay_roles ORDER BY hierarchy_order,name').all();
-    const assignments=await env.DB.prepare(`SELECT ur.id,ur.user_id,ur.role_id,u.display_name,u.username,r.name AS role_name,r.section_name,r.daily_salary,r.stack_salary,r.hierarchy_order
-      FROM harex_user_pay_roles ur JOIN users u ON u.id=ur.user_id JOIN harex_pay_roles r ON r.id=ur.role_id
-      ORDER BY r.hierarchy_order,u.display_name`).all();
+    const roles=await env.DB.prepare("SELECT id,name,display_section AS section_name,hierarchy_order,daily_salary,stack_salary,active FROM hv_roles WHERE active=1 AND category='hierarchical' AND mode_scope IN ('card','both') ORDER BY hierarchy_order,name").all();
+    const assignments=await env.DB.prepare(`SELECT ur.id,ur.user_id,ur.role_id,u.display_name,u.username,r.name AS role_name,r.display_section AS section_name,r.daily_salary,r.stack_salary,r.hierarchy_order
+      FROM hv_user_roles ur JOIN users u ON u.id=ur.user_id JOIN hv_roles r ON r.id=ur.role_id
+      WHERE ur.mode IN ('card','shared') AND r.category='hierarchical' AND r.mode_scope IN ('card','both') ORDER BY r.hierarchy_order,u.display_name`).all();
     const players=await env.DB.prepare("SELECT id,username,display_name FROM users WHERE status='active' ORDER BY display_name").all();
     const closing=await env.DB.prepare("SELECT * FROM harex_bank_closings WHERE mode='card' ORDER BY closed_at DESC LIMIT 1").first();
     return json({roles:roles.results||[],assignments:assignments.results||[],players:players.results||[],closing:closing||null});
   }
   if(path==='/api/harex/payroll/roles'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};
-    const id=safeText(d.id,80)||uid(),name=safeText(d.name,80),section=safeText(d.section_name,80)||'Membros';
+    const requestedId=safeText(d.id,80)||uid(),name=safeText(d.name,80),section=safeText(d.section_name,80)||'Membros';
     if(!name)return fail('Informe o nome do cargo.');
-    await env.DB.prepare(`INSERT INTO harex_pay_roles(id,name,section_name,hierarchy_order,daily_salary,stack_salary,active) VALUES(?,?,?,?,?,?,1)
-      ON CONFLICT(id) DO UPDATE SET name=excluded.name,section_name=excluded.section_name,hierarchy_order=excluded.hierarchy_order,daily_salary=excluded.daily_salary,stack_salary=excluded.stack_salary,active=1,updated_at=datetime('now')`)
-      .bind(id,name,section,clamp(asInt(d.hierarchy_order,999),0,9999),clamp(asInt(d.daily_salary),0,2147483647),d.stack_salary?1:0).run();
+    const existingRole=await env.DB.prepare('SELECT id,category FROM hv_roles WHERE id=? OR name=? COLLATE NOCASE ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END LIMIT 1').bind(requestedId,name,requestedId).first();
+    if(existingRole?.category==='functional')return fail('Cargos funcionais não devem ser cadastrados pela folha salarial. Use Cargos e permissões.');
+    const id=existingRole?.id||requestedId;
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO hv_roles(id,name,description,category,mode_scope,organization_key,hierarchy_order,display_section,is_functional,daily_salary,stack_salary,active) VALUES(?,?,'Cargo remunerado do HAREX BANK.','hierarchical','card','card',?,?,0,?,?,1)
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name,hierarchy_order=excluded.hierarchy_order,display_section=excluded.display_section,daily_salary=excluded.daily_salary,stack_salary=excluded.stack_salary,active=1,updated_at=datetime('now')`)
+        .bind(id,name,clamp(asInt(d.hierarchy_order,999),0,9999),section,clamp(asInt(d.daily_salary),0,2147483647),d.stack_salary?1:0),
+      env.DB.prepare(`INSERT INTO harex_pay_roles(id,name,section_name,hierarchy_order,daily_salary,stack_salary,active) VALUES(?,?,?,?,?,?,1)
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name,section_name=excluded.section_name,hierarchy_order=excluded.hierarchy_order,daily_salary=excluded.daily_salary,stack_salary=excluded.stack_salary,active=1,updated_at=datetime('now')`)
+        .bind(id,name,section,clamp(asInt(d.hierarchy_order,999),0,9999),clamp(asInt(d.daily_salary),0,2147483647),d.stack_salary?1:0)
+    ]);
     await audit(env,user,'harex_pay_role',id,'pay_role_saved',{name,section,dailySalary:asInt(d.daily_salary)});return json({ok:true,id});
   }
   if(path==='/api/harex/payroll/assignments'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const userId=safeText(d.user_id,80),roleId=safeText(d.role_id,80);
-    if(!await env.DB.prepare('SELECT id FROM users WHERE id=? AND status=\'active\'').bind(userId).first()||!await env.DB.prepare('SELECT id FROM harex_pay_roles WHERE id=? AND active=1').bind(roleId).first())return fail('Jogador ou cargo não encontrado.',404);
-    const id=uid();await env.DB.prepare('INSERT OR IGNORE INTO harex_user_pay_roles(id,user_id,role_id,granted_by) VALUES(?,?,?,?)').bind(id,userId,roleId,user.id).run();return json({ok:true});
+    const [target,role]=await Promise.all([env.DB.prepare("SELECT id FROM users WHERE id=? AND status='active'").bind(userId).first(),env.DB.prepare('SELECT * FROM hv_roles WHERE id=? AND active=1').bind(roleId).first()]);
+    if(!target||!role)return fail('Conta ou cargo não encontrado.',404);if(role.category!=='hierarchical')return fail('A folha salarial aceita somente cargos hierárquicos. Atribua cargos funcionais em Cargos e permissões.');if(!['card','both'].includes(role.mode_scope))return fail('Esse cargo não pode ser vinculado ao HAREX BANK Card.',400);
+    const id=uid();await env.DB.prepare("INSERT OR IGNORE INTO hv_user_roles(id,user_id,role_id,mode,organization_key,granted_by) VALUES(?,?,?,'card','card',?)").bind(id,userId,roleId,user.id).run();
+    await env.DB.prepare('INSERT OR IGNORE INTO harex_user_pay_roles(id,user_id,role_id,granted_by) VALUES(?,?,?,?)').bind(id,userId,roleId,user.id).run();return json({ok:true});
   }
   const payRoleDelete=path.match(/^\/api\/harex\/payroll\/assignments\/([^/]+)$/);
   if(payRoleDelete&&method==='DELETE'){
-    const authError=requireRole(user,'master');if(authError)return authError;await env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE id=?').bind(decodeURIComponent(payRoleDelete[1])).run();return json({ok:true});
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(payRoleDelete[1]);const row=await env.DB.prepare('SELECT user_id,role_id FROM hv_user_roles WHERE id=?').bind(id).first();if(row)await env.DB.batch([env.DB.prepare('DELETE FROM hv_user_roles WHERE id=?').bind(id),env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE user_id=? AND role_id=?').bind(row.user_id,row.role_id)]);else await env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE id=?').bind(id).run();return json({ok:true});
   }
   if(path==='/api/harex/whatsapp-list'&&method==='GET'){
     const authError=requireRole(user,'master');if(authError)return authError;
@@ -1535,10 +1626,10 @@ async function api(request, env) {
     const authError = requireRole(user); if (authError) return authError;
     const rows = await env.DB.prepare(`SELECT id,name,category,description,effects_text,restrictions_text,created_at
       FROM card_skill_sheets WHERE is_active=1 ORDER BY category,name`).all();
-    return json({ sheets: rows.results || [] });
+    return json({ sheets: rows.results || [], canManage: await hasPermission(env,user,'card_skills','manage','card') });
   }
   if (path === '/api/admin/card-skill-sheets' && method === 'POST') {
-    const authError = requireRole(user, 'master'); if (authError) return authError;
+    if(!await hasPermission(env,user,'card_skills','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);
     const data = await bodyJson(request) || {};
     const name = safeText(data.name, 120);
     if (!name) return fail('Informe o nome da ficha de habilidade.');
@@ -1560,7 +1651,7 @@ async function api(request, env) {
     return json({trees:trees.results||[],nodes:nodes.results||[],edges:edges.results||[]});
   }
   if (path === '/api/admin/card-skill-trees' && method === 'POST') {
-    const authError = requireRole(user,'master'); if (authError) return authError;
+    if(!await hasPermission(env,user,'card_skills','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);
     const data = await bodyJson(request)||{}; const name=safeText(data.name,100);
     const direction=['down','up','left','right'].includes(data.direction)?data.direction:'down';
     if(!name) return fail('Informe o nome da árvore.');
@@ -1571,7 +1662,7 @@ async function api(request, env) {
     return json({ok:true,id},201);
   }
   if (path.startsWith('/api/admin/card-skill-trees/') && method === 'PATCH') {
-    const authError = requireRole(user,'master'); if (authError) return authError;
+    if(!await hasPermission(env,user,'card_skills','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);
     const treeId=path.split('/').pop(); const data=await bodyJson(request)||{};
     const direction=['down','up','left','right'].includes(data.direction)?data.direction:'';
     if(!direction) return fail('Direção inválida.');
@@ -1580,7 +1671,7 @@ async function api(request, env) {
     return json({ok:true});
   }
   if (path === '/api/admin/card-skill-tree-nodes' && method === 'POST') {
-    const authError = requireRole(user,'master'); if (authError) return authError;
+    if(!await hasPermission(env,user,'card_skills','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);
     const data=await bodyJson(request)||{}; const treeId=safeText(data.tree_id,80); const skillId=safeText(data.skill_sheet_id,80);
     if(!treeId||!skillId) return fail('Selecione a árvore e a habilidade.');
     const [tree,skill]=await Promise.all([env.DB.prepare('SELECT id FROM card_skill_trees WHERE id=? AND is_active=1').bind(treeId).first(),env.DB.prepare('SELECT id FROM card_skill_sheets WHERE id=? AND is_active=1').bind(skillId).first()]);
@@ -1589,7 +1680,7 @@ async function api(request, env) {
     return json({ok:true});
   }
   if (path === '/api/admin/card-skill-tree-edges' && method === 'POST') {
-    const authError = requireRole(user,'master'); if (authError) return authError;
+    if(!await hasPermission(env,user,'card_skills','manage','card'))return fail('Permissão necessária: Ficheiro ou Mestre.',403);
     const data=await bodyJson(request)||{}; const treeId=safeText(data.tree_id,80); const parent=safeText(data.parent_skill_id,80); const child=safeText(data.child_skill_id,80);
     if(!treeId||!parent||!child||parent===child) return fail('Selecione duas habilidades diferentes.');
     const nodes=await env.DB.prepare('SELECT skill_sheet_id FROM card_skill_tree_nodes WHERE tree_id=? AND skill_sheet_id IN (?,?)').bind(treeId,parent,child).all();
@@ -1901,10 +1992,10 @@ async function api(request, env) {
       (SELECT COUNT(*) FROM event_participants ep WHERE ep.event_id=e.id) AS participant_count,
       EXISTS(SELECT 1 FROM event_participants ep WHERE ep.event_id=e.id AND ep.user_id=?) AS joined
       FROM events e LEFT JOIN teams t ON t.id=e.team_id ORDER BY e.starts_at`).bind(user.id).all();
-    return json({ events: rows.results || [] });
+    return json({ events: rows.results || [], canManage: await hasPermission(env,user,'events','manage','card') });
   }
   if (path === '/api/admin/events' && method === 'POST') {
-    const authError = requireRole(user, 'master'); if (authError) return authError;
+    if(!await hasPermission(env,user,'events','manage','card'))return fail('Permissão necessária: Organizador de Eventos ou Mestre.',403);
     const data = await bodyJson(request); const title = safeText(data?.title, 150); const startsAt = safeText(data?.starts_at, 40);
     if (!title || !startsAt || Number.isNaN(Date.parse(startsAt))) return fail('Informe título e data válida para o evento.');
     const id = uid();

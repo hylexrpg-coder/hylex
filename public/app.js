@@ -486,14 +486,14 @@ const commonNav = [
   {section:'INÍCIO',items:[['dashboard','Visão geral']]},
   {section:'COMUNIDADE',items:[['players','Encontrar jogadores'],['rules','Regras e instruções']]},
   {section:'PREFERÊNCIAS',items:[['settings','Configurações']]},
-  {section:'ADMINISTRAÇÃO',items:[['audit','Auditoria']]}
+  {section:'ADMINISTRAÇÃO',items:[...(state.user?.role==='master'?[['roles','Cargos e permissões']]:[]),['audit','Auditoria']]}
 ];
 const modeNav = {
   scene:[{section:'MODO CENA · NARRATIVA',items:[['character','Personagens e fichas de Cena'],['world','Hylex World'],['wallet-scene','HAREX BANK · Cena'],['inventory','Inventário de Cena'],['crafting','Crafting e receitas'],['bosses','Bosses e monstros'],['missions','Missões'],['pets','Pets e companheiros'],['scenes','Cenas e rodadas']]}],
   card:[{section:'MODO CARD · COLEÇÃO',items:[['cards','Catálogo e fichas de Card'],['card-skills','Árvore de habilidades'],['wallet-card','HAREX BANK · Card'],['arcade','Arcade'],['arena','Arena semanal'],['teams','Times'],['events','Eventos']]}]
 };
 const pageModes = {'scene-public-profile':'scene',character:'scene','wallet-scene':'scene',world:'scene',inventory:'scene',crafting:'scene',bosses:'scene',missions:'scene',pets:'scene',scenes:'scene',cards:'card','card-skills':'card','wallet-card':'card',arcade:'card',arena:'card',teams:'card',events:'card'};
-const titles = {dashboard:'Visão geral',character:'Personagem de Cena',crafting:'Crafting e receitas',bosses:'Bosses e monstros',missions:'Missões',pets:'Pets','wallet-scene':'HAREX BANK · Cena', 'wallet-card':'HAREX BANK · Card',world:'Hylex World',inventory:'Inventário',scenes:'Cenas',cards:'Coleção e fichas', 'card-skills':'Árvore de habilidades',arcade:'Arcade',arena:'Arena semanal',teams:'Times',events:'Eventos',players:'Encontrar jogadores',rules:'Regras e instruções',audit:'Auditoria',profile:'Meu perfil','player-detail':'Editar participante','scene-public-profile':'Perfil do personagem',settings:'Configurações'};
+const titles = {dashboard:'Visão geral',character:'Personagem de Cena',crafting:'Crafting e receitas',bosses:'Bosses e monstros',missions:'Missões',pets:'Pets','wallet-scene':'HAREX BANK · Cena', 'wallet-card':'HAREX BANK · Card',world:'Hylex World',inventory:'Inventário',scenes:'Cenas',cards:'Coleção e fichas', 'card-skills':'Árvore de habilidades',arcade:'Arcade',arena:'Arena semanal',teams:'Times',events:'Eventos',players:'Encontrar jogadores',rules:'Regras e instruções',audit:'Auditoria',profile:'Meu perfil','player-detail':'Editar participante','scene-public-profile':'Perfil do personagem',settings:'Configurações',roles:'Cargos e permissões'};
 async function refreshCharacterDock() {
   const dock = $('#character-dock');
   if (!dock || !state.user) return;
@@ -648,7 +648,8 @@ async function loadPage() {
       case 'player-detail': html = await pagePlayerDetail(); break;
       case 'rules': html = await pageRules(); break;
       case 'audit': html = await pageAudit(); break;
-      case 'profile': html = pageProfile(); break;
+      case 'roles': html = await pageRoles(); break;
+      case 'profile': html = await pageProfile(); break;
       case 'settings': html = pageSettings(); break;
       default: html = pageDashboard();
     }
@@ -955,7 +956,7 @@ async function pageCards(){
 async function pageCardSkills(){
   const [d,td]=await Promise.all([api('/api/card-skill-sheets'),api('/api/card-skill-trees')]);
   const sheets=d.sheets||[], trees=td.trees||[], nodes=td.nodes||[], edges=td.edges||[];
-  const master=state.user.role==='master';
+  const master=!!d.canManage;
   if(!state.selectedCardTreeId||!trees.some(t=>t.id===state.selectedCardTreeId))state.selectedCardTreeId=trees[0]?.id||'';
   const selectedTree=trees.find(t=>t.id===state.selectedCardTreeId)||null;
   const treeNodes=selectedTree?nodes.filter(n=>n.tree_id===selectedTree.id):[];
@@ -1003,9 +1004,9 @@ async function pageTeams() {
 }
 
 async function pageEvents() {
-  const d=await api('/api/events'); const teams=state.user.role==='master'?await api('/api/teams'):null;
+  const d=await api('/api/events'); const teams=d.canManage?await api('/api/teams'):null;
   return `${pageHeader('MODO CARD','Calendário de eventos','Organize datas, horários, requisitos, equipes e participação dos jogadores.')}
-    ${state.user.role==='master'?`<div class="panel"><h2>Criar evento</h2><form id="event-form" class="form-grid">${field('Nome do evento','title','text','','required')}${field('Início','starts_at','datetime-local','','required')}${field('Término','ends_at','datetime-local')}${field('Local / modalidade','location')}${selectField('Equipe (opcional)','team_id',[{value:'',label:'Aberto a todos'},...teams.teams.map(t=>({value:t.id,label:t.name}))])}<div class="full">${textarea('Descrição','description')}${textarea('Requisitos','requirements')}</div><div class="full"><button class="btn primary">Criar evento</button></div></form></div>`:''}
+    ${d.canManage?`<div class="panel"><h2>Criar evento</h2><form id="event-form" class="form-grid">${field('Nome do evento','title','text','','required')}${field('Início','starts_at','datetime-local','','required')}${field('Término','ends_at','datetime-local')}${field('Local / modalidade','location')}${selectField('Equipe (opcional)','team_id',[{value:'',label:'Aberto a todos'},...teams.teams.map(t=>({value:t.id,label:t.name}))])}<div class="full">${textarea('Descrição','description')}${textarea('Requisitos','requirements')}</div><div class="full"><button class="btn primary">Criar evento</button></div></form></div>`:''}
     <div class="panel" style="margin-top:15px"><div class="panel-head"><h2>Agenda</h2><span class="badge">${d.events.length} eventos</span></div>${d.events.length?`<div class="list">${d.events.map(e=>`<div class="list-row"><div class="row-main"><strong>${esc(e.title)}</strong><small>${fmtDate(e.starts_at)} • ${esc(e.location||e.team_name||'Local a definir')} • ${e.participant_count} participante(s)</small>${e.description?`<small>${esc(e.description)}</small>`:''}</div><div class="inline"><span class="badge ${e.status==='scheduled'?'green':''}">${esc(e.status)}</span>${e.joined?'<span class="badge">Inscrito</span>':`<button class="btn secondary small" data-event-join="${e.id}">Participar</button>`}</div></div>`).join('')}</div>`:empty('Nenhum evento cadastrado.')}</div>`;
 }
 
@@ -1117,6 +1118,18 @@ function pageSettings() {
     </section><aside class="panel settings-preview"><span class="eyebrow">PRÉVIA</span><h3>Seu Hylex Verse</h3><div class="settings-preview-card"><div class="settings-preview-top"><span class="settings-preview-mark">H</span><span>HYLEX VERSE</span><i></i></div><div class="settings-preview-content"><div class="settings-preview-pill">MODO CENA</div><strong>Exploração do mundo</strong><p>Uma interface com sua identidade visual.</p><button type="button" class="btn primary small" tabindex="-1">Ação principal</button></div></div><p class="hint">Carmesim Abissal combina preto, carmesim e violeta. Dark usa grafite neutro. Os dois mantêm contraste alto em textos, campos e painéis.</p></aside></div>`;
 }
 
+async function pageRoles(){
+  if(state.user?.role!=='master')return empty('Acesso exclusivo do Mestre.');
+  const d=await api('/api/admin/roles');const roles=d.roles||[],assignments=d.assignments||[],players=d.players||[],permissions=d.permissions||[];
+  const permLabels=[['rules','manage','Gerenciar biblioteca de regras','both'],['card_skills','manage','Gerenciar fichas e árvores de habilidades (Card)','card'],['events','manage','Gerenciar eventos e agenda','both']];
+  const roleCards=roles.map(r=>{const rp=permissions.filter(p=>p.role_id===r.id);const assigned=assignments.filter(a=>a.role_id===r.id);return `<article class="panel role-admin-card"><div class="panel-head"><div><span class="eyebrow">${esc(r.category==='hierarchical'?'HIERÁRQUICO':r.category==='functional'?'FUNCIONAL':'ADMINISTRATIVO')}</span><h3>${esc(r.name)}</h3></div><span class="badge">${esc(r.mode_scope==='both'?'Cena + Card':r.mode_scope==='scene'?'Cena':'Card')}</span></div><p class="hint">${esc(r.description||'Sem descrição.')}</p><div class="role-admin-meta"><span>Ordem: ${r.hierarchy_order}</span><span>Seção: ${esc(r.display_section)}</span><span>${assigned.length} vínculo(s)</span>${r.daily_salary?`<span>CR ${Number(r.daily_salary).toLocaleString('pt-BR')}/dia</span>`:''}</div><div class="role-admin-permissions"><strong>Permissões</strong><p>${rp.length?rp.map(p=>`${esc(p.module)} · ${esc(p.action)} (${esc(p.mode_scope)})`).join(' • '):'Nenhuma permissão especial.'}</p><form class="role-permissions-form" data-role-permissions="${esc(r.id)}">${permLabels.map(([m,a,label,scope])=>`<label class="inline"><input type="checkbox" name="permission" value="${m}|${a}|${scope}" ${rp.some(p=>p.module===m&&p.action===a&&p.mode_scope===scope)?'checked':''}> ${label}</label>`).join('')}${rp.filter(p=>!permLabels.some(([m,a,,scope])=>p.module===m&&p.action===a&&p.mode_scope===scope)).map(p=>`<input type="hidden" name="permission" value="${esc(p.module)}|${esc(p.action)}|${esc(p.mode_scope)}">`).join('')}<button class="btn secondary small" type="submit">Salvar permissões</button></form></div><div class="role-admin-assignments">${assigned.length?assigned.map(a=>`<div class="role-assignment-row"><span><strong>${esc(a.display_name)}</strong><small>@${esc(a.username)} · ${esc(a.mode)} · ${esc(a.organization_key)}</small></span><button class="btn danger small" type="button" data-role-unassign="${esc(a.id)}">Remover</button></div>`).join(''):'<p class="muted">Nenhuma conta vinculada.</p>'}</div>${!r.id.startsWith('role-')?`<button class="btn ghost small" type="button" data-role-delete="${esc(r.id)}">Excluir cargo</button>`:''}</article>`;}).join('');
+  return `${pageHeader('ADMINISTRAÇÃO','Cargos e permissões','Os cargos pertencem às contas de usuário. O HAREX BANK apenas consulta os vínculos para remuneração; ele não é o cadastro de cargos.')}
+    <div class="panel"><div class="panel-head"><div><span class="eyebrow">NOVO CARGO</span><h2>Cadastro central</h2></div></div><form id="central-role-form" class="form-grid"><label>Nome<input name="name" required maxlength="80"></label><label>Categoria<select name="category"><option value="hierarchical">Hierárquico</option><option value="functional">Funcional</option></select></label><label>Modalidade<select name="mode_scope"><option value="both">Cena e Card</option><option value="scene">Somente Cena</option><option value="card">Somente Card</option></select></label><label>Organização<input name="organization_key" value="shared" maxlength="80"></label><label>Ordem hierárquica<input name="hierarchy_order" type="number" min="0" value="999"></label><label>Seção de apresentação<input name="display_section" value="Membros" maxlength="80"></label><label>Salário diário em CR (somente hierárquicos)<input name="daily_salary" type="number" min="0" value="0"></label><label class="inline"><input type="checkbox" name="stack_salary"> Remuneração adicional acumulável</label><div class="full">${textarea('Descrição','description','','maxlength="1000"')}</div><div class="full"><button class="btn primary" type="submit">Criar cargo</button></div></form></div>
+    <div class="panel"><div class="panel-head"><div><span class="eyebrow">VÍNCULOS</span><h2>Atribuir cargo a uma conta</h2></div></div><form id="central-role-assignment-form" class="form-grid"><label>Conta<select name="user_id" required>${players.map(p=>`<option value="${esc(p.id)}">${esc(p.display_name)} (@${esc(p.username)})</option>`).join('')}</select></label><label>Cargo<select name="role_id" required>${roles.filter(r=>r.active).map(r=>`<option value="${esc(r.id)}">${esc(r.name)} · ${esc(r.mode_scope)}</option>`).join('')}</select></label><label>Vínculo da modalidade<select name="mode"><option value="shared">Compartilhado</option><option value="scene">Cena</option><option value="card">Card</option></select></label><label>Organização<input name="organization_key" value="shared" maxlength="80"></label><div class="full"><button class="btn primary" type="submit">Vincular à conta</button></div></form></div>
+    <div class="role-admin-grid">${roleCards||empty('Nenhum cargo cadastrado.')}</div>
+    <div class="notice blue">O Mestre continua sendo o único cargo administrativo da plataforma. Cargos hierárquicos e funcionais não concedem acesso administrativo automaticamente. Permissões ainda não implementadas nos módulos não são ativadas apenas por aparecerem nesta lista.</div>`;
+}
+
 async function pageAudit() {
   if(state.user.role!=='master') return empty('Acesso exclusivo do Mestre.');
   const d=await api('/api/admin/audit');
@@ -1124,8 +1137,10 @@ async function pageAudit() {
     <div class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Responsável</th><th>Ação</th><th>Alvo</th><th>Detalhes</th></tr></thead><tbody>${d.logs.map(l=>`<tr><td>${fmtDate(l.created_at)}</td><td>${esc(l.actor||'Sistema')}</td><td>${esc(l.action)}</td><td>${esc(l.target_type)} / ${esc(l.target_id.slice(0,12))}</td><td><code>${esc(l.details_json)}</code></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
-function pageProfile() {
+async function pageProfile() {
   const p=state.profile?.user||{};
+  const accountRolesResult=await api(`/api/my-roles?mode=${state.mode}`);
+  const accountRoles=accountRolesResult.roles||[];
   const scene=state.profile?.sceneCharacter;
   const card=state.profile?.activeCard;
   const cover=p.cover_url?`<img src="${esc(p.cover_url)}" alt="Capa do perfil" loading="lazy">`:'';
@@ -1133,6 +1148,7 @@ function pageProfile() {
   return `${pageHeader('CONTA','Meu perfil','Gerencie sua identidade visual, seus dados pessoais e as informações de contato.')}
     <div class="account-profile-banner">${cover}<div class="account-profile-banner-shade"></div><div class="account-profile-identity"><div class="account-avatar-large">${avatar}</div><div><span class="badge ${p.role==='master'?'gold':'green'}">${p.role==='master'?'MESTRE · JOGADOR':'JOGADOR'}</span><h2>${esc(p.display_name||'Jogador')}</h2><p>@${esc(p.username||'')} · Membro desde ${fmtDate(p.created_at)}</p></div></div></div>
     <div class="grid two profile-characters"><div class="panel"><span class="eyebrow">MODO CENA</span><h3>${esc(scene?.name||'Personagem não criado')}</h3><p class="hint">${scene?`${esc(scene.race||'Raça não definida')} • ${esc(scene.character_class||'Classe não definida')}`:'Seu personagem criado por você aparecerá aqui.'}</p></div><div class="panel"><span class="eyebrow">MODO CARD</span><h3>${esc(card?.player_card_name||card?.name||'Nenhum card ativo')}</h3><p class="hint">${card?esc(card.franchise||'Personagem da ficção'):'Seu card ativo aparecerá aqui.'}</p></div></div>
+    <section class="panel" style="margin-top:15px"><div class="panel-head"><div><span class="eyebrow">VÍNCULOS DA CONTA</span><h2>Seus cargos · ${state.mode==='scene'?'Cena':'Card'}</h2></div><span class="badge">${accountRoles.length} cargo(s)</span></div>${accountRoles.length?`<div class="role-admin-meta">${accountRoles.map(r=>`<span><strong>${esc(r.name)}</strong> · ${esc(r.category==='functional'?'Funcional':'Hierárquico')} · ${esc(r.mode==='shared'?'Compartilhado':r.mode==='scene'?'Cena':'Card')}${r.organization_key&&r.organization_key!=='shared'?` · ${esc(r.organization_key)}`:''}</span>`).join('')}</div>`:'<p class="hint">Nenhum cargo vinculado a esta conta nesta modalidade.</p>'}<p class="hint">Os cargos ficam vinculados à sua conta de usuário, independentemente do HAREX BANK.</p></section>
     <div class="panel"><div class="panel-head"><h2>Dados da conta e contato</h2><span class="badge">Conta pessoal</span></div><form id="profile-form" class="form-grid" enctype="multipart/form-data">${imageUploadField('Foto de perfil','account_avatar','account-avatar',p.avatar_url||'','avatar_url')}${imageUploadField('Foto de capa','account_cover','account-cover',p.cover_url||'','cover_url')}${field('Nome de usuário (pode alterar)','username','text',p.username||'','required minlength="3" maxlength="40" autocomplete="username"')}${field('Nome de exibição','display_name','text',p.display_name||'')}${field('WhatsApp com DDI','whatsapp','tel',p.whatsapp||'','placeholder="Ex.: +55 11 99999-9999"')}<label class="inline" style="font-size:12px;color:#c1cadd;margin:10px 0"><input type="checkbox" name="whatsapp_visible" ${p.whatsapp_visible?'checked':''}> Permitir que outros jogadores vejam meu WhatsApp</label><p class="hint full">O nome de usuário deve ser único. O número é armazenado criptografado e só será compartilhado no diretório quando você autorizar.</p><div class="full"><button class="btn primary">Salvar perfil</button></div></form></div>`;
 }
 
@@ -1158,7 +1174,11 @@ function syncSidebarToggleState(){
 }
 
 // Delegated interaction handlers keep the app lightweight and avoid inline script injection.
+
 document.addEventListener('click', async event => {
+  const unassign=event.target.closest('[data-role-unassign]');if(unassign){try{await api(`/api/admin/role-assignments/${encodeURIComponent(unassign.dataset.roleUnassign)}`,{method:'DELETE'});toast('Vínculo removido da conta.');loadPage();}catch(e){toast(e.message,true);}return;}
+  const roleDelete=event.target.closest('[data-role-delete]');if(roleDelete){if(!confirm('Excluir este cargo?'))return;try{await api(`/api/admin/roles/${encodeURIComponent(roleDelete.dataset.roleDelete)}`,{method:'DELETE'});toast('Cargo excluído.');loadPage();}catch(e){toast(e.message,true);}return;}
+
   const ruleCategory=event.target.closest('[data-rule-category]');if(ruleCategory){state.ruleCategoryFocus=ruleCategory.dataset.ruleCategory;state.ruleFocus=null;state.ruleEditId=null;state.ruleCategoryEditId=null;loadPage();return;}
   const ruleOpen=event.target.closest('[data-rule-open]');if(ruleOpen){state.ruleFocus=ruleOpen.dataset.ruleOpen;state.ruleEditId=null;loadPage();return;}
   const ruleBack=event.target.closest('[data-rule-back]');if(ruleBack){state.ruleCategoryFocus=null;state.ruleFocus=null;state.ruleEditId=null;loadPage();return;}
@@ -1343,6 +1363,17 @@ document.addEventListener('submit', async event => {
   if(submit){submit.disabled=true;submit.textContent='Salvando...';}
   try {
     if(form.querySelector('input[type="file"][data-upload-kind]')) { const uploadOwner=['player-scene-form','player-admin-profile-form'].includes(form.getAttribute('id'))?state.selectedPlayerId:(values.owner_user_id||values.user_id||''); await uploadImagesFromForm(form,values,uploadOwner); }
+    if(form.getAttribute('id')==='central-role-form'){
+      values.daily_salary=Number(values.daily_salary||0);values.hierarchy_order=Number(values.hierarchy_order||999);values.stack_salary=form.elements.stack_salary.checked;
+      await api('/api/admin/roles',{method:'POST',body:values});toast('Cargo criado no cadastro central.');loadPage();return;
+    }
+    if(form.getAttribute('id')==='central-role-assignment-form'){
+      await api('/api/admin/role-assignments',{method:'POST',body:values});toast('Cargo vinculado à conta do usuário.');loadPage();return;
+    }
+    if(form.matches('.role-permissions-form')){
+      const permissions=[...form.querySelectorAll('input[name="permission"]')].filter(input=>input.type==='hidden'||input.checked).map(input=>{const [module,action,mode_scope]=input.value.split('|');return {module,action,mode_scope};});
+      await api(`/api/admin/roles/${encodeURIComponent(form.dataset.rolePermissions)}/permissions`,{method:'PUT',body:{permissions}});toast('Permissões atualizadas.');loadPage();return;
+    }
     if(form.getAttribute('id')==='setup-form'){
       await api('/api/setup',{method:'POST',body:values});toast('Conta de Mestre criada. Faça login.');renderLogin();return;
     }

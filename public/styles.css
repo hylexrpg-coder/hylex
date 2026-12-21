@@ -1377,3 +1377,19 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 /* v0.3.2 — Biblioteca navegável de regras e instruções */
 .rules-management-panel{margin-bottom:16px}.rules-library-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:14px;margin-top:16px}.rules-category-card{min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface,rgba(255,255,255,.035));overflow:hidden}.rules-category-open{width:100%;min-height:180px;padding:20px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left;color:var(--text);background:transparent;border:0;cursor:pointer}.rules-category-open:hover{background:rgba(190,35,65,.10)}.rules-category-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;color:var(--accent,#d83b58);background:rgba(190,35,65,.13)}.rules-category-open strong{font-size:1.08rem}.rules-category-open small{color:var(--muted);line-height:1.5}.rules-category-count{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:auto;padding-top:8px;color:var(--muted);font-size:.82rem}.rules-category-count b{color:var(--accent,#d83b58);font-size:1.1rem}.rules-category-actions{display:flex;gap:8px;padding:0 14px 14px;flex-wrap:wrap}.rules-breadcrumb{align-items:center;margin:14px 0}.rules-category-heading{margin:12px 0}.rules-page-list{display:grid;gap:10px;margin-top:14px}.rules-page-card{border:1px solid var(--line);border-radius:13px;background:var(--surface,rgba(255,255,255,.035));overflow:hidden}.rules-page-card button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:17px;text-align:left;color:var(--text);background:transparent;border:0;cursor:pointer}.rules-page-card button:hover{background:rgba(190,35,65,.09)}.rules-page-card button span{display:grid;gap:6px;min-width:0}.rules-page-card button small{color:var(--muted);line-height:1.5}.rules-page-card button>b{color:var(--accent,#d83b58)}.rules-article{max-width:980px;margin-top:12px}.rules-article-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;color:var(--text);padding:12px 0 20px}.rules-publish-toggle{display:flex;align-items:center;gap:9px;color:var(--text)}.rules-publish-toggle input{width:auto}
 @media(max-width:640px){.rules-category-open{min-height:155px;padding:16px}.rules-category-actions .btn{flex:1}.rules-article{padding:16px}.rules-page-card button{padding:14px}}
+
+
+/* Central account role administration */
+.role-admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-top:18px}
+.role-admin-card{min-width:0;overflow:hidden}
+.role-admin-card h3{margin:4px 0;font-size:20px}
+.role-admin-meta{display:flex;flex-wrap:wrap;gap:8px 14px;padding:10px 0;color:var(--muted,#aab2c4);font-size:12px;border-top:1px solid var(--line,rgba(255,255,255,.1));border-bottom:1px solid var(--line,rgba(255,255,255,.1))}
+.role-admin-permissions{display:grid;gap:9px;margin:14px 0}
+.role-admin-permissions>p{margin:0;color:var(--muted,#aab2c4);font-size:12px;overflow-wrap:anywhere}
+.role-permissions-form{display:grid;gap:8px;padding:12px;border-radius:12px;background:var(--surface-2,rgba(255,255,255,.035))}
+.role-permissions-form label{font-size:12px;align-items:flex-start}
+.role-admin-assignments{display:grid;gap:8px;margin:12px 0}
+.role-assignment-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--line,rgba(255,255,255,.1));border-radius:10px;min-width:0}
+.role-assignment-row>span{display:grid;min-width:0;gap:3px}
+.role-assignment-row small{color:var(--muted,#aab2c4);overflow-wrap:anywhere}
+@media(max-width:640px){.role-admin-grid{grid-template-columns:minmax(0,1fr)}.role-assignment-row{align-items:flex-start}.role-assignment-row .btn{flex-shrink:0}}
