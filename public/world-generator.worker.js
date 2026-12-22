@@ -272,6 +272,38 @@ function worldV8PartitionTerritories(cells,w,h,count,seed,parentPolygon){
   const results=[];for(let id=0;id<groups.length;id++){const group=groups[id];if(group.length<2)continue;const territoryMask=new Uint8Array(total);for(const index of group)territoryMask[index]=1;const polygon=worldV8ComponentPolygon(group,territoryMask,w,h);if(polygon.length<3)continue;let sx=0,sy=0;for(const index of group){sx+=(index%w+.5)/w;sy+=(Math.floor(index/w)+.5)/h;}results.push({polygon,center:{x:sx/group.length,y:sy/group.length},cells:group.length});}
   return results;
 }
+function worldV8PlanetDiameterKm(extent={}){
+  const value=Number(extent.value)||12742,unit=extent.unit||'km',factor=unit==='million-km'?1e6:unit==='au'?149597870.7:unit==='light-year'?9.4607e12:1;
+  return Math.max(1000,Math.min(9.4607e15,value*factor));
+}
+function worldV8PolygonAreaKm2(polygon,diameterKm){
+  if(!Array.isArray(polygon)||polygon.length<3)return 0;
+  const planar=Math.abs(worldPolygonArea(polygon)),cy=polygon.reduce((n,p)=>n+p.y/polygon.length,0),latitude=Math.PI/2-cy*Math.PI;
+  const sphereArea=4*Math.PI*Math.pow(diameterKm/2,2),latitudeCorrection=Math.max(.08,Math.cos(latitude));
+  return planar*sphereArea*latitudeCorrection;
+}
+function worldV8CompactPolygon(polygon,maxPoints=22){
+  if(!Array.isArray(polygon)||polygon.length<=maxPoints)return polygon;
+  const distanceToSegment=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t);};
+  const simplify=(points,tolerance)=>{if(points.length<=2)return points;let best=-1,index=-1;for(let i=1;i<points.length-1;i++){const d=distanceToSegment(points[i],points[0],points[points.length-1]);if(d>best){best=d;index=i;}}if(best>tolerance){const left=simplify(points.slice(0,index+1),tolerance),right=simplify(points.slice(index),tolerance);return left.slice(0,-1).concat(right);}return[points[0],points[points.length-1]];};
+  let tolerance=.00008,result=polygon;for(let pass=0;pass<9;pass++){const start=polygon[0],closed=[...polygon,start],reduced=simplify(closed,tolerance).slice(0,-1);result=reduced;if(result.length<=maxPoints)break;tolerance*=1.7;}
+  if(result.length<3){const fallback=[];for(let i=0;i<maxPoints;i++)fallback.push(polygon[Math.floor(i*polygon.length/maxPoints)]);return fallback;}
+  return result.map(p=>({x:Number(p.x),y:Number(p.y)}));
+}
+function worldV8GenerateGeographicRegions(parent,seed,diameterKm,nameMaker,level='region'){
+  const area=worldV8PolygonAreaKm2(parent.polygon,diameterKm);if(area<1)return[];
+  const scaleBoost=Math.max(0,Math.floor(Math.log10(Math.max(1,diameterKm/12742))));
+  const targetArea=level==='region'?650000:90000;
+  const minCount=2,maxCount=level==='region'?5:3;
+  const count=Math.max(minCount,Math.min(maxCount,Math.ceil(Math.sqrt(area/targetArea))+Math.min(2,scaleBoost)));
+  const palette=['#8da9a1','#b79a72','#8b91b5','#a77e79','#7996ad','#a2a16d'];
+  const cells=worldVoronoiRegions(worldSeedRandom(`${seed}:${level}:cells`),parent.polygon,count,palette,i=>nameMaker(`${seed}:${level}:${i}`),parent.center||null);
+  return cells.map((cell,index)=>({
+    id:`${parent.id||seed}:${level}:${index}`,name:cell.name||nameMaker(`${seed}:${level}:${index}`),level,
+    parentId:parent.id||null,polygon:worldV8CompactPolygon(cell.polygon,14),center:cell.center,
+    estimatedAreaKm2:Math.round(worldV8PolygonAreaKm2(cell.polygon,diameterKm))
+  }));
+}
 function worldV8EncodeBase64(bytes){const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],b=i+1<bytes.length?bytes[i+1]:0,c=i+2<bytes.length?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;out+=chars[(n>>18)&63]+chars[(n>>12)&63]+(i+1<bytes.length?chars[(n>>6)&63]:'=')+(i+2<bytes.length?chars[n&63]:'=');}return out;}
 function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h,rng=worldSeedRandom(`${seed}:world-engine-v8`),plateCount=density==='compact'?13:density==='vast'?21:17,plates=worldV8BuildPlates(rng,plateCount,geography),waves=worldV8Waves(rng),coarseWaves=waves.slice(0,8),climateWaves=waves.slice(0,12),elev=new Float32Array(N),plateAt=new Uint8Array(N),boundaryAt=new Float32Array(N),convergence=new Float32Array(N),positions=new Array(N);
@@ -335,23 +367,66 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   const filled=new Float32Array(N),parent=new Int32Array(N);parent.fill(-1);const seen=new Uint8Array(N),heap=worldV8Heap(),order=[];for(let i=0;i<N;i++)if(!mask[i]){seen[i]=1;filled[i]=elev[i];heap.push({index:i,value:elev[i]});}
   if(!heap.length){const lowest=Array.from(elev).reduce((b,v,i)=>v<elev[b]?i:b,0);seen[lowest]=1;filled[lowest]=elev[lowest];heap.push({index:lowest,value:elev[lowest]});}
   while(heap.length){const item=heap.pop(),i=item.index;order.push(i);const x=i%w,y=Math.floor(i/w),ns=[];if(x>0)ns.push(i-1);if(x<w-1)ns.push(i+1);if(y>0)ns.push(i-w);if(y<h-1)ns.push(i+w);for(const n of ns)if(!seen[n]){seen[n]=1;parent[n]=i;filled[n]=Math.max(elev[n],filled[i]);heap.push({index:n,value:filled[n]});}if(order.length%2048===0)onProgress(4,8,`Resolvendo bacias hidrográficas · ${Math.round(order.length/N*100)}%`);}
-  onProgress(5,8,'Calculando clima, umidade e precipitação');
-  const temperature=new Uint8Array(N),moisture=new Uint8Array(N),precipitation=new Uint8Array(N),heightBytes=new Uint8Array(N),rain=new Float32Array(N),flow=new Float32Array(N);const maxHeight=Math.max(.12,...elev),minHeight=Math.min(-.5,...elev);const coastDist=new Int16Array(N);coastDist.fill(32767);const q=new Int32Array(N);let qh=0,qt=0;for(let i=0;i<N;i++)if(!mask[i]){coastDist[i]=0;q[qt++]=i;}while(qh<qt){const i=q[qh++],x=i%w,y=Math.floor(i/w),d=coastDist[i]+1;for(const n of [x>0?i-1:-1,x<w-1?i+1:-1,y>0?i-w:-1,y<h-1?i+w:-1])if(n>=0&&d<coastDist[n]){coastDist[n]=d;q[qt++]=n;}}
-  // Circulação atmosférica zonal simplificada. O vapor é reposto sobre oceanos e
-  // consumido quando o ar sobe encostas, criando gradientes úmidos e sombras de chuva.
-  const windMoisture=new Float32Array(N),orographicLift=new Float32Array(N);
-  for(let y=0;y<h;y++){const absLat=Math.abs(90-((y+.5)/h)*180),direction=absLat<28?-1:absLat<60?1:-1;let vapor=.76;for(let step=0;step<w;step++){const x=direction>0?step:w-1-step,i=y*w+x,previousX=x-direction,previousIndex=previousX>=0&&previousX<w?y*w+previousX:-1;if(!mask[i]){vapor=.96;windMoisture[i]=vapor;continue;}const rise=previousIndex>=0&&mask[previousIndex]?Math.max(0,elev[i]-elev[previousIndex]):0,lift=clamp(rise*7.5,0,1),condensation=clamp((.055+lift*.36)*(.35+vapor*.65),.025,.48);vapor=clamp(vapor-condensation+.012,.07,.98);windMoisture[i]=vapor;orographicLift[i]=lift;}}
-  for(let y=0;y<h;y++){const lat=Math.abs(90-((y+.5)/h)*180)/90;for(let x=0;x<w;x++){const i=y*w+x,nv=worldV8Noise(positions[i],climateWaves),alt=mask[i]?clamp((elev[i]-sea)/Math.max(.12,maxHeight-sea),0,1):0,temp=clamp(1-lat*.68-alt*.58+(nv*.07),0,1),coast=mask[i]?Math.exp(-coastDist[i]/22):1,wet=clamp((.06+coast*.16+windMoisture[i]*.56+(nv*.15)+(1-lat)*.12)*(1-alt*.42),0,1),rainfall=clamp(wet*(.48+temp*.28+orographicLift[i]*.48)*(1+Math.max(0,convergence[i])*.13),0,1);temperature[i]=Math.round(temp*255);moisture[i]=Math.round(wet*255);precipitation[i]=Math.round(rainfall*255);heightBytes[i]=Math.round(clamp((elev[i]+.48)/1.15,0,1)*255);rain[i]=mask[i]?.45+rainfall*1.1:.0;flow[i]=rain[i];}if(y%8===0)onProgress(5,8,`Calculando ventos, clima e precipitação · ${Math.round((y+1)/h*100)}%`);}
+  onProgress(5,8,'Calculando clima planetário, estações e circulação atmosférica');
+  const temperature=new Uint8Array(N),moisture=new Uint8Array(N),precipitation=new Uint8Array(N),heightBytes=new Uint8Array(N),rain=new Float32Array(N),flow=new Float32Array(N),seasonalAmplitude=new Uint8Array(N),windDirection=new Uint8Array(N),windStrength=new Uint8Array(N),climateZone=new Uint8Array(N);
+  const maxHeight=Math.max(.12,...elev),minHeight=Math.min(-.5,...elev),coastDist=new Int16Array(N);coastDist.fill(32767);const q=new Int32Array(N);let qh=0,qt=0;for(let i=0;i<N;i++)if(!mask[i]){coastDist[i]=0;q[qt++]=i;}while(qh<qt){const i=q[qh++],x=i%w,y=Math.floor(i/w),d=coastDist[i]+1;for(const n of [x>0?i-1:-1,x<w-1?i+1:-1,y>0?i-w:-1,y<h-1?i+w:-1])if(n>=0&&d<coastDist[n]){coastDist[n]=d;q[qt++]=n;}}
+  // Modelo anual com quatro estações: inclinação axial Earth-like (23,4°),
+  // hemisférios opostos, moderação oceânica e resfriamento por altitude.
+  // Circulação zonal em três cinturões: alísios, ventos de oeste e polares.
+  const axialTilt=23.4,windMoisture=new Float32Array(N),orographicLift=new Float32Array(N),seasonalOffsets=[-.5,0,.5,0];
+  for(let y=0;y<h;y++){
+    const lat=90-((y+.5)/h)*180,absLat=Math.abs(lat),belt=absLat<30?0:absLat<60?1:2;
+    const direction=belt===1?1:-1,hemisphere=lat>=0?1:-1;
+    let vapor=.72;
+    for(let step=0;step<w;step++){
+      const x=direction>0?step:w-1-step,i=y*w+x,previousX=x-direction,previousIndex=previousX>=0&&previousX<w?y*w+previousX:-1;
+      if(!mask[i]){vapor=.98;windMoisture[i]=vapor;continue;}
+      const rise=previousIndex>=0&&mask[previousIndex]?Math.max(0,elev[i]-elev[previousIndex]):0;
+      const lift=clamp(rise*8.5,0,1),condensation=clamp((.035+lift*.43)*(.3+vapor*.7),.018,.52);
+      vapor=clamp(vapor-condensation+.009,.035,.99);windMoisture[i]=vapor;orographicLift[i]=lift;
+      windDirection[i]=belt===0?(lat>=0?32:224):belt===1?(lat>=0?160:96):(lat>=0?32:224);
+      windStrength[i]=Math.round(clamp((belt===2?.72:belt===1?.58:.48)+absLat/90*.18+lift*.12,0,1)*255);
+    }
+  }
+  for(let y=0;y<h;y++){
+    const lat=90-((y+.5)/h)*180,latRad=lat*Math.PI/180,absLat=Math.abs(lat)/90,hemisphere=lat>=0?1:-1;
+    for(let x=0;x<w;x++){
+      const i=y*w+x,nv=worldV8Noise(positions[i],climateWaves),alt=mask[i]?clamp((elev[i]-sea)/Math.max(.12,maxHeight-sea),0,1):0;
+      const oceanInfluence=mask[i]?Math.exp(-coastDist[i]/15):1,continentality=mask[i]?1-oceanInfluence:0;
+      const baseSolar=1-Math.pow(absLat,1.32)*.78;
+      const annualBase=clamp(baseSolar-alt*.48-continentality*.055+nv*.035,.015,.99);
+      const seasonalSwing=(.025+Math.pow(absLat,1.35)*.23)*(0.72+continentality*.48);
+      const seasonal=[];
+      for(let s=0;s<4;s++){
+        const orbitalPhase=(s/4)*Math.PI*2+ (hemisphere<0?Math.PI:0);
+        const seasonalSolar=Math.sin(orbitalPhase)*Math.sin(axialTilt*Math.PI/180)*Math.sin(Math.abs(latRad));
+        const value=clamp(annualBase+seasonalSolar*.72-seasonalOffsets[s]*seasonalSwing*.12,0,1);
+        seasonal.push(value);
+      }
+      const temp=seasonal.reduce((a,b)=>a+b,0)/4;seasonalAmplitude[i]=Math.round(clamp(Math.max(...seasonal)-Math.min(...seasonal),0,1)*255);
+      const coast=mask[i]?Math.exp(-coastDist[i]/24):1;
+      const wet=clamp((.035+coast*.13+windMoisture[i]*.58+(nv*.09)+(1-absLat)*.13)*(1-alt*.38),0,1);
+      const rainfall=clamp(wet*(.42+temp*.24+orographicLift[i]*.58)*(1+Math.max(0,convergence[i])*.10),0,1);
+      temperature[i]=Math.round(temp*255);moisture[i]=Math.round(wet*255);precipitation[i]=Math.round(rainfall*255);
+      heightBytes[i]=Math.round(clamp((elev[i]+.48)/1.15,0,1)*255);
+      rain[i]=mask[i]?.35+rainfall*1.25:0;flow[i]=rain[i];
+      // Köppen-like macro classes: tropical, arid, temperate, continental, polar, alpine.
+      const coldest=Math.min(...seasonal),warmest=Math.max(...seasonal),dry=rainfall<.19;
+      climateZone[i]=!mask[i]?0:alt>.70?6:coldest<.18?5:dry?2:warmest>.68?1:temp<.43?4:3;
+    }
+    if(y%8===0)onProgress(5,8,`Calculando estações e clima · ${Math.round((y+1)/h*100)}%`);
+  }
+
   for(let k=order.length-1;k>=0;k--){const i=order[k],p=parent[i];if(p>=0)flow[p]+=flow[i];}
   onProgress(6,8,'Calculando acumulação de fluxo, rios e lagos');
-  const landComponents=worldV8Components(mask,w,h),continentThreshold=Math.max(24,Math.floor(N*.0045)),continentComponents=landComponents.filter(c=>c.length>=continentThreshold),islandComponents=landComponents.filter(c=>c.length>=2&&c.length<continentThreshold);const riverLimit=Math.max(20,N*.00125),stream=new Uint8Array(N);for(let i=0;i<N;i++)if(mask[i]&&flow[i]>=riverLimit)stream[i]=1;const upstream=new Uint16Array(N);for(let i=0;i<N;i++)if(stream[i]&&parent[i]>=0&&stream[parent[i]])upstream[parent[i]]++;
+  const landComponents=worldV8Components(mask,w,h),continentThreshold=Math.max(24,Math.floor(N*.0045)),continentComponents=landComponents.filter(c=>c.length>=continentThreshold),islandComponents=landComponents.filter(c=>c.length>=2&&c.length<continentThreshold);const riverLimit=Math.max(9,N*.0008),stream=new Uint8Array(N);for(let i=0;i<N;i++)if(mask[i]&&flow[i]>=riverLimit)stream[i]=1;const upstream=new Uint16Array(N);for(let i=0;i<N;i++)if(stream[i]&&parent[i]>=0&&stream[parent[i]])upstream[parent[i]]++;
   const rivers=[],usedSources=new Set();for(let i=0;i<N&&rivers.length<70;i++){if(!stream[i]||upstream[i]!==0)continue;const points=[];let cur=i,steps=0;while(cur>=0&&steps++<N){if(!mask[cur])break;const x=cur%w,y=Math.floor(cur/w);points.push({x:(x+.5)/w,y:(y+.5)/h});const next=parent[cur];if(next<0||!stream[next])break;cur=next;}if(points.length>=5){const key=points[0].x.toFixed(3)+':'+points[0].y.toFixed(3);if(!usedSources.has(key)){usedSources.add(key);const peak=flow[i];rivers.push({points,width:clamp(.55+Math.log2(peak+1)*.22,.55,2.8),major:peak>riverLimit*3});}}}
   const lakes=[];const lakeMask=new Uint8Array(N);for(let i=0;i<N;i++)if(mask[i]&&filled[i]-elev[i]>.045&&flow[i]<riverLimit*1.8)lakeMask[i]=1;for(const comp of worldV8Components(lakeMask,w,h)){if(comp.length<3||lakes.length>=80)continue;let sx=0,sy=0;for(const i of comp){sx+=i%w+.5;sy+=Math.floor(i/w)+.5;}lakes.push({x:sx/comp.length/w,y:sy/comp.length/h,rx:Math.max(.001,Math.sqrt(comp.length)/w*.6),ry:Math.max(.001,Math.sqrt(comp.length)/h*.6)});}
   const mountains=[],forests=[];for(let i=0;i<N;i++){if(!mask[i])continue;const x=(i%w+.5)/w,y=(Math.floor(i/w)+.5)/h;if(elev[i]>sea+.22&&convergence[i]>.12&&mountains.length<900)mountains.push({x,y,size:1.2+clamp((elev[i]-sea)*5,.2,3),high:elev[i]>sea+.42});if(moisture[i]>174&&temperature[i]>48&&temperature[i]<235&&worldV8HashText(`${seed}:${i}:forest`)%100<9&&forests.length<1800)forests.push({x,y,size:1.2+(worldV8HashText(`${seed}:${i}:size`)%100)/60});}
   onProgress(7,8,'Organizando relevo, vegetação e feições geográficas');
   // Escolhe uma emenda cartográfica em coluna com menor cobertura terrestre; a esfera continua sem parede topológica na geração.
   let seam=0,minLand=Infinity;for(let x=0;x<w;x++){let count=0;for(let y=0;y<h;y++)count+=mask[y*w+x];if(count<minLand){minLand=count;seam=x;}}
-  const rotateMask=new Uint8Array(N),rotateElev=new Float32Array(N),rotateHeight=new Uint8Array(N),rotatePlate=new Uint8Array(N),rotateBoundary=new Uint8Array(N),rotateUplift=new Uint8Array(N),rotateTemp=new Uint8Array(N),rotateMoist=new Uint8Array(N),rotateRain=new Uint8Array(N),rotateFlow=new Float32Array(N);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const src=y*w+((x+seam)%w),dst=y*w+x;rotateMask[dst]=mask[src];rotateElev[dst]=elev[src];rotateHeight[dst]=heightBytes[src];rotatePlate[dst]=plateAt[src];rotateBoundary[dst]=Math.round(boundaryAt[src]*255);rotateUplift[dst]=Math.round(convergence[src]*255);rotateTemp[dst]=temperature[src];rotateMoist[dst]=moisture[src];rotateRain[dst]=precipitation[src];rotateFlow[dst]=flow[src];}
+  const rotateMask=new Uint8Array(N),rotateElev=new Float32Array(N),rotateHeight=new Uint8Array(N),rotatePlate=new Uint8Array(N),rotateBoundary=new Uint8Array(N),rotateUplift=new Uint8Array(N),rotateTemp=new Uint8Array(N),rotateMoist=new Uint8Array(N),rotateRain=new Uint8Array(N),rotateFlow=new Float32Array(N),rotateWindClimate=new Uint8Array(N),rotateSeasonalAmplitude=new Uint8Array(N);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const src=y*w+((x+seam)%w),dst=y*w+x;rotateMask[dst]=mask[src];rotateElev[dst]=elev[src];rotateHeight[dst]=heightBytes[src];rotatePlate[dst]=plateAt[src];rotateBoundary[dst]=Math.round(boundaryAt[src]*255);rotateUplift[dst]=Math.round(convergence[src]*255);rotateTemp[dst]=temperature[src];rotateMoist[dst]=moisture[src];rotateRain[dst]=precipitation[src];rotateFlow[dst]=flow[src];rotateWindClimate[dst]=((windDirection[src]>>5)&3)<<6 | (Math.round(windStrength[src]/255*7)<<3) | (climateZone[src]&7);rotateSeasonalAmplitude[dst]=seasonalAmplitude[src];}
   // Reserva uma coluna oceânica na costura cartográfica. A esfera não possui
   // parede física, mas o atlas 2D precisa de um meridiano de corte sem terra.
   for(let y=0;y<h;y++){const i=y*w;rotateMask[i]=0;rotateHeight[i]=0;rotateBoundary[i]=0;rotateUplift[i]=0;rotateFlow[i]=0;}
@@ -365,7 +440,21 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
     if(islands.length<islandCap)islands.push(candidate);
   }
   const encode=(a)=>worldV8EncodeBase64(a);
-  const physical={version:8,width:w,height:h,seam,elevation:encode(rotateHeight),plateMap:encode(rotatePlate),plateBoundaries:encode(rotateBoundary),uplift:encode(rotateUplift),moisture:encode(rotateMoist),temperature:encode(rotateTemp),precipitation:encode(rotateRain),rivers,lakes,mountains,forests,stats:{plates:plateCount,continentalPlates:plates.filter(p=>p.continental).length,landCells:mask.reduce((n,v)=>n+v,0),oceanCells:N-mask.reduce((n,v)=>n+v,0),riverSegments:rivers.length,watershedCells:flow.reduce((n,v)=>n+(v>=riverLimit?1:0),0)}};
+  // Deriva morfologia em escala de célula a partir do mesmo heightfield usado
+  // pelo globo. slope: inclinação local; landform: classe geomorfológica;
+  // erosion: proxy de erosão hídrica por declive e acumulação de fluxo.
+  const rotateSlope=new Uint8Array(N),rotateLandform=new Uint8Array(N),rotateErosion=new Uint8Array(N);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x;if(!rotateMask[i]){rotateLandform[i]=0;continue;}
+    const left=rotateElev[y*w+Math.max(0,x-1)],right=rotateElev[y*w+Math.min(w-1,x+1)],up=rotateElev[Math.max(0,y-1)*w+x],down=rotateElev[Math.min(h-1,y+1)*w+x];
+    const gx=(right-left)*.5,gy=(down-up)*.5,slope=clamp(Math.hypot(gx,gy)*3.8,0,1),height=rotateHeight[i]/255,flowValue=rotateFlow[i];
+    rotateSlope[i]=Math.round(slope*255);
+    let landform=1;if(height>.86)landform=5;else if(height>.70&&slope>.42)landform=4;else if(height>.60)landform=3;else if(slope>.30)landform=2;else if(height<.22&&flowValue>riverLimit*.8)landform=6;
+    rotateLandform[i]=landform;
+    rotateErosion[i]=Math.round(clamp(slope*.52+Math.log1p(flowValue)/Math.log1p(riverLimit*12)*.48,0,1)*255);
+  }
+  const physical={version:8,terrainModel:'heightfield-geomorphology-v1',width:w,height:h,seam,elevation:encode(rotateHeight),slope:encode(rotateSlope),landform:encode(rotateLandform),erosion:encode(rotateErosion),plateMap:encode(rotatePlate),plateBoundaries:encode(rotateBoundary),uplift:encode(rotateUplift),moisture:encode(rotateMoist),temperature:encode(rotateTemp),precipitation:encode(rotateRain),seasonalAmplitude:encode(rotateSeasonalAmplitude),windClimate:encode(rotateWindClimate),climateModel:'planetary-climate-v1',climateParameters:{axialTiltDegrees:23.4,seasons:4,windModel:'three-cell-zonal',temperatureModel:'latitude-altitude-ocean-seasonal'},rivers,lakes,mountains,forests,stats:{plates:plateCount,continentalPlates:plates.filter(p=>p.continental).length,landCells:mask.reduce((n,v)=>n+v,0),oceanCells:N-mask.reduce((n,v)=>n+v,0),riverSegments:rivers.length,watershedCells:flow.reduce((n,v)=>n+(v>=riverLimit?1:0),0),terrainCells:N,landformClasses:6,erosionModel:'slope-flow-proxy'}};
+  const biomeEngine=worldV8GenerateBiomeEngine(physical,seed);physical.biomeModel='climate-relief-biome-v1';physical.biomeRaster=biomeEngine.raster;physical.biomePatches=biomeEngine.patches;physical.biomeStats=biomeEngine.stats;physical.stats.biomePatches=biomeEngine.patches.length;physical.stats.biomeClasses=biomeEngine.stats.distribution.length;
   // Ajusta os polígonos de drenagem ao meridiano de costura usado na cartografia.
   for(const collection of [physical.rivers])for(const river of collection)for(const point of river.points)point.x=((point.x-seam/w)+1)%1;
   for(const item of [...physical.lakes,...physical.mountains,...physical.forests])item.x=((item.x-seam/w)+1)%1;
@@ -374,16 +463,82 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
 }
 function worldV8ClimateBiome(seed,polygon,physical){
   const presetFor=(temp,wet,alt)=>{if(alt>.72)return 'alpine-mountains';if(temp<.18)return 'glacial-fields';if(temp<.33)return wet>.48?'tundra':'glacial-fields';if(wet<.2)return 'arid-desert';if(wet<.34)return temp>.62?'savanna':'grassland';if(wet>.72&&temp>.58)return 'tropical-forest';if(wet>.68)return 'wetlands';if(temp<.48)return 'boreal-taiga';return 'temperate-forest';};
-  const rng=worldSeedRandom(`${seed}:climate-biome:${polygon.length}`),w=physical?.width||1,h=physical?.height||1,decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(w*h);}},t=decode(physical.temperature),m=decode(physical.moisture),e=decode(physical.elevation);const xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);let temp=0,wet=0,alt=0,count=0;
+  const rng=worldSeedRandom(`${seed}:climate-biome:${polygon.length}`),w=physical?.width||1,h=physical?.height||1,decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(w*h);}},t=decode(physical.temperature),m=decode(physical.moisture),e=decode(physical.elevation),biomeRaster=physical?.biomeRaster?decode(physical.biomeRaster):null;const xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);let temp=0,wet=0,alt=0,count=0;
   for(let k=0;k<220;k++){const x=minX+rng()*(maxX-minX),y=minY+rng()*(maxY-minY);if(!worldPointInPolygon({x,y},polygon))continue;const ix=Math.max(0,Math.min(w-1,Math.floor(x*w))),iy=Math.max(0,Math.min(h-1,Math.floor(y*h))),i=iy*w+ix;if(i>=t.length)continue;temp+=t[i]/255;wet+=m[i]/255;alt+=e[i]/255;count++;}
-  temp/=Math.max(1,count);wet/=Math.max(1,count);alt/=Math.max(1,count);const natural=presetFor(temp,wet,alt),specialChance=physical?.biomeMix==='fantastic'?.42:physical?.biomeMix==='varied'?.2:.025;return rng()<specialChance?null:WORLD_BIOME_PRESET_MAP.get(natural)||WORLD_BIOME_PRESET_MAP.get('temperate-forest');
+  temp/=Math.max(1,count);wet/=Math.max(1,count);alt/=Math.max(1,count);let natural=presetFor(temp,wet,alt);if(biomeRaster){const tally=new Uint32Array(WORLD_BIOME_CLASSES.length);for(let k=0;k<Math.min(220,Math.max(1,count));k++){const x=minX+rng()*(maxX-minX),y=minY+rng()*(maxY-minY);if(!worldPointInPolygon({x,y},polygon))continue;const ix=Math.max(0,Math.min(w-1,Math.floor(x*w))),iy=Math.max(0,Math.min(h-1,Math.floor(y*h))),code=biomeRaster[iy*w+ix];if(code>0&&code<tally.length)tally[code]++;}let best=0;for(let i=1;i<tally.length;i++)if(tally[i]>tally[best])best=i;if(best>0){const key=WORLD_BIOME_CLASSES[best].key,lookup={'tropical-rainforest':'tropical-forest','tropical-seasonal-forest':'tropical-forest','temperate-rainforest':'temperate-forest','temperate-deciduous-forest':'temperate-forest','temperate-conifer-forest':'boreal-taiga','boreal-forest':'boreal-taiga','polar-desert':'glacial-fields','hot-desert':'arid-desert','cold-desert':'arid-desert','tropical-grassland':'savanna','temperate-grassland':'grassland','steppe':'grassland','shrubland':'grassland','mangrove':'wetlands','alpine-meadow':'alpine-mountains','alpine-rock':'alpine-mountains','volcanic-barren':'volcanic-caldera'};natural=lookup[key]||key;}}const specialChance=physical?.biomeMix==='fantastic'?.42:physical?.biomeMix==='varied'?.2:.025;return rng()<specialChance?null:WORLD_BIOME_PRESET_MAP.get(natural)||WORLD_BIOME_PRESET_MAP.get('temperate-forest');
 }
+
+const WORLD_BIOME_CLASSES = [
+  {id:0,key:'ocean',label:'Oceano',family:'aquatic',color:'#356b91'},
+  {id:1,key:'tropical-rainforest',label:'Floresta tropical úmida',family:'natural',color:'#176b3a'},
+  {id:2,key:'tropical-seasonal-forest',label:'Floresta tropical sazonal',family:'natural',color:'#43813b'},
+  {id:3,key:'temperate-rainforest',label:'Floresta temperada úmida',family:'natural',color:'#34745a'},
+  {id:4,key:'temperate-deciduous-forest',label:'Floresta temperada caducifólia',family:'natural',color:'#668b48'},
+  {id:5,key:'temperate-conifer-forest',label:'Floresta de coníferas',family:'natural',color:'#356b55'},
+  {id:6,key:'boreal-forest',label:'Floresta boreal',family:'natural',color:'#54765b'},
+  {id:7,key:'tundra',label:'Tundra',family:'natural',color:'#9ba98b'},
+  {id:8,key:'polar-desert',label:'Deserto polar',family:'natural',color:'#c4d0d2'},
+  {id:9,key:'hot-desert',label:'Deserto quente',family:'natural',color:'#d7b36c'},
+  {id:10,key:'cold-desert',label:'Deserto frio',family:'natural',color:'#b9a98d'},
+  {id:11,key:'savanna',label:'Savana',family:'natural',color:'#b5a34e'},
+  {id:12,key:'tropical-grassland',label:'Campos tropicais',family:'natural',color:'#9caa4e'},
+  {id:13,key:'temperate-grassland',label:'Pradaria temperada',family:'natural',color:'#8e9b5d'},
+  {id:14,key:'steppe',label:'Estepe',family:'natural',color:'#b6a56c'},
+  {id:15,key:'shrubland',label:'Vegetação arbustiva',family:'natural',color:'#8d8954'},
+  {id:16,key:'wetlands',label:'Áreas úmidas',family:'natural',color:'#477f78'},
+  {id:17,key:'mangrove',label:'Manguezal',family:'natural',color:'#397d69'},
+  {id:18,key:'alpine-meadow',label:'Pradaria alpina',family:'natural',color:'#91a77d'},
+  {id:19,key:'alpine-rock',label:'Rocha alpina',family:'extreme',color:'#858b91'},
+  {id:20,key:'volcanic-barren',label:'Terreno vulcânico estéril',family:'extreme',color:'#665b58'}
+];
+function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate,noise){
+  if(climate===0)return 0;
+  if(landform===5&&elev>.84&&temp<.38)return 19;
+  if(landform===5&&noise>.91&&elev>.78)return 20;
+  if(elev>.78)return temp<.28?19:18;
+  if(temp<.13)return moist<.35?8:7;
+  if(temp<.27)return moist<.24?10:7;
+  if(moist<.13)return temp>.55?9:10;
+  if(rain>.78&&moist>.66&&temp>.48)return climate===1?1:3;
+  if(moist>.76&&rain>.58)return 16;
+  if(climate===1&&moist>.53)return season>.48?2:1;
+  if(temp>.64&&moist<.43)return moist<.25?9:11;
+  if(temp>.57&&moist<.58)return 11;
+  if(temp>.48&&moist>.48&&rain>.45)return 4;
+  if(temp>.42&&moist>.35)return 5;
+  if(temp<.43&&moist>.35)return 6;
+  if(moist<.22)return temp>.42?15:14;
+  if(moist<.36)return 14;
+  if(temp>.58)return 12;
+  if(slope>.66&&moist<.4)return 15;
+  return 13;
+}
+function worldV8GenerateBiomeEngine(physical,seed){
+  const w=physical.width,h=physical.height,N=w*h,decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(N);}};
+  const elevation=decode(physical.elevation),moisture=decode(physical.moisture),temperature=decode(physical.temperature),precipitation=decode(physical.precipitation),slope=decode(physical.slope),landform=decode(physical.landform),windClimate=decode(physical.windClimate),seasonal=decode(physical.seasonalAmplitude);
+  const biome=new Uint8Array(N),counts=new Uint32Array(WORLD_BIOME_CLASSES.length),hash=worldV8HashText(`${seed}:biome-engine-v1`);
+  for(let i=0;i<N;i++){
+    const climate=windClimate[i]&7,noise=((Math.imul((i+1)^hash,1597334677)>>>0)%1000)/1000;
+    const code=worldV8ClassifyBiome(temperature[i]/255,moisture[i]/255,precipitation[i]/255,elevation[i]/255,slope[i]/255,landform[i],seasonal[i]/255,climate,noise);
+    biome[i]=code;counts[code]++;
+  }
+  const patches=[];let patchCount=0;
+  for(let code=1;code<WORLD_BIOME_CLASSES.length;code++){
+    const mask=new Uint8Array(N);for(let i=0;i<N;i++)if(biome[i]===code)mask[i]=1;
+    const components=worldV8Components(mask,w,h);
+    for(const cells of components){if(cells.length<3)continue;if(patchCount>=180)break;let minX=w,minY=h,maxX=0,maxY=0,sumX=0,sumY=0;for(const index of cells){const x=index%w,y=Math.floor(index/w);minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);sumX+=x;sumY+=y;}const inset=.5;let polygon;if(cells.length<=256)polygon=worldV8ComponentPolygon(cells,mask,w,h);else polygon=[{x:minX/w,y:minY/h},{x:(maxX+1)/w,y:minY/h},{x:(maxX+1)/w,y:(maxY+1)/h},{x:minX/w,y:(maxY+1)/h}];if(polygon.length<3)continue;polygon=worldV8CompactPolygon(polygon,24);if(polygon.length>24){const reduced=[];for(let j=0;j<24;j++)reduced.push(polygon[Math.floor(j*polygon.length/24)]);polygon=reduced;}const type=WORLD_BIOME_CLASSES[code];patches.push({id:`${seed}:biome:${code}:${patchCount}`,code,key:type.key,name:type.label,family:type.family,color:type.color,cellCount:cells.length,geometryQuality:cells.length<=256?'cell-boundary':'generalized-envelope',center:{x:(sumX/cells.length+inset)/w,y:(sumY/cells.length+inset)/h},polygon});patchCount++;}
+    if(patchCount>=180)break;
+  }
+  return {raster:worldV8EncodeBase64(biome),patches,stats:{model:'climate-relief-biome-v1',classes:WORLD_BIOME_CLASSES.length-1,landCells:N-counts[0],patches:patches.length,distribution:WORLD_BIOME_CLASSES.map(x=>({code:x.id,key:x.key,cells:counts[x.id]})).filter(x=>x.cells>0)}};
+}
+
 function worldV8ValidatePreparedWorld(prepared,seed,density,geography){
   if(!prepared||typeof prepared!=='object')throw new Error('Dados geográficos pré-calculados ausentes. Gere novamente a prévia.');
   const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h;
   if(Number(prepared.width)!==w||Number(prepared.height)!==h||!prepared.physical||prepared.physical.version!==8)throw new Error('A resolução ou versão do mapa pré-calculado não corresponde às opções selecionadas. Gere novamente a prévia.');
-  const b64Fields=['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation'];
-  for(const field of b64Fields){const value=prepared.physical[field];if(typeof value!=='string'||value.length>Math.ceil(N*4/3)+8)throw new Error(`Campo geográfico inválido: ${field}.`);let bytes;try{bytes=atob(value);}catch{throw new Error(`Campo geográfico corrompido: ${field}.`);}if(bytes.length!==N)throw new Error(`Resolução inconsistente no campo geográfico: ${field}.`);}
+  const b64Fields=['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation'];for(const field of ['slope','landform','erosion','windClimate','biomeRaster'])if(prepared.physical[field]!==undefined)b64Fields.push(field);
+  for(const field of b64Fields){const value=prepared.physical[field];if(typeof value!=='string'||value.length>Math.ceil(N*4/3)+8)throw new Error(`Campo geográfico inválido: ${field}.`);let bytes;try{bytes=atob(value);}catch{throw new Error(`Campo geográfico corrompido: ${field}.`);}if(bytes.length!==N)throw new Error(`Resolução inconsistente no campo geográfico: ${field}.`);}if(prepared.physical.seasonalAmplitude!==undefined){let bytes;try{bytes=atob(prepared.physical.seasonalAmplitude);}catch{throw new Error('Campo sazonal corrompido.');}if(bytes.length!==N)throw new Error('Resolução inconsistente na amplitude sazonal.');}
+  if(prepared.physical.biomeRaster!==undefined){const biomeBytes=Uint8Array.from(atob(prepared.physical.biomeRaster),c=>c.charCodeAt(0));if(biomeBytes.some(code=>code>20))throw new Error('Código de bioma inválido no raster.');}
   const validPoint=p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))&&Number(p.x)>=0&&Number(p.x)<=1&&Number(p.y)>=0&&Number(p.y)<=1;
   const validatePolygons=(items,label,maxItems)=>{if(!Array.isArray(items)||items.length>maxItems)throw new Error(`Lista de ${label} inválida.`);for(const poly of items){if(!Array.isArray(poly)||poly.length<3||poly.length>Math.min(N*2,10000)||!poly.every(validPoint))throw new Error(`Geometria inválida em ${label}.`);}};
   validatePolygons(prepared.continents,'continentes',24);validatePolygons(prepared.islands,'ilhas',400);
@@ -391,9 +546,11 @@ function worldV8ValidatePreparedWorld(prepared,seed,density,geography){
   validateCells(prepared.continentCells,prepared.continents.length,'continentes');validateCells(prepared.islandCells,prepared.islands.length,'ilhas');
   if(!Array.isArray(prepared.continentAreas)||prepared.continentAreas.length!==prepared.continents.length||!Array.isArray(prepared.islandAreas)||prepared.islandAreas.length!==prepared.islands.length)throw new Error('Áreas geográficas inconsistentes.');
   const features=prepared.physical;if(!Array.isArray(features.rivers)||features.rivers.length>100||!Array.isArray(features.lakes)||features.lakes.length>100||!Array.isArray(features.mountains)||features.mountains.length>1200||!Array.isArray(features.forests)||features.forests.length>2400)throw new Error('Quantidade de feições geográficas inválida.');
+  if(features.biomePatches!==undefined&&(!Array.isArray(features.biomePatches)||features.biomePatches.length>180))throw new Error('Lista de manchas de bioma inválida.');
+  for(const patch of features.biomePatches||[]){if(!patch||!Number.isInteger(Number(patch.code))||Number(patch.code)<1||Number(patch.code)>20)throw new Error('Código de mancha de bioma inválido.');if(!Array.isArray(patch.polygon)||patch.polygon.length<3||patch.polygon.length>30||!patch.polygon.every(validPoint))throw new Error(`Geometria de mancha de bioma inválida (${patch?.polygon?.length||0} pontos).`);if(!Number.isFinite(Number(patch.cellCount))||Number(patch.cellCount)<1||Number(patch.cellCount)>N)throw new Error('Área de mancha de bioma inválida.');}
   for(const river of features.rivers){if(!river||!Array.isArray(river.points)||river.points.length<2||river.points.length>N||!river.points.every(validPoint))throw new Error('Rede fluvial inválida.');}
   for(const group of [features.lakes,features.mountains,features.forests])for(const item of group)if(!validPoint(item))throw new Error('Ponto de feição geográfica inválido.');
-  const safePhysical={version:8,width:w,height:h,seam:clamp(asInt(features.seam),0,w-1),elevation:features.elevation,plateMap:features.plateMap,plateBoundaries:features.plateBoundaries,uplift:features.uplift,moisture:features.moisture,temperature:features.temperature,precipitation:features.precipitation,rivers:features.rivers,lakes:features.lakes,mountains:features.mountains,forests:features.forests,stats:features.stats&&typeof features.stats==='object'?features.stats:{}};
+  const safePhysical={version:8,terrainModel:features.terrainModel||null,width:w,height:h,seam:clamp(asInt(features.seam),0,w-1),elevation:features.elevation,slope:features.slope,landform:features.landform,erosion:features.erosion,plateMap:features.plateMap,plateBoundaries:features.plateBoundaries,uplift:features.uplift,moisture:features.moisture,temperature:features.temperature,precipitation:features.precipitation,seasonalAmplitude:features.seasonalAmplitude,windClimate:features.windClimate,biomeModel:features.biomeModel,biomeRaster:features.biomeRaster,biomePatches:Array.isArray(features.biomePatches)?features.biomePatches:[],biomeStats:features.biomeStats||null,climateModel:features.climateModel,climateParameters:features.climateParameters,rivers:features.rivers,lakes:features.lakes,mountains:features.mountains,forests:features.forests,stats:features.stats&&typeof features.stats==='object'?features.stats:{}};
   // Reconfere que as opções da requisição e os dados preparados compartilham a mesma identidade de semente e geografia.
   if(prepared.seed&&prepared.seed!==seed)throw new Error('A semente mudou depois da geração. Gere a prévia novamente.');
   if(prepared.geography&&prepared.geography!==geography)throw new Error('A distribuição geográfica mudou. Gere a prévia novamente.');
@@ -408,7 +565,7 @@ function worldV8ValidatePreparedGeneration(prepared,input={}){
   const seed=safeText(input.seed,80),dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h;
   if(!seed||prepared.seed!==seed||prepared.geography!==geography||prepared.density!==density||prepared.scale!==scale||prepared.biomeMix!==biomeMix)throw new Error('As opções da geração mudaram. Gere novamente a prévia para continuar.');
   if(!prepared.physical||prepared.physical.version!==8||prepared.physical.width!==w||prepared.physical.height!==h)throw new Error('A malha geográfica não corresponde à densidade selecionada.');
-  const expectedBase64Length=Math.ceil(N/3)*4;for(const field of ['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation']){const value=prepared.physical[field];if(typeof value!=='string'||value.length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error(`Campo geográfico inválido ou com resolução incorreta: ${field}.`);}
+  const expectedBase64Length=Math.ceil(N/3)*4;const rasterFields=['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation'];for(const field of ['slope','landform','erosion','windClimate','biomeRaster'])if(prepared.physical[field]!==undefined)rasterFields.push(field);for(const field of rasterFields){const value=prepared.physical[field];if(typeof value!=='string'||value.length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error(`Campo geográfico inválido ou com resolução incorreta: ${field}.`);}if(prepared.physical.seasonalAmplitude!==undefined){const value=prepared.physical.seasonalAmplitude;if(typeof value!=='string'||value.length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error('Amplitude sazonal inválida ou com resolução incorreta.');}
   const validPoint=p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))&&Number(p.x)>=0&&Number(p.x)<=1&&Number(p.y)>=0&&Number(p.y)<=1;
   const validatePolygon=(poly,label)=>{if(!Array.isArray(poly)||poly.length<3||poly.length>Math.min(N*2,10000)||!poly.every(validPoint))throw new Error(`Geometria inválida em ${label}.`);};
   const validateBiome=(biome,label,parentPolygon)=>{if(!biome||typeof biome!=='object')throw new Error(`Bioma inválido em ${label}.`);if(!biome.polygon)biome.polygon=parentPolygon;else if(biome.polygon!==parentPolygon)validatePolygon(biome.polygon,`${label}/bioma`);for(const key of ['name','family','subtype','climate','ecology_scale','vegetation_scale','fauna_scale','player_description','discovery_hint','master_notes'])if(typeof biome[key]==='string'&&biome[key].length>3000)throw new Error(`Campo de bioma excedido: ${key}.`);};
@@ -432,7 +589,7 @@ function worldV8ValidatePreparedGeneration(prepared,input={}){
   const defaults={'small-planet':{value:6000,unit:'km'},planet:{value:12742,unit:'km'},'large-planet':{value:25000,unit:'km'},'small-star':{value:500000,unit:'km'},star:{value:1392700,unit:'km'},'giant-star':{value:100000000,unit:'km'},'solar-system':{value:50000,unit:'million-km'}};
   const extent={value:Number.isFinite(extentValue)&&extentValue>0?Math.min(extentValue,1e15):defaults[scale].value,unit:input.extent_unit?extentUnit:defaults[scale].unit};
   const landmasses=prepared.landmasses,islands=prepared.islands,biomes=landmasses.flatMap(l=>[...(l.biomes||[]),...(l.territories||[]).flatMap(t=>t.biomes||[])]);
-  const summary={landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),biomes:biomes.length,specialBiomes:biomes.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomes.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:clamp(asInt(p.stats?.plates),1,64),continentalPlates:clamp(asInt(p.stats?.continentalPlates),0,64),riverSegments:p.rivers.length,watershedCells:clamp(asInt(p.stats?.watershedCells),0,N),grid:`${w}×${h}`};
+  const summary={landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),biomes:biomes.length,specialBiomes:biomes.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomes.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:clamp(asInt(p.stats?.plates),1,64),continentalPlates:clamp(asInt(p.stats?.continentalPlates),0,64),riverSegments:p.rivers.length,watershedCells:clamp(asInt(p.stats?.watershedCells),0,N),terrainModel:p.terrainModel||'legacy-heightfield',landformClasses:asInt(p.stats?.landformClasses),grid:`${w}×${h}`};
   const physical={...p,biomeMix};
   return{name:safeText(input.name,100)||safeText(prepared.name,100)||'Mundo sem nome',seed,scale,scaleLabel:scaleLabels[scale],geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures:{rivers:p.rivers,lakes:p.lakes,mountains:p.mountains,forests:p.forests,roads:[]},summary};
 }
@@ -445,12 +602,13 @@ function generateHylexWorld(input={}) {
   const extentValue=Number(input.extent_value),extentUnit=['km','million-km','au','light-year'].includes(input.extent_unit)?input.extent_unit:'km';
   const scaleDefaults={'small-planet':{value:6000,unit:'km'},planet:{value:12742,unit:'km'},'large-planet':{value:25000,unit:'km'},'small-star':{value:500000,unit:'km'},star:{value:1392700,unit:'km'},'giant-star':{value:100000000,unit:'km'},'solar-system':{value:50000,unit:'million-km'}};
   const extent={value:Number.isFinite(extentValue)&&extentValue>0?Math.min(extentValue,1e15):scaleDefaults[scale].value,unit:input.extent_unit?extentUnit:scaleDefaults[scale].unit};
+  const planetDiameterKm=worldV8PlanetDiameterKm(extent);
   const seed=safeText(input.seed,80)||`HYLEX-${uid().replace(/-/g,'').slice(0,12).toUpperCase()}`;
   const rng=worldSeedRandom(seed),syllablesA=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha','Eld','Xan','My','Oth'],syllablesB=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','oriah','dun','esh','amir','ath','yion','os'];
   const usedNames=new Set(),makeName=()=>{let candidate='',attempts=0;do{candidate=`${syllablesA[Math.floor(rng()*syllablesA.length)]}${syllablesB[Math.floor(rng()*syllablesB.length)]}`;attempts++;}while(usedNames.has(candidate)&&attempts<100);if(usedNames.has(candidate))candidate+=`-${usedNames.size+1}`;usedNames.add(candidate);return candidate;};
   const colorSet=['#668c74','#8f9a62','#a17a55','#657fa1','#8b719e','#b18b58','#4e8c8b','#9a6e69','#7791a8','#8a8659'];
   const world=input.precomputedWorld?worldV8ValidatePreparedWorld(input.precomputedWorld,seed,density,geography):worldV8GeneratePhysical(seed,density,geography),physical=world.physical;physical.biomeMix=biomeMix;
-  const makeLand=(polygon,index,kind='continent',area=0,cells=[])=>{const name=kind==='continent'?`${makeName()}`:`Arquipélago de ${makeName()}`,xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),center={x:xs.reduce((a,b)=>a+b,0)/xs.length,y:ys.reduce((a,b)=>a+b,0)/ys.length};const count=kind==='continent'?Math.max(3,({compact:3,standard:5,vast:7}[density]||5)):Math.max(1,Math.min(3,Math.floor(area/35)));const partitions=kind==='continent'?worldV8PartitionTerritories(cells,world.width,world.height,count,`${seed}:${name}:countries`,polygon):[];const territories=partitions.map((part,i)=>({name:`País de ${makeName()}`,polygon:part.polygon,color:colorSet[(index+i)%colorSet.length],center:part.center,cellCount:part.cells}));const baseBiome=worldV8ClimateBiome(seed,polygon,physical);const makeBiome=(region,regionName,idx)=>{let selected=worldV8ClimateBiome(`${seed}:${idx}`,region,physical);if(!selected)selected=worldPickBiomePreset(worldSeedRandom(`${seed}:${idx}:special`),center.y,biomeMix);if(biomeMix==='natural'&&selected.family!=='natural')selected=worldBiomePresetForInput('temperate-forest');return{name:`${selected.label} de ${regionName}`,family:selected.family,subtype:selected.id,climate:selected.climate,ecology_scale:selected.ecologyScale,vegetation_scale:selected.vegetationScale,fauna_scale:selected.faunaScale,magic_intensity:selected.magicIntensity,danger_level:selected.dangerLevel,fertility:selected.fertility,visibility:selected.visibility||'public',color:selected.color,polygon:region,traits:selected.traits,flora:selected.flora,fauna:selected.fauna,resources:selected.resources,player_description:selected.description,discovery_hint:selected.hint,master_notes:selected.masterNotes,is_primary:1};};
+  const makeLand=(polygon,index,kind='continent',area=0,cells=[])=>{const name=kind==='continent'?`${makeName()}`:`Arquipélago de ${makeName()}`,xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),center={x:xs.reduce((a,b)=>a+b,0)/xs.length,y:ys.reduce((a,b)=>a+b,0)/ys.length};const count=kind==='continent'?Math.max(3,({compact:3,standard:5,vast:7}[density]||5)):Math.max(1,Math.min(3,Math.floor(area/35)));const partitions=kind==='continent'?worldV8PartitionTerritories(cells,world.width,world.height,count,`${seed}:${name}:countries`,polygon):[];const territories=partitions.map((part,i)=>({id:`${seed}:${name}:country:${i}`,name:`País de ${makeName()}`,polygon:part.polygon,color:colorSet[(index+i)%colorSet.length],center:part.center,cellCount:part.cells}));for(const territory of territories){territory.geographicRegions=worldV8GenerateGeographicRegions(territory,`${seed}:${name}:${territory.id}`,planetDiameterKm,token=>{const localRng=worldSeedRandom(token);return `${['Vale','Bosque','Serra','Baixada','Costa','Chapada','Pântano','Campina','Passagem','Terras'][Math.floor(localRng()*10)]} de ${makeName()}`;},'region');for(const region of territory.geographicRegions){region.localAreas=worldV8GenerateGeographicRegions(region,`${seed}:${region.id}`,planetDiameterKm,token=>{const localRng=worldSeedRandom(token);return `${['Recanto','Enseada','Bosque','Vale','Lago','Colina','Clareira','Cânion'][Math.floor(localRng()*8)]} de ${makeName()}`;},'local');}}const baseBiome=worldV8ClimateBiome(seed,polygon,physical);const makeBiome=(region,regionName,idx)=>{let selected=worldV8ClimateBiome(`${seed}:${idx}`,region,physical);if(!selected)selected=worldPickBiomePreset(worldSeedRandom(`${seed}:${idx}:special`),center.y,biomeMix);if(biomeMix==='natural'&&selected.family!=='natural')selected=worldBiomePresetForInput('temperate-forest');return{name:`${selected.label} de ${regionName}`,family:selected.family,subtype:selected.id,climate:selected.climate,ecology_scale:selected.ecologyScale,vegetation_scale:selected.vegetationScale,fauna_scale:selected.faunaScale,magic_intensity:selected.magicIntensity,danger_level:selected.dangerLevel,fertility:selected.fertility,visibility:selected.visibility||'public',color:selected.color,polygon:region,traits:selected.traits,flora:selected.flora,fauna:selected.fauna,resources:selected.resources,player_description:selected.description,discovery_hint:selected.hint,master_notes:selected.masterNotes,is_primary:1};};
     const biomes=[makeBiome(polygon,name,`macro:${index}`)];for(let i=0;i<territories.length;i++){territories[i].biomes=[makeBiome(territories[i].polygon,territories[i].name,`territory:${index}:${i}`)];territories[i].anchorPoint=worldV8FindSettlementAnchor(territories[i].polygon,physical);}
     return{name,type:kind==='continent'?'continente':'ilha',kind,polygon,color:colorSet[index%colorSet.length],boundary:polygon,territories,biomes,areaCells:area};};
   const landmasses=world.continents.map((p,i)=>makeLand(p,i,'continent',world.continentAreas[i]||0,world.continentCells[i]||[]));
@@ -458,7 +616,7 @@ function generateHylexWorld(input={}) {
   const biomeList=landmasses.flatMap(l=>[...(l.biomes||[]),...l.territories.flatMap(t=>t.biomes||[])]);
   const label=({'small-planet':'Planeta Pequeno',planet:'Planeta','large-planet':'Planeta Grande','small-star':'Estrela Pequena',star:'Estrela','giant-star':'Estrela Gigante','solar-system':'Sistema Solar'})[scale];
   const physicalFeatures={rivers:physical.rivers,lakes:physical.lakes,mountains:physical.mountains,forests:physical.forests,roads:[]};
-  return{name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures,summary:{landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),biomes:biomeList.length,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:physical.stats.plates,continentalPlates:physical.stats.continentalPlates,riverSegments:physical.stats.riverSegments,watershedCells:physical.stats.watershedCells,grid:`${physical.width}×${physical.height}`}};
+  return{name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures,summary:{landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),geographicRegions:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).length,0),0),localAreas:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).reduce((k,r)=>k+(r.localAreas||[]).length,0),0),0),biomes:biomeList.length,biomePatches:physical.biomePatches?.length||0,biomeClasses:physical.biomeStats?.distribution?.length||0,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:physical.stats.plates,continentalPlates:physical.stats.continentalPlates,riverSegments:physical.stats.riverSegments,watershedCells:physical.stats.watershedCells,terrainModel:physical.terrainModel||'legacy-heightfield',landformClasses:Number(physical.stats?.landformClasses)||0,grid:`${physical.width}×${physical.height}`}};
 }
 function worldV8FindSettlementAnchor(polygon,physical){
   if(!polygon||polygon.length<3||!physical)return worldRandomPointInPolygon(worldSeedRandom('fallback'),polygon);

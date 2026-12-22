@@ -64,7 +64,29 @@ for (const density of ['compact', 'standard', 'vast']) {
   assert(result.landmasses.length > 0, `${density}: at least one continent`);
   assert(result.islands.length > 0, `${density}: generated islands`);
   assert(result.summary.territories > 0, `${density}: generated countries`);
+  assert(result.summary.geographicRegions > 0, `${density}: generated smaller geographic regions`);
+  assert(result.summary.localAreas > 0, `${density}: generated local geographic areas`);
+  for (const land of result.landmasses) for (const territory of land.territories || []) {
+    assert(Array.isArray(territory.geographicRegions), `${density}: each country carries its own geographic hierarchy`);
+    for (const region of territory.geographicRegions) {
+      assert(region.level === 'region' && region.polygon.length >= 3, `${density}: region has identity and geometry`);
+      assert(region.localAreas.length >= 1 && region.localAreas.length <= 3, `${density}: local areas are bounded and nested`);
+      for (const local of region.localAreas) assert(local.level === 'local' && local.polygon.length >= 3, `${density}: local area has geometry`);
+    }
+  }
   assert(result.physical.rivers.length > 0, `${density}: generated drainage network`);
+  assert.equal(result.physical.terrainModel, 'heightfield-geomorphology-v1', `${density}: terrain morphology model`);
+  assert.equal(result.physical.climateModel, 'planetary-climate-v1', `${density}: climate model`);
+  assert.equal(result.physical.climateParameters.seasons, 4, `${density}: four seasonal phases`);
+  for (const field of ['slope', 'landform', 'erosion', 'windClimate', 'seasonalAmplitude', 'biomeRaster']) assert.equal(Buffer.from(result.physical[field], 'base64').length, result.physical.width * result.physical.height, `${density}: ${field} raster matches terrain resolution`);
+  assert.equal(result.physical.biomeModel, 'climate-relief-biome-v1', `${density}: biome model identity`);
+  assert(result.physical.biomePatches.length > 0, `${density}: biome patches generated`);
+  assert(result.physical.biomePatches.every(patch => patch.polygon.length >= 3 && patch.cellCount >= 3), `${density}: biome patch geometry and area`);
+  assert(result.physical.biomeStats.distribution.length >= 3, `${density}: biome diversity from climate and relief`);
+  const landforms = new Set(Buffer.from(result.physical.landform, 'base64'));
+  const biomeCodes = new Set(Buffer.from(result.physical.biomeRaster, 'base64'));
+  assert(biomeCodes.size >= 3, `${density}: biome raster contains multiple ecosystems`);
+  assert(landforms.size >= 3, `${density}: terrain includes multiple landform classes`);
 
   const accepted = server.generateHylexWorld({ ...payload, precomputedGeneration: result });
   assert.deepStrictEqual(JSON.parse(JSON.stringify(accepted)), JSON.parse(JSON.stringify(expected)), `${density}: API validation should restore the compacted payload to the same complete generation`);
@@ -72,7 +94,7 @@ for (const density of ['compact', 'standard', 'vast']) {
   assert.equal(accepted.summary.territories, result.summary.territories);
   assert.equal(accepted.summary.riverSegments, result.summary.riverSegments);
   assert(accepted.physicalFeatures.rivers.length > 0, `${density}: server reconstructs physical feature indexes`);
-  assert(workerPayloadBytes < 700_000, `${density}: prepared generation should remain practical for API submission`);
+  assert(workerPayloadBytes < 900_000, `${density}: prepared generation should remain practical for API submission`);
 
   assert.throws(
     () => server.generateHylexWorld({ ...payload, seed: `${payload.seed}-wrong`, precomputedGeneration: result }),
@@ -103,9 +125,9 @@ for (const geography of ['islands', 'supercontinent']) {
   }
 }
 
-console.log('Hylex World Engine Worker tests passed: full-generation parity in 3 resolutions, 8 progress stages, server payload validation, island and supercontinent modes.');
+console.log('Hylex World Engine Worker tests passed: full-generation parity in 3 resolutions, 8 progress stages, climate/biome rasters and patches, server payload validation, island and supercontinent modes.');
 
 assert(serverSource.includes("if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador"), 'API preview/save must require the prepared browser-worker payload');
-assert(serverSource.includes("algorithm:'HYLEX-WORLD-ENGINE-8'"), 'saved world metadata should identify generator version 8');
+assert(serverSource.includes("algorithm:'HYLEX-WORLD-ENGINE-10'"), 'saved world metadata should identify generator version 10');
 assert(!serverSource.includes('worldMakeOrganicLandmass') && !serverSource.includes('worldGenerateLandLayout'), 'the obsolete radial splash generator must be removed');
 console.log('Hylex World Engine API guard passed: prepared browser payload required and legacy radial generator removed.');
