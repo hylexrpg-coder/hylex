@@ -1,0 +1,492 @@
+/* HYLEX WORLD ENGINE v8 — geração completa no navegador. O Worker e o servidor compartilham as mesmas funções; os testes verificam paridade. */
+const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
+const asInt=(value,fallback=0)=>Number.isFinite(Number(value))?Math.trunc(Number(value)):fallback;
+const safeText=(value,max=5000)=>String(value??'').trim().slice(0,max);
+const uid=()=>crypto.randomUUID();
+function worldSeedRandom(seedText) {
+  let seed = 2166136261;
+  for (const ch of String(seedText || 'HYLEX')) { seed ^= ch.charCodeAt(0); seed = Math.imul(seed, 16777619); }
+  return () => {
+    seed += 0x6D2B79F5;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function worldPolygonArea(points) {
+  let area = 0;
+  for (let i=0;i<points.length;i++) { const a=points[i], b=points[(i+1)%points.length]; area += a.x*b.y-b.x*a.y; }
+  return area/2;
+}
+function worldMakeLandmass(rng, cx, cy, rx, ry, vertices=18, wobble=.12) {
+  const raw=[];
+  for(let i=0;i<vertices;i++) {
+    const a=(Math.PI*2*i/vertices)+(rng()-.5)*.08;
+    const radius=1-wobble/2+rng()*wobble;
+    raw.push({x:clamp(cx+Math.cos(a)*rx*radius,.015,.985),y:clamp(cy+Math.sin(a)*ry*radius,.025,.975)});
+  }
+  // Convex hull keeps Voronoi clipping stable and avoids self-intersecting region borders.
+  const pts=raw.sort((a,b)=>a.x-b.x||a.y-b.y);
+  const cross=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+  const lower=[],upper=[];
+  for(const point of pts){while(lower.length>=2&&cross(lower[lower.length-2],lower[lower.length-1],point)<=0)lower.pop();lower.push(point);}
+  for(let i=pts.length-1;i>=0;i--){const point=pts[i];while(upper.length>=2&&cross(upper[upper.length-2],upper[upper.length-1],point)<=0)upper.pop();upper.push(point);}
+  lower.pop();upper.pop();
+  return lower.concat(upper);
+}
+
+function worldPolygonSegmentsIntersect(a,b,c,d){
+  const orient=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+  const on=(p,q,r)=>Math.min(p.x,r.x)-1e-9<=q.x&&q.x<=Math.max(p.x,r.x)+1e-9&&Math.min(p.y,r.y)-1e-9<=q.y&&q.y<=Math.max(p.y,r.y)+1e-9;
+  const o1=orient(a,b,c),o2=orient(a,b,d),o3=orient(c,d,a),o4=orient(c,d,b);
+  if(((o1>1e-9&&o2< -1e-9)||(o1< -1e-9&&o2>1e-9))&&((o3>1e-9&&o4< -1e-9)||(o3< -1e-9&&o4>1e-9)))return true;
+  return(Math.abs(o1)<=1e-9&&on(a,c,b))||(Math.abs(o2)<=1e-9&&on(a,d,b))||(Math.abs(o3)<=1e-9&&on(c,a,d))||(Math.abs(o4)<=1e-9&&on(c,b,d));
+}
+function worldPolygonsOverlap(a,b){
+  if(!a?.length||!b?.length)return false;
+  // Rejeição espacial O(n) antes da interseção exata de segmentos. Sem isso,
+  // a auditoria de muitos arquipélagos compara cada aresta mesmo entre polígonos
+  // em lados opostos do planeta (O(n²) desnecessário).
+  let aminX=Infinity,aminY=Infinity,amaxX=-Infinity,amaxY=-Infinity;
+  for(const p of a){aminX=Math.min(aminX,p.x);aminY=Math.min(aminY,p.y);amaxX=Math.max(amaxX,p.x);amaxY=Math.max(amaxY,p.y);}
+  let bminX=Infinity,bminY=Infinity,bmaxX=-Infinity,bmaxY=-Infinity;
+  for(const p of b){bminX=Math.min(bminX,p.x);bminY=Math.min(bminY,p.y);bmaxX=Math.max(bmaxX,p.x);bmaxY=Math.max(bmaxY,p.y);}
+  const epsilon=1e-9;
+  if(amaxX < bminX-epsilon || bmaxX < aminX-epsilon || amaxY < bminY-epsilon || bmaxY < aminY-epsilon)return false;
+  for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){
+    const a1=a[i],a2=a[(i+1)%a.length],b1=b[j],b2=b[(j+1)%b.length];
+    if(Math.max(a1.x,a2.x)<Math.min(b1.x,b2.x)-epsilon || Math.max(b1.x,b2.x)<Math.min(a1.x,a2.x)-epsilon || Math.max(a1.y,a2.y)<Math.min(b1.y,b2.y)-epsilon || Math.max(b1.y,b2.y)<Math.min(a1.y,a2.y)-epsilon)continue;
+    if(worldPolygonSegmentsIntersect(a1,a2,b1,b2))return true;
+  }
+  return worldPointInPolygon(a[0],b)||worldPointInPolygon(b[0],a);
+}
+function worldPointInPolygon(point, polygon) {
+  let inside=false;
+  for(let i=0,j=polygon.length-1;i<polygon.length;j=i++) {
+    const a=polygon[i],b=polygon[j];
+    if(((a.y>point.y)!==(b.y>point.y))&&(point.x<(b.x-a.x)*(point.y-a.y)/(b.y-a.y+1e-12)+a.x)) inside=!inside;
+  }
+  return inside;
+}
+function worldClipHalfPlane(poly,nx,ny,c) {
+  if(!poly.length)return [];
+  const out=[];
+  for(let i=0;i<poly.length;i++) {
+    const a=poly[i],b=poly[(i+1)%poly.length];
+    const da=nx*a.x+ny*a.y-c, db=nx*b.x+ny*b.y-c;
+    const ina=da<=1e-9, inb=db<=1e-9;
+    if(ina)out.push(a);
+    if(ina!==inb) { const t=da/(da-db);out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}); }
+  }
+  return out;
+}
+function worldClipConvex(subject, clip) {
+  let out=subject;
+  const orientation=worldPolygonArea(clip)>=0?1:-1;
+  for(let i=0;i<clip.length&&out.length;i++) {
+    const a=clip[i],b=clip[(i+1)%clip.length],dx=b.x-a.x,dy=b.y-a.y;
+    // Interior is left of each edge for counter-clockwise polygons.
+    const nx=orientation*dy,ny=orientation*-dx,c=nx*a.x+ny*a.y;
+    out=worldClipHalfPlane(out,nx,ny,c);
+  }
+  return out;
+}
+function worldFanTriangulate(boundary,center){
+  // Ear clipping: triangula polígonos côncavos sem criar triângulos que atravessem baías.
+  if(!Array.isArray(boundary)||boundary.length<3)return[];
+  const orientation=worldPolygonArea(boundary)>=0?1:-1,indices=boundary.map((_,i)=>i),triangles=[];let guard=0;
+  const inTriangle=(p,a,b,c)=>{const cross=(u,v,w)=>(v.x-u.x)*(w.y-u.y)-(v.y-u.y)*(w.x-u.x),a1=cross(a,b,p)*orientation,b1=cross(b,c,p)*orientation,c1=cross(c,a,p)*orientation;return a1>=-1e-10&&b1>=-1e-10&&c1>=-1e-10;};
+  while(indices.length>3&&guard++<boundary.length*boundary.length){let clipped=false;for(let k=0;k<indices.length;k++){const ia=indices[(k+indices.length-1)%indices.length],ib=indices[k],ic=indices[(k+1)%indices.length],a=boundary[ia],b=boundary[ib],c=boundary[ic],cross=((b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x))*orientation;if(cross<=1e-10)continue;let contains=false;for(const id of indices){if(id===ia||id===ib||id===ic)continue;if(inTriangle(boundary[id],a,b,c)){contains=true;break;}}if(contains)continue;let triangle=[{x:a.x,y:a.y},{x:b.x,y:b.y},{x:c.x,y:c.y}];if(worldPolygonArea(triangle)<0)triangle=[triangle[0],triangle[2],triangle[1]];triangles.push(triangle);indices.splice(k,1);clipped=true;break;}if(!clipped)break;}
+  if(indices.length===3){const triangle=indices.map(i=>({x:boundary[i].x,y:boundary[i].y}));if(Math.abs(worldPolygonArea(triangle))>1e-10){if(worldPolygonArea(triangle)<0)triangle.reverse();triangles.push(triangle);}}
+  if(triangles.length>=boundary.length-3)return triangles;
+  // Fallback apenas para geometrias degeneradas; o caminho normal usa triangulação côncava.
+  const fallback=[];for(let i=0;i<boundary.length;i++){const t=[{x:center.x,y:center.y},{x:boundary[i].x,y:boundary[i].y},{x:boundary[(i+1)%boundary.length].x,y:boundary[(i+1)%boundary.length].y}];if(Math.abs(worldPolygonArea(t))<1e-10)continue;if(worldPolygonArea(t)<0)t.reverse();fallback.push(t);}return fallback.length?fallback:triangles;
+}
+function worldMergePolygonFragments(fragments){
+  const edges=new Map(),outgoing=new Map(),pointKey=p=>`${Math.round(p.x*1e8)},${Math.round(p.y*1e8)}`;
+  const add=(edge)=>{edges.set(edge.key,edge);if(!outgoing.has(edge.startKey))outgoing.set(edge.startKey,new Set());outgoing.get(edge.startKey).add(edge.key);};
+  const remove=(key)=>{const edge=edges.get(key);if(!edge)return;edges.delete(key);const set=outgoing.get(edge.startKey);set?.delete(key);if(set&&!set.size)outgoing.delete(edge.startKey);};
+  for(const polygon of fragments){if(polygon.length<3)continue;for(let i=0;i<polygon.length;i++){const a=polygon[i],b=polygon[(i+1)%polygon.length],startKey=pointKey(a),endKey=pointKey(b);if(startKey===endKey)continue;const key=`${startKey}>${endKey}`,reverse=`${endKey}>${startKey}`;if(edges.has(reverse))remove(reverse);else if(!edges.has(key))add({key,startKey,endKey,a:{x:a.x,y:a.y},b:{x:b.x,y:b.y}});}}
+  const loops=[];let safety=0;
+  while(edges.size&&safety++<12000){const first=edges.values().next().value;remove(first.key);const startKey=first.startKey,loop=[first.a];let current=first.b,currentKey=first.endKey,closed=false,steps=0;
+    while(steps++<12000){if(currentKey===startKey){closed=true;break;}loop.push(current);const choices=[...(outgoing.get(currentKey)||[])];if(!choices.length)break;let nextKey=choices[0];if(choices.length>1){const prev=loop.length>1?loop[loop.length-2]:first.a,vin={x:current.x-prev.x,y:current.y-prev.y};let best=-Infinity;for(const candidate of choices){const edge=edges.get(candidate);if(!edge)continue;const vout={x:edge.b.x-edge.a.x,y:edge.b.y-edge.a.y};const score=Math.atan2(vin.x*vout.y-vin.y*vout.x,vin.x*vout.x+vin.y*vout.y);if(score>best){best=score;nextKey=candidate;}}}const next=edges.get(nextKey);if(!next)break;remove(nextKey);current=next.b;currentKey=next.endKey;}
+    if(closed&&loop.length>=3){const area=Math.abs(worldPolygonArea(loop));if(area>1e-8)loops.push({polygon:loop,area});}}
+  loops.sort((a,b)=>b.area-a.area);return loops[0]?.polygon||[];
+}
+function worldVoronoiRegions(rng, boundary, count, colors, nameMaker, centerHint=null) {
+  // Células Voronoi são intersectadas com uma triangulação em leque da costa
+  // orgânica. Isso preserva enseadas/penínsulas sem criar pontes sobre o mar.
+  if(!Array.isArray(boundary)||boundary.length<3)return [];
+  const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const center=centerHint&&worldPointInPolygon(centerHint,boundary)?centerHint:{x:boundary.reduce((n,p)=>n+p.x/boundary.length,0),y:boundary.reduce((n,p)=>n+p.y/boundary.length,0)};
+  const triangles=worldFanTriangulate(boundary,center);
+  if(!triangles.length)return [];
+  const points=[];let tries=0;
+  const minDistance=Math.max(.012,Math.min(.055,.18/Math.sqrt(Math.max(1,count))));
+  while(points.length<count&&tries<12000){
+    tries++;
+    const point={x:minX+.025*(maxX-minX)+rng()*.95*(maxX-minX),y:minY+.025*(maxY-minY)+rng()*.95*(maxY-minY)};
+    if(worldPointInPolygon(point,boundary)&&points.every(p=>Math.hypot(p.x-point.x,p.y-point.y)>minDistance))points.push(point);
+  }
+  if(points.length<count){
+    for(let row=0;row<40&&points.length<count;row++)for(let col=0;col<40&&points.length<count;col++){
+      const point={x:minX+(col+.5)/40*(maxX-minX),y:minY+(row+.5)/40*(maxY-minY)};
+      if(worldPointInPolygon(point,boundary)&&points.every(p=>Math.hypot(p.x-point.x,p.y-point.y)>minDistance*.55))points.push(point);
+    }
+  }
+  const actualCount=Math.min(count,points.length),regions=[];
+  for(let i=0;i<actualCount;i++){
+    const site=points[i];let cell=[{x:minX,y:minY},{x:maxX,y:minY},{x:maxX,y:maxY},{x:minX,y:maxY}];
+    for(let j=0;j<actualCount&&cell.length;j++)if(i!==j){const other=points[j],nx=other.x-site.x,ny=other.y-site.y,c=(other.x*other.x+other.y*other.y-site.x*site.x-site.y*site.y)/2;cell=worldClipHalfPlane(cell,nx,ny,c);}
+    if(cell.length<3)continue;
+    const fragments=triangles.map(triangle=>worldClipConvex(triangle,cell)).filter(poly=>poly.length>=3&&Math.abs(worldPolygonArea(poly))>1e-9);
+    const polygon=worldMergePolygonFragments(fragments);
+    if(polygon.length>=3&&Math.abs(worldPolygonArea(polygon))>1e-7)regions.push({name:nameMaker(i),polygon,color:colors[i%colors.length],center:{x:site.x,y:site.y}});
+  }
+  return regions;
+}
+// Hylex World v2 — biblioteca de biomas e geração determinística de mosaicos ecológicos.
+const WORLD_BIOME_PRESETS = [
+  {id:'tropical-forest',family:'natural',label:'Floresta tropical',color:'#287451',climate:'Quente e úmido',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:8,dangerLevel:2,fertility:92,traits:['biodiversidade elevada','chuvas frequentes'],flora:['árvores de copa densa','cipós','frutas sazonais'],fauna:['aves','felinos','pequenos herbívoros'],resources:['madeira','frutas','ervas'],description:'Floresta quente, úmida e de grande biodiversidade.',hint:'A vegetação forma um dossel denso e o ar permanece úmido.',masterNotes:'Bioma tropical de alta produtividade ecológica.'},
+  {id:'temperate-forest',family:'natural',label:'Floresta temperada',color:'#4f8057',climate:'Temperado e sazonal',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:5,dangerLevel:2,fertility:78,traits:['estações definidas','bosques mistos'],flora:['árvores caducifólias','arbustos','fungos'],fauna:['cervos','raposas','aves florestais'],resources:['madeira','ervas','caça'],description:'Bosques de clima sazonal e vegetação diversificada.',hint:'As árvores apresentam mudanças claras ao longo das estações.',masterNotes:'Floresta temperada com recursos renováveis e fauna sazonal.'},
+  {id:'boreal-taiga',family:'natural',label:'Taiga boreal',color:'#47766f',climate:'Frio continental',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:6,dangerLevel:3,fertility:52,traits:['invernos longos','florestas de coníferas'],flora:['pinheiros','musgos','líquens'],fauna:['lobos','alces','corujas'],resources:['resinas','madeira','peles'],description:'Floresta fria de coníferas e longos invernos.',hint:'Coníferas dominam a paisagem e o solo permanece frio.',masterNotes:'Taiga com estação de crescimento curta.'},
+  {id:'grassland',family:'natural',label:'Pradaria',color:'#8b9b55',climate:'Temperado e semiárido',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:3,dangerLevel:1,fertility:68,traits:['campos abertos','visibilidade ampla'],flora:['gramíneas','flores baixas','ervas resistentes'],fauna:['rebanhos','roedores','aves de rapina'],resources:['pastagens','grãos','ervas'],description:'Campos abertos de gramíneas e vegetação baixa.',hint:'A paisagem aberta permite observar grandes distâncias.',masterNotes:'Pradaria adequada a pastoreio e rotas terrestres.'},
+  {id:'savanna',family:'natural',label:'Savana',color:'#ad9652',climate:'Quente com estação seca',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:4,dangerLevel:2,fertility:58,traits:['estação seca marcada','árvores espaçadas'],flora:['gramíneas altas','acácias','arbustos espinhosos'],fauna:['grandes herbívoros','predadores','aves corredoras'],resources:['madeira dura','fibras','caça'],description:'Planícies quentes com gramíneas altas e árvores espaçadas.',hint:'Árvores isoladas surgem entre extensos campos dourados.',masterNotes:'Savana sazonal com migração de grandes animais.'},
+  {id:'arid-desert',family:'natural',label:'Deserto árido',color:'#c19a5d',climate:'Muito seco',ecologyScale:'normal',vegetationScale:'pequena',faunaScale:'normal',magicIntensity:5,dangerLevel:3,fertility:18,traits:['escassez de água','grandes amplitudes térmicas'],flora:['suculentas','arbustos xerófitos','raízes profundas'],fauna:['répteis','insetos','pequenos mamíferos'],resources:['cristais','minerais','resinas'],description:'Território árido com água escassa e vegetação resistente.',hint:'A vegetação é rara e se concentra perto de fontes de água.',masterNotes:'Deserto com pontos de água estratégicos e recursos minerais.'},
+  {id:'wetlands',family:'natural',label:'Terras alagadas',color:'#3d8379',climate:'Úmido e alagadiço',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:10,dangerLevel:3,fertility:88,traits:['alagamentos sazonais','solo encharcado'],flora:['juncos','lírios aquáticos','raízes expostas'],fauna:['anfíbios','aves aquáticas','répteis'],resources:['plantas medicinais','peixes','fibras'],description:'Brejos e várzeas ricos em água e vida.',hint:'Canais rasos e vegetação aquática cortam o terreno.',masterNotes:'Área úmida com rotas dependentes da estação.'},
+  {id:'alpine-mountains',family:'natural',label:'Montanhas alpinas',color:'#788798',climate:'Frio de altitude',ecologyScale:'normal',vegetationScale:'pequena',faunaScale:'normal',magicIntensity:7,dangerLevel:3,fertility:35,traits:['altitude elevada','encostas íngremes'],flora:['gramíneas alpinas','líquens','arbustos resistentes'],fauna:['cabras montesas','aves de altitude','felinos'],resources:['minérios','pedras raras','ervas'],description:'Cordilheiras de encostas íngremes e clima de altitude.',hint:'Picos e paredões dominam o horizonte.',masterNotes:'Terreno acidentado; deslocamento e clima são fatores relevantes.'},
+  {id:'tundra',family:'natural',label:'Tundra',color:'#9aafa5',climate:'Polar e ventoso',ecologyScale:'normal',vegetationScale:'pequena',faunaScale:'normal',magicIntensity:8,dangerLevel:3,fertility:24,traits:['permafrost','ventos intensos'],flora:['musgos','líquens','flores rasteiras'],fauna:['raposas árticas','rebanhos migratórios','aves sazonais'],resources:['minerais','peles','ervas resistentes'],description:'Planícies frias com vegetação rasteira e ventos fortes.',hint:'O solo é frio e a vegetação cresce rente à superfície.',masterNotes:'Tundra com baixa produtividade vegetal e fauna adaptada.'},
+  {id:'coastal-biome',family:'natural',label:'Litoral biodiverso',color:'#4a9299',climate:'Marítimo',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:6,dangerLevel:2,fertility:64,traits:['influência oceânica','marés'],flora:['vegetação costeira','algas','arbustos salinos'],fauna:['aves marinhas','peixes','crustáceos'],resources:['sal','pesca','pérolas'],description:'Faixa costeira influenciada pelas marés e pelo oceano.',hint:'A paisagem muda conforme o movimento das marés.',masterNotes:'Litoral com recursos marinhos e áreas sujeitas a tempestades.'},
+  {id:'volcanic-caldera',family:'extreme',label:'Caldeira vulcânica',color:'#a94f37',climate:'Térmico e instável',ecologyScale:'normal',vegetationScale:'pequena',faunaScale:'normal',magicIntensity:42,dangerLevel:5,fertility:46,traits:['atividade geotérmica','gases e cinzas'],flora:['líquens térmicos','samambaias resistentes','fungos minerais'],fauna:['criaturas resistentes ao calor','insetos minerais'],resources:['enxofre','obsidiana','metais'],description:'Território vulcânico de calor intenso e atividade geotérmica.',hint:'Fumaça, calor e brilho avermelhado indicam atividade subterrânea.',masterNotes:'Risco de erupções e gases; solo pode ser fértil após estabilização.'},
+  {id:'glacial-fields',family:'extreme',label:'Campos glaciais',color:'#81afc5',climate:'Glacial',ecologyScale:'normal',vegetationScale:'mínima',faunaScale:'normal',magicIntensity:22,dangerLevel:4,fertility:12,traits:['gelo permanente','fendas glaciais'],flora:['algas de gelo','líquens','musgos raros'],fauna:['fauna polar','predadores de neve'],resources:['gelo antigo','cristais','minerais'],description:'Extensão de gelo antigo, fendas e temperaturas extremas.',hint:'O gelo apresenta camadas antigas e profundas fissuras.',masterNotes:'Ambiente de sobrevivência difícil e mobilidade limitada.'},
+  {id:'colossal-grove',family:'fantastic',label:'Bosque colossal',color:'#2f7650',climate:'Úmido e fértil',ecologyScale:'colossal',vegetationScale:'titânica',faunaScale:'gigantesca',magicIntensity:28,dangerLevel:3,fertility:100,traits:['flora gigantesca','frutos de escala colossal','microclimas sob as copas'],flora:['árvores do tamanho de montanhas','flores maiores que edifícios','frutos capazes de alimentar comunidades'],fauna:['insetos do tamanho de animais','herbívoros colossais','aves gigantes'],resources:['frutos abundantes','seiva rara','madeira colossal'],description:'Floresta de proporções extraordinárias, com árvores e flores gigantescas.',hint:'A vegetação cresce em escala muito superior à de florestas comuns.',masterNotes:'Escala ecológica colossal. A abundância de alimento não implica segurança: a fauna também pode ser gigantesca.'},
+  {id:'giant-homeland',family:'habitat',label:'Terras dos Gigantes',color:'#657d48',climate:'Variável',ecologyScale:'titânica',vegetationScale:'gigantesca',faunaScale:'gigantesca',magicIntensity:18,dangerLevel:4,fertility:72,traits:['paisagem em escala titânica','vestígios de ocupação gigante'],flora:['árvores antigas enormes','gramíneas altas como torres'],fauna:['megafauna','criaturas territoriais'],resources:['madeira colossal','pedras monumentais','caça'],description:'Território cujas formas naturais e vestígios indicam uma escala gigantesca.',hint:'Marcas e estruturas sugerem habitantes de proporções incomuns.',masterNotes:'Habitat de escala titânica. A presença e organização dos gigantes ainda devem ser definida na etapa de civilizações.'},
+  {id:'miniature-garden',family:'fantastic',label:'Jardim microscópico',color:'#8caa75',climate:'Microclima estável',ecologyScale:'microscópica',vegetationScale:'minúscula',faunaScale:'minúscula',magicIntensity:36,dangerLevel:2,fertility:95,traits:['escala ecológica diminuta','microclima próprio'],flora:['flores minúsculas','musgos cristalinos','árvores em miniatura'],fauna:['insetos minúsculos','pequenos espíritos','microfauna'],resources:['pólen raro','néctar','sementes incomuns'],description:'Uma área diminuta cuja ecologia possui escala muito menor que o ambiente ao redor.',hint:'Detalhes quase invisíveis parecem formar um ecossistema próprio.',masterNotes:'Bioma microscópico. Seu tamanho aparente no atlas pode exigir aproximação extrema.'},
+  {id:'floating-isles',family:'fantastic',label:'Ilhas flutuantes',color:'#6f91ae',climate:'Aéreo e variável',ecologyScale:'grande',vegetationScale:'grande',faunaScale:'grande',magicIntensity:78,dangerLevel:4,fertility:61,traits:['ilhas suspensas','correntes de ar anômalas'],flora:['árvores de raízes suspensas','trepadeiras aéreas'],fauna:['aves planadoras','criaturas voadoras'],resources:['cristais de levitação','madeira leve'],description:'Formações de terra suspensas acima do terreno ou do oceano.',hint:'Sombras e fragmentos de rocha parecem flutuar no céu.',masterNotes:'Anomalia de sustentação; rotas de acesso precisam ser avaliadas.'},
+  {id:'crystal-fields',family:'fantastic',label:'Campos de cristal',color:'#8c78b3',climate:'Mineral e seco',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:64,dangerLevel:3,fertility:31,traits:['cristalização natural','refração luminosa'],flora:['cristais vegetais','fungos vítreos'],fauna:['insetos de carapaça cristalina','predadores sensíveis à luz'],resources:['cristais arcanos','gemas','pó mineral'],description:'Campos de formações cristalinas que refletem a luz em múltiplas direções.',hint:'Reflexos coloridos surgem mesmo quando não há fontes de luz aparentes.',masterNotes:'Cristais podem ter propriedades mágicas variáveis.'},
+  {id:'enchanted-forest',family:'mystical',label:'Floresta encantada',color:'#397c72',climate:'Mágico e úmido',ecologyScale:'normal',vegetationScale:'variável',faunaScale:'variável',magicIntensity:82,dangerLevel:3,fertility:84,traits:['flora reativa','luzes errantes','magia ambiental'],flora:['árvores luminosas','flores que reagem a emoções','raízes móveis'],fauna:['espíritos da mata','animais feéricos','guardiões naturais'],resources:['seiva encantada','ervas arcanas','pólen mágico'],description:'Floresta marcada por fenômenos mágicos visíveis na vegetação e na atmosfera.',hint:'Luzes naturais e plantas reativas aparecem entre as árvores.',masterNotes:'A floresta pode responder à presença de visitantes; comportamento específico depende da entidade ou força local.'},
+  {id:'spirit-marsh',family:'mystical',label:'Brejo espiritual',color:'#527d87',climate:'Nebuloso',ecologyScale:'normal',vegetationScale:'normal',faunaScale:'normal',magicIntensity:88,dangerLevel:4,fertility:58,traits:['névoa persistente','ecos espirituais'],flora:['lírios fantasmagóricos','raízes azuladas','musgos luminescentes'],fauna:['espíritos errantes','anfíbios arcanos'],resources:['orvalho espectral','ervas espirituais'],description:'Brejo coberto por névoas e manifestações espirituais.',hint:'Vozes distantes e luzes suaves aparecem entre a névoa.',masterNotes:'Fenômenos espirituais frequentes; não presumir hostilidade de todas as manifestações.'},
+  {id:'arcane-wastes',family:'mystical',label:'Ermos arcanos',color:'#7b5ca6',climate:'Instável',ecologyScale:'normal',vegetationScale:'baixa',faunaScale:'variável',magicIntensity:96,dangerLevel:5,fertility:20,traits:['fluxos mágicos instáveis','anomalias de energia'],flora:['ervas arcanas','cristais vivos'],fauna:['elementais','criaturas mutáveis'],resources:['essência arcana','fragmentos mágicos'],description:'Território onde a energia mágica altera o ambiente de maneira intensa.',hint:'O ar parece distorcer objetos e produzir fenômenos incomuns.',masterNotes:'Alta instabilidade arcana. Efeitos concretos e regras locais devem ser definidos pelos Mestres.'},
+  {id:'temporal-rift',family:'anomalous',label:'Fenda temporal',color:'#6b6bab',climate:'Temporal anômalo',ecologyScale:'variável',vegetationScale:'variável',faunaScale:'variável',magicIntensity:100,dangerLevel:5,fertility:30,traits:['tempo irregular','ecos de outros períodos'],flora:['vegetação em estágios simultâneos','flores fora de estação'],fauna:['espécies deslocadas','ecos temporais'],resources:['fragmentos temporais','materiais anacrônicos'],description:'Área marcada por sinais de distorção temporal.',hint:'Ciclos naturais parecem ocorrer fora de ordem.',masterNotes:'Anomalia temporal. O sistema registra o fenômeno, mas não altera o relógio do RPG automaticamente.'},
+  {id:'gravity-anomaly',family:'anomalous',label:'Zona de gravidade anômala',color:'#587ca7',climate:'Variável',ecologyScale:'normal',vegetationScale:'variável',faunaScale:'variável',magicIntensity:91,dangerLevel:5,fertility:42,traits:['gravidade irregular','objetos suspensos'],flora:['raízes aéreas','plantas aderentes a rochas'],fauna:['criaturas planadoras','organismos aderentes'],resources:['minerais leves','núcleos de gravidade'],description:'Região onde a gravidade se comporta de maneira irregular.',hint:'Pedras e fragmentos parecem pesar menos ou permanecer suspensos.',masterNotes:'Anomalia física; deslocamento e quedas precisam de regras específicas na etapa de exploração.'},
+  {id:'phoenix-sanctuary',family:'legendary',label:'Santuário da Fênix',color:'#c46b38',climate:'Térmico e ígneo',ecologyScale:'normal',vegetationScale:'resistente ao fogo',faunaScale:'lendária',magicIntensity:100,dangerLevel:5,fertility:67,traits:['presença lendária','calor extremo','renascimento ígneo'],flora:['flores de cinza','árvores resistentes ao fogo'],fauna:['aves ígneas','criaturas atraídas por calor'],resources:['cinzas especiais','essência ígnea'],description:'Território de atividade ígnea extraordinária e sinais de uma criatura lendária.',hint:'O calor e as marcas de fogo indicam uma área de perigo extremo.',masterNotes:'Possível território de Fênix. Personalidade, ciclo de reprodução, ninho, ovo e comportamento do chefe serão detalhados na etapa de criaturas.' ,visibility:'hinted'},
+  {id:'colossal-fungal-forest',family:'fantastic',label:'Floresta fúngica colossal',color:'#92739a',climate:'Úmido e subterrâneo',ecologyScale:'colossal',vegetationScale:'colossal',faunaScale:'grande',magicIntensity:45,dangerLevel:4,fertility:99,traits:['fungos gigantes','redes miceliais extensas'],flora:['cogumelos do tamanho de torres','redes miceliais','esporos luminosos'],fauna:['insetos gigantes','criaturas subterrâneas'],resources:['esporos raros','compostos medicinais','micélio arcano'],description:'Ecossistema de fungos gigantes e redes subterrâneas de grande extensão.',hint:'Estruturas semelhantes a cogumelos se erguem acima da vegetação.',masterNotes:'Ecossistema fúngico de escala colossal; esporos podem ser recurso ou risco.'},
+  {id:'abyssal-chasm',family:'extreme',label:'Fossa abissal',color:'#315e80',climate:'Abissal',ecologyScale:'gigantesca',vegetationScale:'escassa',faunaScale:'gigantesca',magicIntensity:34,dangerLevel:5,fertility:44,traits:['pressão extrema','escuridão profunda'],flora:['algas abissais','colônias bioluminescentes'],fauna:['criaturas de profundidade','predadores abissais'],resources:['minerais profundos','pérolas raras','organismos bioluminescentes'],description:'Região de profundidade extrema e condições ambientais severas.',hint:'A água escurece rapidamente e sinais de vida surgem nas profundezas.',masterNotes:'Bioma abissal. Pressão e acesso precisam ser considerados em cenas futuras.'},
+  {id:'subterranean-runic-domain',family:'habitat',label:'Domínio rúnico subterrâneo',color:'#70618c',climate:'Subterrâneo estável',ecologyScale:'normal',vegetationScale:'variável',faunaScale:'normal',magicIntensity:76,dangerLevel:3,fertility:54,traits:['cavernas habitáveis','runas de transporte','acessos disfarçados'],flora:['fungos cavernícolas','raízes profundas','jardins minerais'],fauna:['fauna cavernícola','criaturas domesticadas'],resources:['minérios','cristais rúnicos','fungos'],description:'Não há descrição pública confirmada para este local.',hint:'Pequenas irregularidades no terreno podem indicar estruturas escondidas.',masterNotes:'Camada subterrânea oculta pré-configurada. Não cria automaticamente uma civilização: habitantes, cidade, disfarce superficial e rede de runas serão instanciados na etapa de civilizações.',visibility:'secret'}
+];
+const WORLD_BIOME_PRESET_MAP = new Map(WORLD_BIOME_PRESETS.map(p=>[p.id,p]));
+function worldBiomeCells(rng,boundary,count) {
+  if(!Array.isArray(boundary)||boundary.length<3)return [];
+  if(count<=1)return [boundary.map(p=>({x:p.x,y:p.y}))];
+  const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const sites=[];let attempts=0;
+  while(sites.length<count&&attempts<6000){attempts++;const p={x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY)};if(worldPointInPolygon(p,boundary)&&sites.every(s=>Math.hypot((s.x-p.x)/(maxX-minX||1),(s.y-p.y)/(maxY-minY||1))>.2))sites.push(p);}
+  if(sites.length<2)return [boundary.map(p=>({x:p.x,y:p.y}))];
+  return sites.map((point,i)=>{let poly=boundary.map(p=>({x:p.x,y:p.y}));for(let j=0;j<sites.length&&poly.length;j++)if(i!==j){const other=sites[j],nx=other.x-point.x,ny=other.y-point.y,c=(other.x*other.x+other.y*other.y-point.x*point.x-point.y*point.y)/2;poly=worldClipHalfPlane(poly,nx,ny,c);}return poly;}).filter(poly=>poly.length>=3&&Math.abs(worldPolygonArea(poly))>1e-7);
+}
+function worldPickBiomePreset(rng,centerY,mix='varied') {
+  const specialChance={natural:.03,varied:.23,fantastic:.43}[mix]??.23;
+  if(mix!=='natural'&&rng()<.015)return WORLD_BIOME_PRESET_MAP.get('subterranean-runic-domain');
+  if(mix!=='natural'&&rng()<specialChance){
+    const special=WORLD_BIOME_PRESETS.filter(p=>p.family!=='natural'&&p.id!=='subterranean-runic-domain');
+    return special[Math.floor(rng()*special.length)];
+  }
+  let pool;
+  if(centerY<.18||centerY>.82)pool=['tundra','glacial-fields','boreal-taiga','alpine-mountains'];
+  else if(centerY<.34||centerY>.66)pool=['boreal-taiga','temperate-forest','grassland','arid-desert','alpine-mountains','savanna'];
+  else pool=['tropical-forest','wetlands','temperate-forest','savanna','grassland','coastal-biome','arid-desert'];
+  if(rng()<.12)pool=['volcanic-caldera','glacial-fields','alpine-mountains','wetlands'];
+  const id=pool[Math.floor(rng()*pool.length)];
+  return WORLD_BIOME_PRESET_MAP.get(id)||WORLD_BIOME_PRESETS[0];
+}
+function worldGenerateBiomePatches(seed,boundary,regionName,density='standard',mix='varied',level='regional') {
+  const rng=worldSeedRandom(`${seed}:biome:${regionName}:${level}`);
+  const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),centerY=(Math.min(...ys)+Math.max(...ys))/2;
+  const requested=level==='macro'?1:(density==='compact'?2:density==='vast'?3+(rng()<.4?1:0):2+(rng()<.55?1:0));
+  const cells=worldBiomeCells(rng,boundary,requested);
+  return cells.map((polygon,index)=>{
+    const center=polygon.reduce((a,p)=>a+p.y,0)/polygon.length;
+    const preset=worldPickBiomePreset(rng,center,mix);
+    const visibility=preset.visibility||'public';
+    const suffix=regionName?` de ${regionName}`:'';
+    return {name:`${preset.label}${suffix}`,family:preset.family,subtype:preset.id,climate:preset.climate,ecology_scale:preset.ecologyScale,vegetation_scale:preset.vegetationScale,fauna_scale:preset.faunaScale,magic_intensity:preset.magicIntensity,danger_level:preset.dangerLevel,fertility:preset.fertility,visibility,color:preset.color,polygon,traits:preset.traits,flora:preset.flora,fauna:preset.fauna,resources:preset.resources,player_description:preset.description,discovery_hint:preset.hint,master_notes:preset.masterNotes,is_primary:index===0?1:0};
+  });
+}
+function worldBiomePresetForInput(subtype){return WORLD_BIOME_PRESET_MAP.get(safeText(subtype,80))||WORLD_BIOME_PRESET_MAP.get('temperate-forest');}
+
+// HYLEX WORLD ENGINE v7 — geração planetária com placas, elevação e drenagem determinísticas.
+function worldV8HashText(text){let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
+function worldV8Vector(rng){const z=rng()*2-1,a=rng()*Math.PI*2,r=Math.sqrt(Math.max(0,1-z*z));return{x:r*Math.cos(a),y:z,z:r*Math.sin(a)};}
+function worldV8Dot(a,b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+function worldV8Normalize(v){const n=Math.hypot(v.x,v.y,v.z)||1;return{x:v.x/n,y:v.y/n,z:v.z/n};}
+function worldV8BuildPlates(rng,count,geography){
+  const plates=Array.from({length:count},(_,i)=>{const center=worldV8Vector(rng),raw=worldV8Vector(rng),radial=worldV8Dot(raw,center),velocity=worldV8Normalize({x:raw.x-center.x*radial,y:raw.y-center.y*radial,z:raw.z-center.z*radial});return{id:i,center,velocity:{x:velocity.x*(.18+rng()*.5),y:velocity.y*(.18+rng()*.5),z:velocity.z*(.18+rng()*.5)},continental:false};});
+  const neighbors=plates.map((plate,i)=>plates.filter((_,j)=>j!==i).map(p=>({id:p.id,score:worldV8Dot(plate.center,p.center)})).sort((a,b)=>b.score-a.score).slice(0,5).map(v=>v.id));
+  const selected=new Set(),grow=(start,amount)=>{const queue=[start];selected.add(start);while(queue.length&&selected.size<amount){const current=queue.shift();for(const id of neighbors[current])if(!selected.has(id)){selected.add(id);queue.push(id);if(selected.size>=amount)break;}}};
+  if(geography==='supercontinent'){
+    const amount=Math.max(5,Math.round(count*.48));grow(Math.floor(rng()*count),amount);
+  }else if(geography==='islands'){
+    const amount=Math.max(4,Math.round(count*.28));while(selected.size<amount){const id=Math.floor(rng()*count);if(!selected.has(id))selected.add(id);}
+  }else{
+    const target=Math.max(5,Math.round(count*.43)),clusters=3;for(let c=0;c<clusters&&selected.size<target;c++){let start=-1,bestSeparation=-Infinity;if(!selected.size)start=Math.floor(rng()*count);else for(const candidate of plates){if(selected.has(candidate.id))continue;const nearestSelected=Math.max(...[...selected].map(id=>worldV8Dot(candidate.center,plates[id].center)));const separation=-nearestSelected;if(separation>bestSeparation){bestSeparation=separation;start=candidate.id;}}if(start<0)break;const chunk=Math.max(1,Math.ceil((target-selected.size)/(clusters-c)));grow(start,Math.min(target,selected.size+chunk));}
+  }
+  if(geography==='random')for(const p of plates)if(rng()<.42)selected.add(p.id);
+  for(const p of plates)p.continental=selected.has(p.id);
+  return plates;
+}
+function worldV8Waves(rng){const waves=[];for(let octave=0;octave<4;octave++){const frequency=[2.3,5.1,11.7,25.4][octave],amp=[.105,.075,.045,.022][octave];for(let k=0;k<4;k++){const dir=worldV8Vector(rng);waves.push({x:dir.x*frequency,y:dir.y*frequency,z:dir.z*frequency,phase:rng()*Math.PI*2,amp:amp/2});}}return waves;}
+function worldV8Noise(v,waves){let n=0;for(const w of waves)n+=Math.sin(v.x*w.x+v.y*w.y+v.z*w.z+w.phase)*w.amp;return n;}
+function worldV8Heap(){const data=[];return{push(item){let i=data.length;data.push(item);while(i){const p=(i-1)>>1;if(data[p].value<=item.value)break;data[i]=data[p];i=p;}data[i]=item;},pop(){if(!data.length)return null;const root=data[0],last=data.pop();if(data.length){let i=0;while(true){let l=i*2+1,r=l+1;if(l>=data.length)break;let c=r<data.length&&data[r].value<data[l].value?r:l;if(data[c].value>=last.value)break;data[i]=data[c];i=c;}data[i]=last;}return root;},get length(){return data.length;}};}
+function worldV8SmoothRing(points){if(points.length<8)return points;let out=[];for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length];out.push({x:a.x*.75+b.x*.25,y:a.y*.75+b.y*.25},{x:a.x*.25+b.x*.75,y:a.y*.25+b.y*.75});}return out;}
+function worldV8ComponentPolygon(cells,mask,w,h){
+  const edges=[],key=(x,y)=>`${x},${y}`;
+  for(const index of cells){const x=index%w,y=Math.floor(index/w);if(y===0||!mask[index-w])edges.push({a:[x,y],b:[x+1,y]});if(x===w-1||!mask[index+1])edges.push({a:[x+1,y],b:[x+1,y+1]});if(y===h-1||!mask[index+w])edges.push({a:[x+1,y+1],b:[x,y+1]});if(x===0||!mask[index-1])edges.push({a:[x,y+1],b:[x,y]});}
+  const outgoing=new Map();edges.forEach((e,i)=>{const k=key(...e.a);if(!outgoing.has(k))outgoing.set(k,[]);outgoing.get(k).push(i);});const used=new Uint8Array(edges.length),loops=[];
+  for(let first=0;first<edges.length;first++){if(used[first])continue;const loop=[];let edge=first,guard=0,start=key(...edges[first].a);while(edge>=0&&!used[edge]&&guard++<edges.length+5){used[edge]=1;const e=edges[edge];loop.push({x:e.a[0]/w,y:e.a[1]/h});const end=key(...e.b);if(end===start)break;const options=(outgoing.get(end)||[]).filter(i=>!used[i]);if(!options.length){edge=-1;break;}edge=options[0];}
+    if(loop.length>=3){let reduced=loop.filter((p,i)=>{const a=loop[(i+loop.length-1)%loop.length],b=loop[(i+1)%loop.length];return Math.abs((p.x-a.x)*(b.y-p.y)-(p.y-a.y)*(b.x-p.x))>1e-10;});if(reduced.length>=3){const area=Math.abs(worldPolygonArea(reduced));loops.push({polygon:reduced,area});}}
+  }
+  loops.sort((a,b)=>b.area-a.area);const polygon=loops[0]?.polygon||[];return polygon;
+}
+function worldV8Components(mask,w,h){const visited=new Uint8Array(mask.length),components=[];for(let start=0;start<mask.length;start++){if(!mask[start]||visited[start])continue;const cells=[],queue=[start];visited[start]=1;for(let q=0;q<queue.length;q++){const idx=queue[q],x=idx%w,y=Math.floor(idx/w);cells.push(idx);const ns=[];if(x>0)ns.push(idx-1);if(x<w-1)ns.push(idx+1);if(y>0)ns.push(idx-w);if(y<h-1)ns.push(idx+w);for(const n of ns)if(mask[n]&&!visited[n]){visited[n]=1;queue.push(n);}}components.push(cells);}return components.sort((a,b)=>b.length-a.length);}
+function worldV8PartitionTerritories(cells,w,h,count,seed,parentPolygon){
+  if(!Array.isArray(cells)||cells.length<Math.max(4,count*2))return[];
+  const total=w*h,land=new Uint8Array(total),owner=new Int16Array(total);owner.fill(-1);for(const index of cells)land[index]=1;
+  // Inclui células internas de lagos/baías fechadas na malha administrativa: elas pertencem ao país, embora continuem desenhadas como água.
+  if(Array.isArray(parentPolygon)&&parentPolygon.length>=3){const xs=parentPolygon.map(p=>p.x),ys=parentPolygon.map(p=>p.y),minX=Math.max(0,Math.floor(Math.min(...xs)*w)-1),maxX=Math.min(w-1,Math.ceil(Math.max(...xs)*w)+1),minY=Math.max(0,Math.floor(Math.min(...ys)*h)-1),maxY=Math.min(h-1,Math.ceil(Math.max(...ys)*h)+1);for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){const index=y*w+x;if(!land[index]&&worldPointInPolygon({x:(x+.5)/w,y:(y+.5)/h},parentPolygon))land[index]=1;}}
+  const allCells=[];for(let i=0;i<total;i++)if(land[i])allCells.push(i);cells=allCells;
+  const rng=worldSeedRandom(`territory-mesh:${seed}`),sites=[];let first=cells[Math.floor(rng()*cells.length)];sites.push(first);
+  // Farthest-point seeding spreads administrative centers across the actual landmass.
+  const sampleStep=Math.max(1,Math.floor(cells.length/2400));
+  while(sites.length<Math.min(count,cells.length/8)){
+    let best=-1,bestDistance=-1;
+    for(let k=0;k<cells.length;k+=sampleStep){const index=cells[k],x=index%w,y=Math.floor(index/w);let nearest=Infinity;for(const site of sites){const sx=site%w,sy=Math.floor(site/w),dx=x-sx,dy=y-sy;nearest=Math.min(nearest,dx*dx+dy*dy);}const tie=(worldV8HashText(`${seed}:${index}`)%1000)/1e6,distance=nearest+tie;if(distance>bestDistance){bestDistance=distance;best=index;}}
+    if(best<0||sites.includes(best))break;sites.push(best);
+  }
+  const actual=Math.max(1,sites.length),queues=new Int32Array(cells.length);let head=0,tail=0;
+  sites.forEach((index,id)=>{owner[index]=id;queues[tail++]=index;});
+  // Multi-source geodesic flood: every land cell is assigned once, so provinces are contiguous and exhaustive.
+  while(head<tail){const index=queues[head++],id=owner[index],x=index%w,y=Math.floor(index/w),neighbors=[];if(x>0)neighbors.push(index-1);if(x<w-1)neighbors.push(index+1);if(y>0)neighbors.push(index-w);if(y<h-1)neighbors.push(index+w);for(const next of neighbors)if(land[next]&&owner[next]===-1){owner[next]=id;queues[tail++]=next;}}
+  const groups=Array.from({length:actual},()=>[]);for(const index of cells){const id=owner[index];if(id>=0)groups[id].push(index);}
+  const results=[];for(let id=0;id<groups.length;id++){const group=groups[id];if(group.length<2)continue;const territoryMask=new Uint8Array(total);for(const index of group)territoryMask[index]=1;const polygon=worldV8ComponentPolygon(group,territoryMask,w,h);if(polygon.length<3)continue;let sx=0,sy=0;for(const index of group){sx+=(index%w+.5)/w;sy+=(Math.floor(index/w)+.5)/h;}results.push({polygon,center:{x:sx/group.length,y:sy/group.length},cells:group.length});}
+  return results;
+}
+function worldV8EncodeBase64(bytes){const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],b=i+1<bytes.length?bytes[i+1]:0,c=i+2<bytes.length?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;out+=chars[(n>>18)&63]+chars[(n>>12)&63]+(i+1<bytes.length?chars[(n>>6)&63]:'=')+(i+2<bytes.length?chars[n&63]:'=');}return out;}
+function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
+  const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h,rng=worldSeedRandom(`${seed}:world-engine-v8`),plateCount=density==='compact'?13:density==='vast'?21:17,plates=worldV8BuildPlates(rng,plateCount,geography),waves=worldV8Waves(rng),coarseWaves=waves.slice(0,8),climateWaves=waves.slice(0,12),elev=new Float32Array(N),plateAt=new Uint8Array(N),boundaryAt=new Float32Array(N),convergence=new Float32Array(N),positions=new Array(N);
+  onProgress(1,8,'Construindo malha esférica e placas tectônicas');
+  for(let y=0;y<h;y++){const lat=Math.PI/2-((y+.5)/h)*Math.PI,cl=Math.cos(lat),sy=Math.sin(lat);for(let x=0;x<w;x++){const lon=((x+.5)/w)*Math.PI*2,v={x:cl*Math.cos(lon),y:sy,z:cl*Math.sin(lon)},idx=y*w+x;positions[idx]=v;let best=-2,second=-2,bi=0,si=0;for(let p=0;p<plates.length;p++){const score=worldV8Dot(v,plates[p].center);if(score>best){second=best;si=bi;best=score;bi=p;}else if(score>second){second=score;si=p;}}plateAt[idx]=bi;const gap=Math.max(0,best-second),edge=clamp(1-gap*22,0,1),a=plates[bi],b=plates[si],mid=worldV8Normalize({x:b.center.x-a.center.x,y:b.center.y-a.center.y,z:b.center.z-a.center.z}),rel=worldV8Dot({x:a.velocity.x-b.velocity.x,y:a.velocity.y-b.velocity.y,z:a.velocity.z-b.velocity.z},mid),conv=clamp(rel*1.6,0,1),div=clamp(-rel*1.6,0,1);boundaryAt[idx]=edge;convergence[idx]=conv*edge;const noise=worldV8Noise(v,waves);let height=(a.continental?.19:-.255)+noise+(a.continental?.09:-.025)*Math.sin(lat*3.1+worldV8HashText(seed)%97);if(edge>.15){if(a.continental&&b.continental)height+=conv*edge*.25;else if(a.continental&&!b.continental)height+=conv*edge*.16;else if(!a.continental&&!b.continental)height+=conv*edge*(noise>.015?.27:.08);height-=div*edge*.13;}height+=(worldV8Noise(v,coarseWaves))*.17;elev[idx]=height;}if(y%8===0)onProgress(1,8,`Calculando interação das placas · ${Math.round((y+1)/h*100)}%`);}
+  onProgress(2,8,'Definindo crosta continental e oceânica');
+  // Um limiar de mar determina a cobertura global, mas mantém a estrutura das placas e os arcos vulcânicos.
+  const landRatio=geography==='islands'?.285:geography==='supercontinent'?.39:geography==='random'?.33:.345,sorted=Array.from(elev).sort((a,b)=>a-b),sea=sorted[Math.max(0,Math.min(N-1,Math.floor(N*(1-landRatio))))];const mask=new Uint8Array(N);for(let i=0;i<N;i++)mask[i]=elev[i]>=sea?1:0;
+  // Mantém uma pequena calota oceânica nos extremos da rasterização lat/long.
+  // Sem isso, células em diferentes longitudes convergem no polo e viram um
+  // polígono planar que atravessa o mapa inteiro, causando falsos continentes.
+  for(let x=0;x<w;x++){mask[x]=0;mask[(h-1)*w+x]=0;}
+  // Evita contatos apenas diagonais sem criar pontes artificiais entre massas terrestres.
+  // Em um bloco 2x2 com apenas uma diagonal ocupada, remove a célula mais baixa.
+  for(let pass=0;pass<2;pass++)for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){
+    const a=y*w+x,b=a+1,c=a+w,d=c+1;
+    if(mask[a]&&mask[d]&&!mask[b]&&!mask[c]){if(elev[a]<=elev[d])mask[a]=0;else mask[d]=0;}
+    else if(mask[b]&&mask[c]&&!mask[a]&&!mask[d]){if(elev[b]<=elev[c])mask[b]=0;else mask[c]=0;}
+  }
+  onProgress(3,8,'Modelando costas, continentes e arcos de ilhas');
+  // Arcos de ilhas vulcânicas: cadeias pequenas em zonas oceânicas de convergência.
+  // São fragmentos tectonicamente inspirados, mantidos longe dos continentes e de outros arcos.
+  const arcTargets={compact:{islands:4,balanced:2,supercontinent:2,random:2},standard:{islands:6,balanced:4,supercontinent:3,random:3},vast:{islands:9,balanced:6,supercontinent:4,random:5}};
+  const arcTarget=(arcTargets[density]||arcTargets.standard)[geography]||3;
+  const arcShapes=[[[0,0],[1,0],[1,1],[2,1]],[[0,0],[0,1],[1,1],[1,2]],[[0,0],[1,0],[2,0],[2,-1]],[[0,0],[1,0],[1,-1],[2,-1]]];
+  const arcCandidates=[];
+  for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
+    const i=y*w+x;if(mask[i]||plates[plateAt[i]].continental)continue;
+    const score=boundaryAt[i]*.48+convergence[i]*.42+(worldV8HashText(`${seed}:island-arc:${i}`)%1000)/100000;
+    if(score>.055)arcCandidates.push({i,x,y,score});
+  }
+  arcCandidates.sort((a,b)=>b.score-a.score);
+  let arcsAdded=0;
+  for(const candidate of arcCandidates){
+    if(arcsAdded>=arcTarget)break;
+    const shape=arcShapes[worldV8HashText(`${seed}:arc-shape:${candidate.i}`)%arcShapes.length];
+    const cells=shape.map(([dx,dy])=>candidate.i+dy*w+dx);
+    if(cells.some(index=>index<0||index>=N||mask[index]))continue;
+    const clear=cells.every(index=>{const cx=index%w,cy=Math.floor(index/w);for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const nx=cx+dx,ny=cy+dy;if(nx<0||nx>=w||ny<0||ny>=h)continue;if(mask[ny*w+nx])return false;}return true;});
+    if(!clear)continue;
+    const uplift=.035+candidate.score*.07;
+    for(const index of cells){mask[index]=1;elev[index]=Math.max(elev[index],sea+uplift);}
+    arcsAdded++;
+  }
+  // Fallback determinístico raro para sementes com poucas fronteiras oceânicas convergentes.
+  // Mantém ao menos um pequeno arquipélago isolado sem posicioná-lo sobre uma massa existente.
+  if(!arcsAdded){
+    for(let attempt=0;attempt<Math.min(N,4000)&&!arcsAdded;attempt++){
+      const i=worldV8HashText(`${seed}:fallback-island:${attempt}`)%N,x=i%w,y=Math.floor(i/w);if(x<3||x>=w-3||y<3||y>=h-3)continue;
+      const shape=arcShapes[attempt%arcShapes.length],cells=shape.map(([dx,dy])=>i+dy*w+dx);if(cells.some(index=>index<0||index>=N||mask[index]))continue;
+      const clear=cells.every(index=>{const cx=index%w,cy=Math.floor(index/w);for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const nx=cx+dx,ny=cy+dy;if(nx>=0&&nx<w&&ny>=0&&ny<h&&mask[ny*w+nx])return false;}return true;});if(!clear)continue;
+      for(const index of cells){mask[index]=1;elev[index]=Math.max(elev[index],sea+.055);}arcsAdded++;
+    }
+  }
+  // Suavização térmica inicial e erosão de encostas: transfere pequenas quantidades de material
+  // das faces muito inclinadas para as células terrestres vizinhas, preservando o relevo de placas.
+  const smoothed=new Float32Array(elev);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(!mask[i])continue;let sum=0,count=0;for(const n of [i-1,i+1,i-w,i+w])if(mask[n]){sum+=elev[n];count++;}if(count)smoothed[i]=elev[i]*.82+(sum/count)*.18;}for(let i=0;i<N;i++)elev[i]=smoothed[i];
+  for(let pass=0;pass<3;pass++){const delta=new Float32Array(N);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(!mask[i])continue;for(const n of [i-1,i+1,i-w,i+w]){if(!mask[n])continue;const slope=elev[i]-elev[n],excess=slope-.095;if(excess>.0){const transfer=Math.min(.006,excess*.035);delta[i]-=transfer;delta[n]+=transfer;}}}for(let i=0;i<N;i++)if(mask[i])elev[i]+=delta[i];}
+  onProgress(4,8,'Calculando elevação, depressões e drenagem');
+  // Priority-Flood: resolve depressões e registra uma árvore de escoamento com destino sempre a jusante.
+  const filled=new Float32Array(N),parent=new Int32Array(N);parent.fill(-1);const seen=new Uint8Array(N),heap=worldV8Heap(),order=[];for(let i=0;i<N;i++)if(!mask[i]){seen[i]=1;filled[i]=elev[i];heap.push({index:i,value:elev[i]});}
+  if(!heap.length){const lowest=Array.from(elev).reduce((b,v,i)=>v<elev[b]?i:b,0);seen[lowest]=1;filled[lowest]=elev[lowest];heap.push({index:lowest,value:elev[lowest]});}
+  while(heap.length){const item=heap.pop(),i=item.index;order.push(i);const x=i%w,y=Math.floor(i/w),ns=[];if(x>0)ns.push(i-1);if(x<w-1)ns.push(i+1);if(y>0)ns.push(i-w);if(y<h-1)ns.push(i+w);for(const n of ns)if(!seen[n]){seen[n]=1;parent[n]=i;filled[n]=Math.max(elev[n],filled[i]);heap.push({index:n,value:filled[n]});}if(order.length%2048===0)onProgress(4,8,`Resolvendo bacias hidrográficas · ${Math.round(order.length/N*100)}%`);}
+  onProgress(5,8,'Calculando clima, umidade e precipitação');
+  const temperature=new Uint8Array(N),moisture=new Uint8Array(N),precipitation=new Uint8Array(N),heightBytes=new Uint8Array(N),rain=new Float32Array(N),flow=new Float32Array(N);const maxHeight=Math.max(.12,...elev),minHeight=Math.min(-.5,...elev);const coastDist=new Int16Array(N);coastDist.fill(32767);const q=new Int32Array(N);let qh=0,qt=0;for(let i=0;i<N;i++)if(!mask[i]){coastDist[i]=0;q[qt++]=i;}while(qh<qt){const i=q[qh++],x=i%w,y=Math.floor(i/w),d=coastDist[i]+1;for(const n of [x>0?i-1:-1,x<w-1?i+1:-1,y>0?i-w:-1,y<h-1?i+w:-1])if(n>=0&&d<coastDist[n]){coastDist[n]=d;q[qt++]=n;}}
+  // Circulação atmosférica zonal simplificada. O vapor é reposto sobre oceanos e
+  // consumido quando o ar sobe encostas, criando gradientes úmidos e sombras de chuva.
+  const windMoisture=new Float32Array(N),orographicLift=new Float32Array(N);
+  for(let y=0;y<h;y++){const absLat=Math.abs(90-((y+.5)/h)*180),direction=absLat<28?-1:absLat<60?1:-1;let vapor=.76;for(let step=0;step<w;step++){const x=direction>0?step:w-1-step,i=y*w+x,previousX=x-direction,previousIndex=previousX>=0&&previousX<w?y*w+previousX:-1;if(!mask[i]){vapor=.96;windMoisture[i]=vapor;continue;}const rise=previousIndex>=0&&mask[previousIndex]?Math.max(0,elev[i]-elev[previousIndex]):0,lift=clamp(rise*7.5,0,1),condensation=clamp((.055+lift*.36)*(.35+vapor*.65),.025,.48);vapor=clamp(vapor-condensation+.012,.07,.98);windMoisture[i]=vapor;orographicLift[i]=lift;}}
+  for(let y=0;y<h;y++){const lat=Math.abs(90-((y+.5)/h)*180)/90;for(let x=0;x<w;x++){const i=y*w+x,nv=worldV8Noise(positions[i],climateWaves),alt=mask[i]?clamp((elev[i]-sea)/Math.max(.12,maxHeight-sea),0,1):0,temp=clamp(1-lat*.68-alt*.58+(nv*.07),0,1),coast=mask[i]?Math.exp(-coastDist[i]/22):1,wet=clamp((.06+coast*.16+windMoisture[i]*.56+(nv*.15)+(1-lat)*.12)*(1-alt*.42),0,1),rainfall=clamp(wet*(.48+temp*.28+orographicLift[i]*.48)*(1+Math.max(0,convergence[i])*.13),0,1);temperature[i]=Math.round(temp*255);moisture[i]=Math.round(wet*255);precipitation[i]=Math.round(rainfall*255);heightBytes[i]=Math.round(clamp((elev[i]+.48)/1.15,0,1)*255);rain[i]=mask[i]?.45+rainfall*1.1:.0;flow[i]=rain[i];}if(y%8===0)onProgress(5,8,`Calculando ventos, clima e precipitação · ${Math.round((y+1)/h*100)}%`);}
+  for(let k=order.length-1;k>=0;k--){const i=order[k],p=parent[i];if(p>=0)flow[p]+=flow[i];}
+  onProgress(6,8,'Calculando acumulação de fluxo, rios e lagos');
+  const landComponents=worldV8Components(mask,w,h),continentThreshold=Math.max(24,Math.floor(N*.0045)),continentComponents=landComponents.filter(c=>c.length>=continentThreshold),islandComponents=landComponents.filter(c=>c.length>=2&&c.length<continentThreshold);const riverLimit=Math.max(20,N*.00125),stream=new Uint8Array(N);for(let i=0;i<N;i++)if(mask[i]&&flow[i]>=riverLimit)stream[i]=1;const upstream=new Uint16Array(N);for(let i=0;i<N;i++)if(stream[i]&&parent[i]>=0&&stream[parent[i]])upstream[parent[i]]++;
+  const rivers=[],usedSources=new Set();for(let i=0;i<N&&rivers.length<70;i++){if(!stream[i]||upstream[i]!==0)continue;const points=[];let cur=i,steps=0;while(cur>=0&&steps++<N){if(!mask[cur])break;const x=cur%w,y=Math.floor(cur/w);points.push({x:(x+.5)/w,y:(y+.5)/h});const next=parent[cur];if(next<0||!stream[next])break;cur=next;}if(points.length>=5){const key=points[0].x.toFixed(3)+':'+points[0].y.toFixed(3);if(!usedSources.has(key)){usedSources.add(key);const peak=flow[i];rivers.push({points,width:clamp(.55+Math.log2(peak+1)*.22,.55,2.8),major:peak>riverLimit*3});}}}
+  const lakes=[];const lakeMask=new Uint8Array(N);for(let i=0;i<N;i++)if(mask[i]&&filled[i]-elev[i]>.045&&flow[i]<riverLimit*1.8)lakeMask[i]=1;for(const comp of worldV8Components(lakeMask,w,h)){if(comp.length<3||lakes.length>=80)continue;let sx=0,sy=0;for(const i of comp){sx+=i%w+.5;sy+=Math.floor(i/w)+.5;}lakes.push({x:sx/comp.length/w,y:sy/comp.length/h,rx:Math.max(.001,Math.sqrt(comp.length)/w*.6),ry:Math.max(.001,Math.sqrt(comp.length)/h*.6)});}
+  const mountains=[],forests=[];for(let i=0;i<N;i++){if(!mask[i])continue;const x=(i%w+.5)/w,y=(Math.floor(i/w)+.5)/h;if(elev[i]>sea+.22&&convergence[i]>.12&&mountains.length<900)mountains.push({x,y,size:1.2+clamp((elev[i]-sea)*5,.2,3),high:elev[i]>sea+.42});if(moisture[i]>174&&temperature[i]>48&&temperature[i]<235&&worldV8HashText(`${seed}:${i}:forest`)%100<9&&forests.length<1800)forests.push({x,y,size:1.2+(worldV8HashText(`${seed}:${i}:size`)%100)/60});}
+  onProgress(7,8,'Organizando relevo, vegetação e feições geográficas');
+  // Escolhe uma emenda cartográfica em coluna com menor cobertura terrestre; a esfera continua sem parede topológica na geração.
+  let seam=0,minLand=Infinity;for(let x=0;x<w;x++){let count=0;for(let y=0;y<h;y++)count+=mask[y*w+x];if(count<minLand){minLand=count;seam=x;}}
+  const rotateMask=new Uint8Array(N),rotateElev=new Float32Array(N),rotateHeight=new Uint8Array(N),rotatePlate=new Uint8Array(N),rotateBoundary=new Uint8Array(N),rotateUplift=new Uint8Array(N),rotateTemp=new Uint8Array(N),rotateMoist=new Uint8Array(N),rotateRain=new Uint8Array(N),rotateFlow=new Float32Array(N);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const src=y*w+((x+seam)%w),dst=y*w+x;rotateMask[dst]=mask[src];rotateElev[dst]=elev[src];rotateHeight[dst]=heightBytes[src];rotatePlate[dst]=plateAt[src];rotateBoundary[dst]=Math.round(boundaryAt[src]*255);rotateUplift[dst]=Math.round(convergence[src]*255);rotateTemp[dst]=temperature[src];rotateMoist[dst]=moisture[src];rotateRain[dst]=precipitation[src];rotateFlow[dst]=flow[src];}
+  // Reserva uma coluna oceânica na costura cartográfica. A esfera não possui
+  // parede física, mas o atlas 2D precisa de um meridiano de corte sem terra.
+  for(let y=0;y<h;y++){const i=y*w;rotateMask[i]=0;rotateHeight[i]=0;rotateBoundary[i]=0;rotateUplift[i]=0;rotateFlow[i]=0;}
+  const components=worldV8Components(rotateMask,w,h);const polygons=components.map(c=>({cells:c,polygon:worldV8ComponentPolygon(c,rotateMask,w,h),area:c.length})).filter(c=>c.polygon.length>=3);const continents=polygons.filter(c=>c.area>=continentThreshold),islandCap=density==='compact'?90:density==='vast'?220:150;
+  // Ilhotas cercadas por água dentro do contorno externo de um continente (por
+  // exemplo, ilhas lacustres) não viram um segundo polígono administrativo que
+  // se sobrepõe ao pai. A hidrografia continua mostrando o lago correspondente.
+  const islands=[];for(const candidate of polygons.filter(c=>c.area>=2&&c.area<continentThreshold)){
+    if(continents.some(parent=>worldPolygonsOverlap(parent.polygon,candidate.polygon)))continue;
+    if(islands.some(other=>worldPolygonsOverlap(other.polygon,candidate.polygon)))continue;
+    if(islands.length<islandCap)islands.push(candidate);
+  }
+  const encode=(a)=>worldV8EncodeBase64(a);
+  const physical={version:8,width:w,height:h,seam,elevation:encode(rotateHeight),plateMap:encode(rotatePlate),plateBoundaries:encode(rotateBoundary),uplift:encode(rotateUplift),moisture:encode(rotateMoist),temperature:encode(rotateTemp),precipitation:encode(rotateRain),rivers,lakes,mountains,forests,stats:{plates:plateCount,continentalPlates:plates.filter(p=>p.continental).length,landCells:mask.reduce((n,v)=>n+v,0),oceanCells:N-mask.reduce((n,v)=>n+v,0),riverSegments:rivers.length,watershedCells:flow.reduce((n,v)=>n+(v>=riverLimit?1:0),0)}};
+  // Ajusta os polígonos de drenagem ao meridiano de costura usado na cartografia.
+  for(const collection of [physical.rivers])for(const river of collection)for(const point of river.points)point.x=((point.x-seam/w)+1)%1;
+  for(const item of [...physical.lakes,...physical.mountains,...physical.forests])item.x=((item.x-seam/w)+1)%1;
+  onProgress(8,8,'Finalizando dados geográficos e índices cartográficos');
+  const result={width:w,height:h,physical,continents:continents.map(c=>c.polygon),islands:islands.map(c=>c.polygon),continentAreas:continents.map(c=>c.area),islandAreas:islands.map(c=>c.area),continentCells:continents.map(c=>c.cells),islandCells:islands.map(c=>c.cells)};onProgress(8,8,'Geografia pronta',100);return result;
+}
+function worldV8ClimateBiome(seed,polygon,physical){
+  const presetFor=(temp,wet,alt)=>{if(alt>.72)return 'alpine-mountains';if(temp<.18)return 'glacial-fields';if(temp<.33)return wet>.48?'tundra':'glacial-fields';if(wet<.2)return 'arid-desert';if(wet<.34)return temp>.62?'savanna':'grassland';if(wet>.72&&temp>.58)return 'tropical-forest';if(wet>.68)return 'wetlands';if(temp<.48)return 'boreal-taiga';return 'temperate-forest';};
+  const rng=worldSeedRandom(`${seed}:climate-biome:${polygon.length}`),w=physical?.width||1,h=physical?.height||1,decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(w*h);}},t=decode(physical.temperature),m=decode(physical.moisture),e=decode(physical.elevation);const xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);let temp=0,wet=0,alt=0,count=0;
+  for(let k=0;k<220;k++){const x=minX+rng()*(maxX-minX),y=minY+rng()*(maxY-minY);if(!worldPointInPolygon({x,y},polygon))continue;const ix=Math.max(0,Math.min(w-1,Math.floor(x*w))),iy=Math.max(0,Math.min(h-1,Math.floor(y*h))),i=iy*w+ix;if(i>=t.length)continue;temp+=t[i]/255;wet+=m[i]/255;alt+=e[i]/255;count++;}
+  temp/=Math.max(1,count);wet/=Math.max(1,count);alt/=Math.max(1,count);const natural=presetFor(temp,wet,alt),specialChance=physical?.biomeMix==='fantastic'?.42:physical?.biomeMix==='varied'?.2:.025;return rng()<specialChance?null:WORLD_BIOME_PRESET_MAP.get(natural)||WORLD_BIOME_PRESET_MAP.get('temperate-forest');
+}
+function worldV8ValidatePreparedWorld(prepared,seed,density,geography){
+  if(!prepared||typeof prepared!=='object')throw new Error('Dados geográficos pré-calculados ausentes. Gere novamente a prévia.');
+  const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h;
+  if(Number(prepared.width)!==w||Number(prepared.height)!==h||!prepared.physical||prepared.physical.version!==8)throw new Error('A resolução ou versão do mapa pré-calculado não corresponde às opções selecionadas. Gere novamente a prévia.');
+  const b64Fields=['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation'];
+  for(const field of b64Fields){const value=prepared.physical[field];if(typeof value!=='string'||value.length>Math.ceil(N*4/3)+8)throw new Error(`Campo geográfico inválido: ${field}.`);let bytes;try{bytes=atob(value);}catch{throw new Error(`Campo geográfico corrompido: ${field}.`);}if(bytes.length!==N)throw new Error(`Resolução inconsistente no campo geográfico: ${field}.`);}
+  const validPoint=p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))&&Number(p.x)>=0&&Number(p.x)<=1&&Number(p.y)>=0&&Number(p.y)<=1;
+  const validatePolygons=(items,label,maxItems)=>{if(!Array.isArray(items)||items.length>maxItems)throw new Error(`Lista de ${label} inválida.`);for(const poly of items){if(!Array.isArray(poly)||poly.length<3||poly.length>Math.min(N*2,10000)||!poly.every(validPoint))throw new Error(`Geometria inválida em ${label}.`);}};
+  validatePolygons(prepared.continents,'continentes',24);validatePolygons(prepared.islands,'ilhas',400);
+  const validateCells=(items,count,label)=>{if(!Array.isArray(items)||items.length!==count)throw new Error(`Índices de células inconsistentes: ${label}.`);let total=0;for(const group of items){if(!Array.isArray(group)||group.length>N)throw new Error(`Grupo de células inválido: ${label}.`);total+=group.length;if(total>N)throw new Error(`Quantidade de células excedida: ${label}.`);for(const index of group)if(!Number.isInteger(index)||index<0||index>=N)throw new Error(`Índice de célula fora da malha: ${label}.`);}};
+  validateCells(prepared.continentCells,prepared.continents.length,'continentes');validateCells(prepared.islandCells,prepared.islands.length,'ilhas');
+  if(!Array.isArray(prepared.continentAreas)||prepared.continentAreas.length!==prepared.continents.length||!Array.isArray(prepared.islandAreas)||prepared.islandAreas.length!==prepared.islands.length)throw new Error('Áreas geográficas inconsistentes.');
+  const features=prepared.physical;if(!Array.isArray(features.rivers)||features.rivers.length>100||!Array.isArray(features.lakes)||features.lakes.length>100||!Array.isArray(features.mountains)||features.mountains.length>1200||!Array.isArray(features.forests)||features.forests.length>2400)throw new Error('Quantidade de feições geográficas inválida.');
+  for(const river of features.rivers){if(!river||!Array.isArray(river.points)||river.points.length<2||river.points.length>N||!river.points.every(validPoint))throw new Error('Rede fluvial inválida.');}
+  for(const group of [features.lakes,features.mountains,features.forests])for(const item of group)if(!validPoint(item))throw new Error('Ponto de feição geográfica inválido.');
+  const safePhysical={version:8,width:w,height:h,seam:clamp(asInt(features.seam),0,w-1),elevation:features.elevation,plateMap:features.plateMap,plateBoundaries:features.plateBoundaries,uplift:features.uplift,moisture:features.moisture,temperature:features.temperature,precipitation:features.precipitation,rivers:features.rivers,lakes:features.lakes,mountains:features.mountains,forests:features.forests,stats:features.stats&&typeof features.stats==='object'?features.stats:{}};
+  // Reconfere que as opções da requisição e os dados preparados compartilham a mesma identidade de semente e geografia.
+  if(prepared.seed&&prepared.seed!==seed)throw new Error('A semente mudou depois da geração. Gere a prévia novamente.');
+  if(prepared.geography&&prepared.geography!==geography)throw new Error('A distribuição geográfica mudou. Gere a prévia novamente.');
+  return{width:w,height:h,physical:safePhysical,continents:prepared.continents,islands:prepared.islands,continentAreas:prepared.continentAreas,islandAreas:prepared.islandAreas,continentCells:prepared.continentCells,islandCells:prepared.islandCells};
+}
+function worldV8ValidatePreparedGeneration(prepared,input={}){
+  if(!prepared||typeof prepared!=='object')throw new Error('Geração planetária ausente. Gere novamente o mapa.');
+  const scale=['small-planet','planet','large-planet','small-star','star','giant-star','solar-system'].includes(input.scale)?input.scale:'planet';
+  const geography=['islands','balanced','supercontinent','random'].includes(input.geography)?input.geography:'balanced';
+  const density=['compact','standard','vast'].includes(input.density)?input.density:'standard';
+  const biomeMix=['natural','varied','fantastic'].includes(input.biome_mix)?input.biome_mix:'varied';
+  const seed=safeText(input.seed,80),dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h;
+  if(!seed||prepared.seed!==seed||prepared.geography!==geography||prepared.density!==density||prepared.scale!==scale||prepared.biomeMix!==biomeMix)throw new Error('As opções da geração mudaram. Gere novamente a prévia para continuar.');
+  if(!prepared.physical||prepared.physical.version!==8||prepared.physical.width!==w||prepared.physical.height!==h)throw new Error('A malha geográfica não corresponde à densidade selecionada.');
+  const expectedBase64Length=Math.ceil(N/3)*4;for(const field of ['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation']){const value=prepared.physical[field];if(typeof value!=='string'||value.length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error(`Campo geográfico inválido ou com resolução incorreta: ${field}.`);}
+  const validPoint=p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))&&Number(p.x)>=0&&Number(p.x)<=1&&Number(p.y)>=0&&Number(p.y)<=1;
+  const validatePolygon=(poly,label)=>{if(!Array.isArray(poly)||poly.length<3||poly.length>Math.min(N*2,10000)||!poly.every(validPoint))throw new Error(`Geometria inválida em ${label}.`);};
+  const validateBiome=(biome,label,parentPolygon)=>{if(!biome||typeof biome!=='object')throw new Error(`Bioma inválido em ${label}.`);if(!biome.polygon)biome.polygon=parentPolygon;else if(biome.polygon!==parentPolygon)validatePolygon(biome.polygon,`${label}/bioma`);for(const key of ['name','family','subtype','climate','ecology_scale','vegetation_scale','fauna_scale','player_description','discovery_hint','master_notes'])if(typeof biome[key]==='string'&&biome[key].length>3000)throw new Error(`Campo de bioma excedido: ${key}.`);};
+  if(!Array.isArray(prepared.landmasses)||prepared.landmasses.length<1||prepared.landmasses.length>24||!Array.isArray(prepared.islands)||prepared.islands.length>400)throw new Error('Quantidade de continentes ou ilhas inválida.');
+  for(const [index,land] of prepared.landmasses.entries()){
+    if(!land||typeof land.name!=='string'||land.name.length>120)throw new Error(`Continente inválido: ${index+1}.`);validatePolygon(land.polygon,`continente ${index+1}`);
+    if(!Array.isArray(land.territories)||land.territories.length>12||!Array.isArray(land.biomes)||land.biomes.length>6)throw new Error(`Divisões do continente inválidas: ${index+1}.`);
+    for(const biome of land.biomes)validateBiome(biome,land.name,land.polygon);
+    for(const [ti,territory] of land.territories.entries()){
+      if(!territory||typeof territory.name!=='string'||territory.name.length>120)throw new Error(`Território inválido em ${land.name}.`);validatePolygon(territory.polygon,`${land.name}/${territory.name}`);
+      if(!Array.isArray(territory.biomes)||territory.biomes.length>6)throw new Error(`Biomas inválidos em ${territory.name}.`);for(const biome of territory.biomes)validateBiome(biome,territory.name,territory.polygon);
+      if(territory.anchorPoint&&!validPoint(territory.anchorPoint))throw new Error(`Ponto de assentamento inválido em ${territory.name}.`);
+    }
+  }
+  for(const [index,island] of prepared.islands.entries()){if(!island||typeof island.name!=='string'||island.name.length>120)throw new Error(`Ilha inválida: ${index+1}.`);validatePolygon(island.polygon,`ilha ${index+1}`);}
+  const p=prepared.physical;if(!Array.isArray(p.rivers)||p.rivers.length>100||!Array.isArray(p.lakes)||p.lakes.length>100||!Array.isArray(p.mountains)||p.mountains.length>1200||!Array.isArray(p.forests)||p.forests.length>2400)throw new Error('Quantidade de feições geográficas inválida.');
+  for(const river of p.rivers)if(!river||!Array.isArray(river.points)||river.points.length<2||river.points.length>N||!river.points.every(validPoint))throw new Error('Rede fluvial inválida.');
+  for(const group of [p.lakes,p.mountains,p.forests])for(const item of group)if(!validPoint(item))throw new Error('Ponto de feição geográfica inválido.');
+  const scaleLabels={'small-planet':'Planeta Pequeno',planet:'Planeta','large-planet':'Planeta Grande','small-star':'Estrela Pequena',star:'Estrela','giant-star':'Estrela Gigante','solar-system':'Sistema Solar'};
+  const extentValue=Number(input.extent_value),extentUnit=['km','million-km','au','light-year'].includes(input.extent_unit)?input.extent_unit:'km';
+  const defaults={'small-planet':{value:6000,unit:'km'},planet:{value:12742,unit:'km'},'large-planet':{value:25000,unit:'km'},'small-star':{value:500000,unit:'km'},star:{value:1392700,unit:'km'},'giant-star':{value:100000000,unit:'km'},'solar-system':{value:50000,unit:'million-km'}};
+  const extent={value:Number.isFinite(extentValue)&&extentValue>0?Math.min(extentValue,1e15):defaults[scale].value,unit:input.extent_unit?extentUnit:defaults[scale].unit};
+  const landmasses=prepared.landmasses,islands=prepared.islands,biomes=landmasses.flatMap(l=>[...(l.biomes||[]),...(l.territories||[]).flatMap(t=>t.biomes||[])]);
+  const summary={landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),biomes:biomes.length,specialBiomes:biomes.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomes.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:clamp(asInt(p.stats?.plates),1,64),continentalPlates:clamp(asInt(p.stats?.continentalPlates),0,64),riverSegments:p.rivers.length,watershedCells:clamp(asInt(p.stats?.watershedCells),0,N),grid:`${w}×${h}`};
+  const physical={...p,biomeMix};
+  return{name:safeText(input.name,100)||safeText(prepared.name,100)||'Mundo sem nome',seed,scale,scaleLabel:scaleLabels[scale],geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures:{rivers:p.rivers,lakes:p.lakes,mountains:p.mountains,forests:p.forests,roads:[]},summary};
+}
+function generateHylexWorld(input={}) {
+  if(input.precomputedGeneration)return worldV8ValidatePreparedGeneration(input.precomputedGeneration,input);
+  const scale=['small-planet','planet','large-planet','small-star','star','giant-star','solar-system'].includes(input.scale)?input.scale:'planet';
+  const geography=['islands','balanced','supercontinent','random'].includes(input.geography)?input.geography:'balanced';
+  const density=['compact','standard','vast'].includes(input.density)?input.density:'standard';
+  const biomeMix=['natural','varied','fantastic'].includes(input.biome_mix)?input.biome_mix:'varied';
+  const extentValue=Number(input.extent_value),extentUnit=['km','million-km','au','light-year'].includes(input.extent_unit)?input.extent_unit:'km';
+  const scaleDefaults={'small-planet':{value:6000,unit:'km'},planet:{value:12742,unit:'km'},'large-planet':{value:25000,unit:'km'},'small-star':{value:500000,unit:'km'},star:{value:1392700,unit:'km'},'giant-star':{value:100000000,unit:'km'},'solar-system':{value:50000,unit:'million-km'}};
+  const extent={value:Number.isFinite(extentValue)&&extentValue>0?Math.min(extentValue,1e15):scaleDefaults[scale].value,unit:input.extent_unit?extentUnit:scaleDefaults[scale].unit};
+  const seed=safeText(input.seed,80)||`HYLEX-${uid().replace(/-/g,'').slice(0,12).toUpperCase()}`;
+  const rng=worldSeedRandom(seed),syllablesA=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha','Eld','Xan','My','Oth'],syllablesB=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','oriah','dun','esh','amir','ath','yion','os'];
+  const usedNames=new Set(),makeName=()=>{let candidate='',attempts=0;do{candidate=`${syllablesA[Math.floor(rng()*syllablesA.length)]}${syllablesB[Math.floor(rng()*syllablesB.length)]}`;attempts++;}while(usedNames.has(candidate)&&attempts<100);if(usedNames.has(candidate))candidate+=`-${usedNames.size+1}`;usedNames.add(candidate);return candidate;};
+  const colorSet=['#668c74','#8f9a62','#a17a55','#657fa1','#8b719e','#b18b58','#4e8c8b','#9a6e69','#7791a8','#8a8659'];
+  const world=input.precomputedWorld?worldV8ValidatePreparedWorld(input.precomputedWorld,seed,density,geography):worldV8GeneratePhysical(seed,density,geography),physical=world.physical;physical.biomeMix=biomeMix;
+  const makeLand=(polygon,index,kind='continent',area=0,cells=[])=>{const name=kind==='continent'?`${makeName()}`:`Arquipélago de ${makeName()}`,xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),center={x:xs.reduce((a,b)=>a+b,0)/xs.length,y:ys.reduce((a,b)=>a+b,0)/ys.length};const count=kind==='continent'?Math.max(3,({compact:3,standard:5,vast:7}[density]||5)):Math.max(1,Math.min(3,Math.floor(area/35)));const partitions=kind==='continent'?worldV8PartitionTerritories(cells,world.width,world.height,count,`${seed}:${name}:countries`,polygon):[];const territories=partitions.map((part,i)=>({name:`País de ${makeName()}`,polygon:part.polygon,color:colorSet[(index+i)%colorSet.length],center:part.center,cellCount:part.cells}));const baseBiome=worldV8ClimateBiome(seed,polygon,physical);const makeBiome=(region,regionName,idx)=>{let selected=worldV8ClimateBiome(`${seed}:${idx}`,region,physical);if(!selected)selected=worldPickBiomePreset(worldSeedRandom(`${seed}:${idx}:special`),center.y,biomeMix);if(biomeMix==='natural'&&selected.family!=='natural')selected=worldBiomePresetForInput('temperate-forest');return{name:`${selected.label} de ${regionName}`,family:selected.family,subtype:selected.id,climate:selected.climate,ecology_scale:selected.ecologyScale,vegetation_scale:selected.vegetationScale,fauna_scale:selected.faunaScale,magic_intensity:selected.magicIntensity,danger_level:selected.dangerLevel,fertility:selected.fertility,visibility:selected.visibility||'public',color:selected.color,polygon:region,traits:selected.traits,flora:selected.flora,fauna:selected.fauna,resources:selected.resources,player_description:selected.description,discovery_hint:selected.hint,master_notes:selected.masterNotes,is_primary:1};};
+    const biomes=[makeBiome(polygon,name,`macro:${index}`)];for(let i=0;i<territories.length;i++){territories[i].biomes=[makeBiome(territories[i].polygon,territories[i].name,`territory:${index}:${i}`)];territories[i].anchorPoint=worldV8FindSettlementAnchor(territories[i].polygon,physical);}
+    return{name,type:kind==='continent'?'continente':'ilha',kind,polygon,color:colorSet[index%colorSet.length],boundary:polygon,territories,biomes,areaCells:area};};
+  const landmasses=world.continents.map((p,i)=>makeLand(p,i,'continent',world.continentAreas[i]||0,world.continentCells[i]||[]));
+  const islands=world.islands.map((p,i)=>{const island=makeLand(p,i+landmasses.length,'island',world.islandAreas[i]||0,world.islandCells[i]||[]);return{name:`Ilha de ${makeName()}`,kind:'island',type:'ilha',polygon:island.polygon,color:colorSet[(i+3)%colorSet.length],territories:island.territories,areaCells:island.areaCells};});
+  const biomeList=landmasses.flatMap(l=>[...(l.biomes||[]),...l.territories.flatMap(t=>t.biomes||[])]);
+  const label=({'small-planet':'Planeta Pequeno',planet:'Planeta','large-planet':'Planeta Grande','small-star':'Estrela Pequena',star:'Estrela','giant-star':'Estrela Gigante','solar-system':'Sistema Solar'})[scale];
+  const physicalFeatures={rivers:physical.rivers,lakes:physical.lakes,mountains:physical.mountains,forests:physical.forests,roads:[]};
+  return{name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures,summary:{landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),biomes:biomeList.length,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:physical.stats.plates,continentalPlates:physical.stats.continentalPlates,riverSegments:physical.stats.riverSegments,watershedCells:physical.stats.watershedCells,grid:`${physical.width}×${physical.height}`}};
+}
+function worldV8FindSettlementAnchor(polygon,physical){
+  if(!polygon||polygon.length<3||!physical)return worldRandomPointInPolygon(worldSeedRandom('fallback'),polygon);
+  const decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(0);}},w=physical.width,h=physical.height,e=decode(physical.elevation),m=decode(physical.moisture),p=decode(physical.precipitation);const xs=polygon.map(v=>v.x),ys=polygon.map(v=>v.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),rng=worldSeedRandom(`settlement-anchor:${polygon.length}:${minX.toFixed(4)}:${minY.toFixed(4)}`);let best=null,bestScore=-Infinity;
+  for(let k=0;k<260;k++){const point={x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY)};if(!worldPointInPolygon(point,polygon))continue;const ix=Math.max(0,Math.min(w-1,Math.floor(point.x*w))),iy=Math.max(0,Math.min(h-1,Math.floor(point.y*h))),i=iy*w+ix;if(i>=e.length)continue;const elevation=e[i]/255,moisture=m[i]/255,rain=p[i]/255;if(elevation<.12||elevation>.82)continue;const score=(1-Math.abs(elevation-.4))*.38+moisture*.34+rain*.26;if(score>bestScore){bestScore=score;best=point;}}
+  return best||worldRandomPointInPolygon(worldSeedRandom(`anchor-fallback:${polygon.length}`),polygon);
+}
+self.onmessage = (event) => {
+  const payload = { ...(event.data || {}) };
+  payload.seed = String(payload.seed || '').trim() || `HV-${crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase()}`;
+  const density = ['compact','standard','vast'].includes(payload.density) ? payload.density : 'standard';
+  const geography = ['islands','balanced','supercontinent','random'].includes(payload.geography) ? payload.geography : 'balanced';
+  try {
+    const raw = worldV8GeneratePhysical(payload.seed, density, geography, (stage, total, label, explicitPercent) => {
+      const inner = Number(String(label||'').match(/·\s*(\d+)%/)?.[1] || 82) / 100;
+      const percent = Number.isFinite(explicitPercent) ? explicitPercent : Math.min(94, Math.round((stage - 1 + inner) / total * 94));
+      self.postMessage({ type:'progress', stage, total, percent, label:String(label || '') });
+    });
+    raw.seed = payload.seed; raw.geography = geography;
+    self.postMessage({ type:'progress', stage:8, total:8, percent:96, label:'Montando países, biomas e assentamentos territoriais' });
+    const generated = generateHylexWorld({ ...payload, precomputedWorld:raw });
+    // Omitimos polígonos redundantes de biomas: a API os reanexa ao território-pai após validar.
+    delete generated.physicalFeatures;
+    for (const land of generated.landmasses || []) {
+      for (const biome of land.biomes || []) delete biome.polygon;
+      for (const territory of land.territories || []) for (const biome of territory.biomes || []) delete biome.polygon;
+    }
+    self.postMessage({ type:'progress', stage:8, total:8, percent:99, label:'Preparando dados para salvar no Hylex World' });
+    self.postMessage({ type:'done', result:generated });
+  } catch (error) { self.postMessage({ type:'error', error:String(error?.message || error || 'Falha na geração geográfica.') }); }
+};

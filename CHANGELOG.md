@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.7.0 — HYLEX WORLD ENGINE: nova base geográfica
+
+- Substituído o gerador radial antigo por geração tectônico-inspirada, determinística, com placas em coordenadas esféricas, classificação de crosta, interação convergente/divergente e campos geológicos de múltiplas frequências.
+- Continentes, fragmentos insulares e arcos vulcânicos são derivados do campo de elevação; emenda do mapa e extremos polares tratados para evitar polígonos continentais que atravessam o atlas.
+- Relevo com suavização e erosão térmica simplificada. Hidrologia derivada do terreno via Priority-Flood, fluxo a jusante e acumulação para redes de rios, bacias fechadas e lagos.
+- Clima aproximado por latitude, altitude, costa, ventos zonais, umidade transportada e chuva orográfica; biomas selecionados usando temperatura, umidade e altitude com os presets do Hylex.
+- Divisões nacionais contíguas e cobertura administrativa integral dentro do polígono-pai; ilhas internas a lagos deixam de ser exportadas como polígonos sobrepostos. Pontos de assentamento consideram adequação básica de terreno e umidade.
+- Novo Web Worker de navegador com oito fases e barra de progresso; a API valida o pacote gerado e não executa o cálculo planetário pesado dentro do Cloudflare Worker. Prévia e salvamento recebem exatamente a mesma geração determinística.
+- Hylex Maps reutiliza a hidrografia e as feições físicas persistidas da versão 8. Leitor continua compatível com os dados físicos v7 dos mundos existentes.
+- Sem migrations, tabelas, colunas, rotas ou bindings novos.
+- Limites: raster latitude/longitude em coordenadas esféricas (não icosfera/S2); tectônica/clima são modelos aproximados; tiles e construções urbanos continuam procedurais no cliente e não persistidos individualmente; geração no navegador não é retomável após fechar a página.
+
 ## v0.6.6 — Hylex Maps: geografia procedural hierárquica e zoom profundo
 - Continentes independentes, ilhas e arquipélagos são gerados com sementes determinísticas e sem sobreposição entre massas terrestres.
 - Países são particionados dentro das costas orgânicas; testes verificam contenção e cobertura territorial superior a 97%.

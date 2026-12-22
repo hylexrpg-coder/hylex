@@ -1,4 +1,25 @@
-# Hylex Verse RPG Manager — v0.6.6
+# Hylex Verse RPG Manager — v0.7.0
+
+## v0.7.0 — HYLEX WORLD ENGINE: geração geológica, hidrológica e climática
+
+- Substituído o gerador radial de continentes por um modelo procedural tectônico-inspirado, determinístico pela semente, com placas distribuídas sobre coordenadas esféricas, velocidades, limites convergentes/divergentes e campos de elevação em múltiplas frequências.
+- Classificação de crosta continental/oceânica e formação de massas continentais, fragmentos insulares e arcos vulcânicos. A emenda cartográfica é posicionada em coluna de baixa cobertura terrestre e os extremos polares são mantidos como calotas oceânicas no raster 2D, evitando polígonos que atravessam o mapa.
+- Relevo contínuo em raster esférico latitude/longitude, com suavização e três passagens de erosão térmica simplificada. Não é uma simulação tectônica ou geológica física exata.
+- Hidrologia derivada do relevo: Priority-Flood para resolver depressões, direção de fluxo a jusante, acumulação de contribuição, redes fluviais, bacias fechadas e lagos.
+- Clima simplificado derivado de latitude, altitude, proximidade da costa, ventos zonais aproximados e transporte de umidade; inclui precipitação e sombras de chuva orográficas. Os 26 modelos de bioma existentes são selecionados a partir de temperatura, umidade e altitude, preservando as opções natural/variada/fantástica e os efeitos fantásticos do Hylex.
+- Países gerados por preenchimento multi-origem das células terrestres, com regiões contíguas e cobertura administrativa do polígono-pai. Ilhas interiores a lagos não são duplicadas como países sobrepostos. A validação de interseções usa rejeição rápida por caixas delimitadoras antes de comparar arestas, acelerando arquipélagos densos sem relaxar a precisão. Pontos sugeridos para assentamentos consideram altitude, umidade e precipitação.
+- Novo `public/world-generator.worker.js`: o cálculo em oito fases ocorre em Web Worker no navegador, com progresso visível e sem bloquear a interface. O mesmo resultado pré-calculado é validado no servidor antes de prévia ou persistência.
+- O renderizador do Hylex Maps passa a reutilizar as feições físicas da versão 8 (rios, lagos, montanhas e florestas), em vez de gerar uma segunda rede aleatória. O globo e o mapa 2D consomem a mesma fonte geográfica salva em `world_maps.region_data_json`.
+- A API de prévia e salvamento exige o resultado preparado pelo Web Worker, evitando executar a simulação inteira dentro de uma requisição do Cloudflare Worker.
+- Compatibilidade de leitura preservada para geografia física v7 dos mundos existentes. Novos mundos usam `HYLEX-WORLD-ENGINE-8`; mundos anteriores não são reprocessados nem alterados.
+- Nenhuma migration, tabela, coluna, rota ou binding D1 novo.
+
+### Limites conhecidos da v0.7.0
+
+- A malha física é um raster latitude/longitude avaliado em vetores unitários da esfera; não é uma icosfera geodésica nem um modelo S2.
+- Tectônica, erosão térmica e circulação atmosférica são aproximações determinísticas orientadas à geração de mundos, não simulações científicas exatas.
+- As divisões provinciais/distritais, ruas e edifícios de zoom continuam sendo camadas cartográficas procedurais do visualizador. Esta versão não persiste cada construção ou cada tile urbano no D1, e ainda não executa A* de custo de terreno para cada estrada.
+- O Web Worker roda no navegador. Se a página ou navegador for fechado, a geração em andamento é encerrada; ainda não há fila durável ou retomada de geração em segundo plano no servidor.
 
 ## v0.6.6 — Hylex Maps: geografia procedural hierárquica e zoom profundo
 

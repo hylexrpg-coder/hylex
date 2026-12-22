@@ -1,0 +1,111 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const serverSource = fs.readFileSync('src/index.js', 'utf8');
+const serverStart = serverSource.indexOf('function worldSeedRandom(');
+const serverEnd = serverSource.indexOf('function bytesToBase64(');
+assert(serverStart >= 0 && serverEnd > serverStart, 'server world engine helpers should exist');
+
+const server = {
+  clamp: (n, min, max) => Math.min(max, Math.max(min, n)),
+  asInt: (value, fallback = 0) => Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback,
+  safeText: (value, max = 5000) => String(value ?? '').trim().slice(0, max),
+  uid: () => 'TEST-UID',
+  atob: value => Buffer.from(value, 'base64').toString('binary'),
+  worldGenerateBiomePatches: () => []
+};
+vm.createContext(server);
+vm.runInContext(serverSource.slice(serverStart, serverEnd), server);
+
+const workerSource = fs.readFileSync('public/world-generator.worker.js', 'utf8');
+function runWorker(payload) {
+  const messages = [];
+  const sandbox = {
+    self: { postMessage: message => messages.push(message) },
+    crypto: { randomUUID: () => 'TEST-WORKER-UUID' },
+    atob: value => Buffer.from(value, 'base64').toString('binary'),
+    TextEncoder,
+    TextDecoder
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(workerSource, sandbox);
+  sandbox.self.onmessage({ data: payload });
+  return messages;
+}
+
+for (const density of ['compact', 'standard', 'vast']) {
+  const payload = {
+    seed: `HYLEX-WORKER-PARITY-${density}`,
+    name: `Worker ${density}`,
+    scale: 'planet',
+    density,
+    geography: 'balanced',
+    biome_mix: 'varied',
+    extent_value: '12742',
+    extent_unit: 'km'
+  };
+  const messages = runWorker(payload);
+  const generatedMessage = messages.find(message => message.type === 'done');
+  const workerError = messages.find(message => message.type === 'error');
+  assert(!workerError, `${density}: worker failed: ${workerError?.error}`);
+  assert(generatedMessage, `${density}: worker should finish`);
+  const result = generatedMessage.result;
+  const workerPayloadBytes = Buffer.byteLength(JSON.stringify(result));
+
+  const expected = server.generateHylexWorld(payload);
+  for (const land of result.landmasses) {
+    assert((land.biomes || []).every(biome => !biome.polygon), `${density}: worker should omit duplicated continent biome geometry`);
+    for (const territory of land.territories || []) assert((territory.biomes || []).every(biome => !biome.polygon), `${density}: worker should omit duplicated territory biome geometry`);
+  }
+
+  const stages = new Set(messages.filter(message => message.type === 'progress').map(message => message.stage));
+  for (let stage = 1; stage <= 8; stage++) assert(stages.has(stage), `${density}: progress should report stage ${stage}`);
+  assert(result.landmasses.length > 0, `${density}: at least one continent`);
+  assert(result.islands.length > 0, `${density}: generated islands`);
+  assert(result.summary.territories > 0, `${density}: generated countries`);
+  assert(result.physical.rivers.length > 0, `${density}: generated drainage network`);
+
+  const accepted = server.generateHylexWorld({ ...payload, precomputedGeneration: result });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(accepted)), JSON.parse(JSON.stringify(expected)), `${density}: API validation should restore the compacted payload to the same complete generation`);
+  assert.equal(accepted.seed, payload.seed);
+  assert.equal(accepted.summary.territories, result.summary.territories);
+  assert.equal(accepted.summary.riverSegments, result.summary.riverSegments);
+  assert(accepted.physicalFeatures.rivers.length > 0, `${density}: server reconstructs physical feature indexes`);
+  assert(workerPayloadBytes < 700_000, `${density}: prepared generation should remain practical for API submission`);
+
+  assert.throws(
+    () => server.generateHylexWorld({ ...payload, seed: `${payload.seed}-wrong`, precomputedGeneration: result }),
+    /opções da geração mudaram/i,
+    `${density}: changed seed must be rejected`
+  );
+}
+
+for (const geography of ['islands', 'supercontinent']) {
+  const payload = {
+    seed: `HYLEX-WORKER-${geography.toUpperCase()}`,
+    name: `Worker ${geography}`,
+    scale: 'planet',
+    density: 'standard',
+    geography,
+    biome_mix: 'natural',
+    extent_value: '12742',
+    extent_unit: 'km'
+  };
+  const messages = runWorker(payload);
+  const result = messages.find(message => message.type === 'done')?.result;
+  assert(result, `${geography}: worker should finish`);
+  if (geography === 'islands') assert(result.islands.length >= 2, 'island mode should produce independent islands');
+  if (geography === 'supercontinent') {
+    const areas = result.landmasses.map(land => Number(land.areaCells) || 0).sort((a, b) => b - a);
+    const total = areas.reduce((sum, value) => sum + value, 0);
+    assert(total > 0 && areas[0] / total >= 0.8, 'supercontinent mode should produce one dominant connected continental mass');
+  }
+}
+
+console.log('Hylex World Engine Worker tests passed: full-generation parity in 3 resolutions, 8 progress stages, server payload validation, island and supercontinent modes.');
+
+assert(serverSource.includes("if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador"), 'API preview/save must require the prepared browser-worker payload');
+assert(serverSource.includes("algorithm:'HYLEX-WORLD-ENGINE-8'"), 'saved world metadata should identify generator version 8');
+assert(!serverSource.includes('worldMakeOrganicLandmass') && !serverSource.includes('worldGenerateLandLayout'), 'the obsolete radial splash generator must be removed');
+console.log('Hylex World Engine API guard passed: prepared browser payload required and legacy radial generator removed.');

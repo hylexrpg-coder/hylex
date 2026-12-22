@@ -43,3 +43,26 @@ if (malformed.land.features.length || malformed.regions.features.length || malfo
   throw new Error('Geometrias malformadas não foram descartadas.');
 }
 console.log('Hylex Maps geometry tests passed: 7 formatos + dados malformados.');
+
+// Regression: v0.7.0 physical fields must be reused instead of regenerating
+// unrelated random rivers/lakes over the tectonic terrain.
+const featureStart = source.indexOf('function worldMapGenerateFeatures(config){');
+const featureEnd = source.indexOf('\nfunction ', featureStart + 10);
+if (featureStart < 0 || featureEnd < 0) throw new Error('Não foi possível localizar o gerador de feições cartográficas.');
+const featureContext = { Math, Number, Array, Set };
+vm.createContext(featureContext);
+vm.runInContext(source.slice(featureStart, featureEnd), featureContext);
+const physicalFeatures = {
+  version: 8,
+  rivers: [{ points: [{ x: .1, y: .2 }, { x: .3, y: .4 }], width: 1.2 }],
+  lakes: [{ x: .42, y: .51, rx: .01, ry: .02 }],
+  mountains: [{ x: .6, y: .3, size: 2, high: true }],
+  forests: [{ x: .7, y: .6, size: 1.5 }]
+};
+const reusedFeatures = featureContext.worldMapGenerateFeatures({ physical: physicalFeatures, markers: [] });
+for (const key of ['rivers', 'lakes', 'mountains', 'forests']) {
+  if (JSON.stringify(reusedFeatures[key]) !== JSON.stringify(physicalFeatures[key])) {
+    throw new Error(`O Hylex Maps v8 deve reutilizar as feições físicas persistidas: ${key}.`);
+  }
+}
+console.log('Hylex Maps physical integration passed: v8 reuses the saved terrain and hydrology.');

@@ -11,6 +11,7 @@ const sandbox = {
   clamp: (n, min, max) => Math.min(max, Math.max(min, n)),
   safeText: (value, max = 5000) => String(value ?? '').trim().slice(0, max),
   uid: () => 'TEST-UID',
+  atob: value => Buffer.from(value, 'base64').toString('binary'),
   worldGenerateBiomePatches: () => []
 };
 vm.createContext(sandbox);
