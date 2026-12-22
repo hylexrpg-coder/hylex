@@ -1,4 +1,109 @@
-# Hylex Verse RPG Manager — v0.7.0
+# Hylex Verse RPG Manager — v0.16.0
+
+## v0.16.0 — HYLEX WORLD: Exploration Persistence & Journal (Etapa 9)
+
+- Introduz `world_exploration_progress`, consolidando por personagem e descoberta o estado, tentativas, sucessos, resultados parciais, falhas, método e último teste.
+- Cada tentativa continua registrada integralmente em `world_exploration_attempts`; a nova tabela é um resumo persistente e não substitui o histórico bruto.
+- O progresso é associado ao proprietário do personagem, inclusive quando um Mestre registra a tentativa usando uma ficha de Cena.
+- O endpoint de mapas carrega o diário de exploração: jogadores recebem somente o progresso dos próprios personagens; Mestres recebem a visão consolidada do mapa com personagem e jogador.
+- A interface exibe o Diário de exploração por personagem e mantém o histórico de tentativas, coletas e recompensas.
+- Diagnóstico de tabelas obrigatórias atualizado. Migration `0028_world_exploration_progress.sql`, após a 0027.
+- Nenhum mundo, descoberta, personagem ou tentativa anterior é apagado; registros antigos permanecem disponíveis no histórico bruto.
+
+### Limites da Etapa 9
+
+- O estado global `world_discoveries.status` continua representando a descoberta no mundo compartilhado, conforme a mecânica anterior. O diário individual registra quem participou e o resultado de cada personagem.
+- A etapa não executa viagens automáticas, deslocamento de personagens, fog-of-war por coordenada nem simulação contínua em segundo plano.
+
+
+## v0.15.0 — HYLEX MAPS 3D: Relief Globe (Etapa 8)
+
+- O globo D3 agora renderiza uma malha esférica de elevação sobre os continentes, com deslocamento radial real dos vértices em função da altitude amostrada.
+- Sombreamento direcional por gradiente de elevação diferencia encostas, planaltos, cadeias montanhosas e áreas altas; as cores acompanham faixas de altitude.
+- Resolução adaptativa (LOD): a malha aumenta a densidade ao aproximar o globo e reduz o custo durante a visão planetária.
+- A malha usa o raster físico salvo do mundo (v7/v8); mundos sem raster compatível usam relevo procedural determinístico como fallback visual.
+- O recorte geográfico mantém o relevo sobre a superfície continental e respeita a curvatura/esfera visível; fronteiras, biomas, culturas, populações e regiões especiais continuam em camadas superiores.
+- Cumes e vegetação permanecem como detalhes cartográficos complementares, não como substitutos do relevo.
+- Nenhuma migration D1 necessária; mundos e rasters existentes são preservados.
+
+### Limites da Etapa 8
+
+- O deslocamento é uma malha visual de relevo no globo, não uma simulação física de erosão, tectônica ou colisão de placas.
+- A qualidade depende da resolução do raster físico armazenado; o fallback procedural é determinístico, mas não altera nem persiste a geografia do mundo.
+- O mapa 2D mantém seu próprio motor de textura/LOD; esta etapa aprimora especificamente o globo 3D.
+
+## v0.14.0 — HYLEX WORLD: Special Regions v1 (Etapa 7)
+
+- Introduz `world_special_regions`, camada independente para anomalias, regiões amaldiçoadas, territórios divinos/demoníacos, distorções espaciais, sobreposições dimensionais, zonas proibidas, fenômenos temporais, áreas sagradas/corrompidas e leis físicas alteradas.
+- Cada área especial armazena polígono próprio, escala de efeito, intensidade, perigo, condições de entrada, regras locais (`rules_json`), efeitos (`effects_json`) e visibilidade.
+- Áreas especiais podem atravessar fronteiras políticas e se sobrepor a biomas, culturas e populações.
+- Hylex Maps renderiza a camada em mapa 2D, mapa ilustrado e globo D3; controle independente para exibir/ocultar a camada.
+- Mestre pode criar, editar e excluir regiões especiais; jogadores recebem apenas conteúdo público ou pistas anonimizadas.
+- Migration `0027_world_special_regions.sql`, após a 0026. Nenhum mundo existente é regenerado.
+
+### Limites da v0.14.0
+
+- Regras e efeitos são metadados configuráveis e documentados para o Mestre; esta etapa não executa automaticamente efeitos sobre personagens, combate ou física do motor de jogo.
+- Regiões especiais são cadastradas pelo Mestre; a geração procedural automática de anomalias fica para uma etapa futura, para não inventar cânone nem inserir zonas mágicas sem decisão do Mestre.
+
+## v0.13.0 — HYLEX WORLD: Civilizations & Cultural Regions v1 (Etapa 6)
+
+- Civilizações geradas recebem áreas de influência cultural próprias, com polígonos que não representam soberania nem repetem fronteiras políticas.
+- Áreas culturais guardam identidade, idioma, religião, tradições, alcance e visibilidade; podem ser locais, regionais, transregionais ou diásporas.
+- Camada cultural com preenchimento violeta e contorno tracejado no mapa 2D e no globo D3.
+- Mestre pode cadastrar, editar e excluir áreas; jogador recebe somente áreas públicas ou pistas anonimizadas.
+- Migration `0026_world_cultural_regions.sql`, após a 0025. Mundos antigos são preservados.
+
+
+## v0.12.0 — HYLEX WORLD ENGINE: Peoples & Population Distribution v1 (Etapa 5)
+
+- Adiciona uma camada persistente de distribuição de povos, raças e sub-raças independente de cidades, assentamentos e controle político.
+- Cada grupo possui tipo de presença (originária, maioria, minoria, diáspora, nômade, sazonal ou isolada), estimativa populacional, participação regional, centro espacial, raio de influência e visibilidade.
+- A geração procedural consulta o catálogo ativo `race_subraces`; a escolha da população principal recebe ponderação heurística por compatibilidade com o bioma, e grupos secundários representam minorias e diásporas.
+- As coordenadas de concentração permanecem dentro do polígono do território; as áreas de influência podem se sobrepor, permitindo minorias e diásporas coexistirem com a população predominante.
+- Hylex Maps ganha camada visual de povos no mapa 2D e no globo D3, com botão para ligar/desligar. A seção Vida e conhecimento do mundo lista, cria, edita e remove distribuições.
+- Jogadores recebem somente grupos públicos ou pistas anonimizadas; dados ocultos e secretos permanecem exclusivos dos Mestres.
+- Nova migration `0025_world_population_distribution.sql`; aplicar depois de `0024_repair_missing_world_admin_tables.sql`.
+- Mundos já existentes não são alterados automaticamente. O Mestre pode gerar conteúdo nos territórios vazios ou cadastrar/editar as distribuições manualmente.
+
+### Limites da v0.12.0
+
+- A adequação ambiental e a distribuição populacional são heurísticas narrativas, não uma simulação demográfica, genética ou antropológica científica.
+- O raio de influência é uma representação cartográfica aproximada; não equivale a uma fronteira política ou território exclusivo. Grupos podem coexistir e se sobrepor.
+- A geração usa o catálogo ativo de raças/sub-raças disponível no banco no momento da criação. Novas raças adicionadas ao catálogo serão consideradas nas próximas gerações, sem reescrever os mundos existentes.
+
+## v0.11.0 — HYLEX WORLD ENGINE: Biome Engine v1 (Etapa 4)
+
+- Adiciona classificação ecológica por célula, combinando temperatura, umidade, precipitação, altitude, inclinação, forma do relevo, sazonalidade e zona climática.
+- Separa clima de bioma: uma mesma zona climática pode conter florestas, campos, savanas, desertos, áreas úmidas, tundra e ambientes alpinos conforme as condições locais.
+- Introduz 20 classes terrestres e uma classe oceânica, com raster compacto `biomeRaster` na mesma resolução do terreno.
+- Gera manchas ecológicas contíguas com códigos, nomes, cores, área em células, centro e geometria generalizada; manchas pequenas preservam contornos por célula.
+- A seleção dos biomas macro e territoriais passa a consultar a distribuição do raster, reduzindo a escolha aleatória desconectada do clima local.
+- Preserva as opções `natural`, `varied` e `fantastic` e os presets especiais/místicos já existentes; a arquitetura de overlays mágicos independentes permanece como evolução futura.
+- Os novos campos são opcionais no envelope físico v8; mundos antigos continuam legíveis e não são regenerados automaticamente.
+- Nenhuma migration D1, tabela ou coluna nova.
+
+### Limites da v0.11.0
+
+- O modelo é uma classificação procedural heurística, não uma simulação ecológica científica. A vegetação, fauna, sucessão ecológica, incêndios e dinâmica populacional ainda não são simulados.
+- A camada raster é a fonte de maior detalhe. A geometria de manchas muito grandes usa envelope generalizado para manter o payload compacto; manchas pequenas mantêm contornos de células.
+- A visualização específica de cada código de bioma no Hylex Maps será integrada/refinada em etapa cartográfica posterior; esta etapa gera e persiste os dados.
+
+## v0.9.0 — HYLEX WORLD ENGINE: relevo e geografia física
+
+- Introduz hierarquia geográfica persistente independente da câmera: planeta → continente → país/reino → região geográfica → área local.
+- Cada país recebe regiões nomeadas como vales, serras, bosques, baixadas, costas, chapadas, pântanos, campinas e passagens; cada região pode conter pequenas áreas locais como clareiras, enseadas, lagos, colinas e cânions.
+- As divisões são determinísticas pela semente e geradas dentro do polígono-pai. A quantidade é limitada por nível para controlar o tamanho do payload e preparar execução em tarefas menores.
+- A área estimada considera a extensão física declarada do mundo, permitindo aumentar a subdivisão quando a escala planetária cresce, sem ampliar automaticamente as dimensões absolutas das regiões.
+- A hierarquia completa é armazenada no `region_data_json` do mapa continental, sem nova tabela ou migration D1. O mapa raiz registra a versão do modelo e os totais gerados.
+- O Hylex Maps informa no resultado da geração quantas regiões geográficas e áreas locais foram criadas. A exibição cartográfica dessas novas camadas será refinada nas próximas etapas.
+- A malha física continua na versão 8; mundos v7/v8 existentes não são regenerados nem alterados.
+
+### Limites da v0.8.0
+
+- As áreas estimadas são heurísticas baseadas na geometria latitude/longitude e na extensão declarada, não levantamentos geodésicos de precisão.
+- As regiões geográficas são divisões naturais/cartográficas, não províncias ou distritos políticos. A organização administrativa e as populações raciais serão implementadas em etapas próprias.
+- A subdivisão possui limites por pai para manter a geração e o envio ao servidor dentro de um orçamento previsível. A geração durável em lotes/checkpoints será aprofundada em etapa posterior.
 
 ## v0.7.0 — HYLEX WORLD ENGINE: geração geológica, hidrológica e climática
 
@@ -11,7 +116,7 @@
 - Novo `public/world-generator.worker.js`: o cálculo em oito fases ocorre em Web Worker no navegador, com progresso visível e sem bloquear a interface. O mesmo resultado pré-calculado é validado no servidor antes de prévia ou persistência.
 - O renderizador do Hylex Maps passa a reutilizar as feições físicas da versão 8 (rios, lagos, montanhas e florestas), em vez de gerar uma segunda rede aleatória. O globo e o mapa 2D consomem a mesma fonte geográfica salva em `world_maps.region_data_json`.
 - A API de prévia e salvamento exige o resultado preparado pelo Web Worker, evitando executar a simulação inteira dentro de uma requisição do Cloudflare Worker.
-- Compatibilidade de leitura preservada para geografia física v7 dos mundos existentes. Novos mundos usam `HYLEX-WORLD-ENGINE-8`; mundos anteriores não são reprocessados nem alterados.
+- Compatibilidade de leitura preservada para geografia física v7 dos mundos existentes. Novos mundos usam `HYLEX-WORLD-ENGINE-9`; mundos anteriores não são reprocessados nem alterados. A camada climática v1 acrescenta amplitude sazonal e zonas climáticas compactadas ao payload físico v8, sem exigir migração.
 - Nenhuma migration, tabela, coluna, rota ou binding D1 novo.
 
 ### Limites conhecidos da v0.7.0
@@ -152,3 +257,9 @@ Execute `migrations/0018_gedo_scene_sheets_teams.sql` uma única vez, depois de 
 
 ## Importante sobre remuneração
 Os pagamentos por tarefa são configuráveis em **Cargos e permissões → Recompensas de produção**. Gedo só recebe ao concluir uma entrega; Ficheiro recebe ao publicar uma ficha. Os valores iniciais são zero até o Mestre definir os pagamentos.
+
+## v0.13.0 — Civilizações e regiões culturais
+
+A Etapa 6 acrescenta áreas de influência cultural que não são fronteiras políticas. Uma área cultural pode atravessar territórios, representar diásporas ou coexistir com outras culturas. Cada registro pode guardar idioma, religião, tradições, alcance e visibilidade. A camada é desenhada no mapa 2D e no globo; registros ocultos/secretos não são enviados aos jogadores.
+
+A geração procedural associa uma área cultural a civilizações geradas em novos territórios. O Mestre também pode cadastrar, editar e remover áreas manualmente. A atualização requer a migration `0026_world_cultural_regions.sql` depois da `0025_world_population_distribution.sql`.

@@ -1,4 +1,41 @@
+# Changelog — Hylex Verse RPG Manager
+
+## v0.12.0 — Etapa 5: Peoples & Population Distribution v1
+- Nova tabela `world_population_regions` para distribuição espacial de povos, raças, sub-raças, maiorias, minorias, diásporas e populações nômades/sazonais.
+- Geração procedural usa o catálogo ativo `race_subraces`, compatibilidade heurística com biomas e grupos secundários com centros/raios de influência próprios.
+- API de leitura com filtragem de visibilidade e endpoints de criação, edição e remoção exclusivos do Mestre.
+- Hylex Maps renderiza as concentrações no mapa 2D e no globo D3; botão `Povos` controla a camada.
+- Migração `0025_world_population_distribution.sql`; mundos existentes permanecem intactos.
+
+
+## v0.11.0 — Etapa 4: Biome Engine v1
+- Classificação ecológica local por célula baseada em clima, sazonalidade, hidrologia indireta e relevo.
+- Raster compacto com 20 classes terrestres e oceano; manchas contíguas e geometrias generalizadas.
+- Biomas territoriais/macro consultam o raster climático para melhorar coerência ecológica.
+- Validação de resolução, códigos e geometria de manchas no payload pré-calculado.
+- Compatibilidade com envelope físico v8; nenhuma migration D1.
+
+
+- Mantém o heightfield tectônico v8 e acrescenta camadas geomorfológicas derivadas por célula.
+- Novo raster `slope`: inclinação local calculada a partir dos vizinhos do mapa de elevação.
+- Novo raster `landform`: classificação em oceano, planície, planalto/colina, montanha, pico e depressão/vale baixo.
+- Novo raster `erosion`: índice heurístico combinando declividade e acumulação de fluxo.
+- Metadados físicos identificam `heightfield-geomorphology-v1`; estatísticas incluem resolução de terreno e classes.
+- Worker e servidor mantêm paridade; validadores aceitam os novos rasters e continuam aceitando mapas v8 antigos sem essas camadas.
+- Sem migração D1: os dados continuam no payload físico persistido do mapa.
+- Limite: erosão é um proxy geomorfológico, não uma simulação sedimentológica; renderização de malha 3D deslocada e LOD ficam para etapa posterior do Hylex Maps.
+
 # Changelog
+
+## v0.8.0 — Arquitetura de escala geográfica
+
+- Adicionada hierarquia persistente planeta → continente → país/reino → região geográfica → área local.
+- Geração determinística de pequenas regiões naturais e áreas locais dentro de cada país, sem depender do zoom.
+- Nomes geográficos variados e geometrias vinculadas ao polígono-pai.
+- Estimativa de área ajustada à extensão física do mundo; mundos de maior escala podem receber subdivisões relativas adicionais sem alterar o tamanho absoluto pretendido dos lugares.
+- Persistência da hierarquia em `world_maps.region_data_json`, sem migration.
+- Validação de limites, polígonos e quantidade de subdivisões no servidor.
+- Worker atualizado para cache v0.8.0; malha física v8 preservada.
 
 ## v0.7.0 — HYLEX WORLD ENGINE: nova base geográfica
 
@@ -145,3 +182,45 @@
 
 ## Atualização
 Execute a migration 0018 uma única vez, depois da 0017. Veja `ATUALIZAR-v0.3.4.md`.
+
+## v0.13.0 — Etapa 6: Civilizations & Cultural Regions v1
+- Expansão da geração de lore: cada civilização procedural pode receber uma área de influência cultural própria, com polígono independente das fronteiras políticas.
+- Nova tabela `world_cultural_regions` para identidade cultural, idioma, religião, tradições, alcance (local/regional/transregional/diáspora), geometria e visibilidade.
+- Camada cultural renderizada no mapa 2D e no globo D3, com áreas sobreponíveis e filtragem de segredos para jogadores.
+- Administração: cadastro, edição e exclusão de áreas culturais; vínculo opcional com civilização e território.
+- Migration `0026_world_cultural_regions.sql`; mundos anteriores preservados, sem regeneração automática.
+
+
+## v0.14.0 — Etapa 7: Special Regions v1
+- Nova tabela `world_special_regions` para regiões especiais com tipo, escala, intensidade, perigo, polígono, condições de entrada, regras e efeitos configuráveis e visibilidade.
+- CRUD exclusivo do Mestre com validação de mapa, território, geometria e limites numéricos; auditoria de criação, edição e exclusão.
+- Hylex Maps: camada de regiões especiais no mapa 2D, no globo D3 e em mapas ilustrados; controle independente para ligar/desligar.
+- Jogadores recebem apenas regiões públicas ou pistas anonimizadas; áreas ocultas e secretas não são expostas.
+- Migration `0027_world_special_regions.sql`; mundos existentes preservados.
+- Limite: regras/efeitos são metadados para uso do Mestre, sem aplicação automática aos personagens nesta etapa.
+
+
+## v0.14.0 — Etapa 7: Special Regions v1
+- Nova tabela `world_special_regions` para regiões especiais com tipo, escala, intensidade, perigo, polígono, condições de entrada, regras e efeitos configuráveis e visibilidade.
+- CRUD exclusivo do Mestre com validação de mapa, território, geometria e limites numéricos; auditoria de criação, edição e exclusão.
+- Hylex Maps: camada de regiões especiais no mapa 2D, no globo D3 e em mapas ilustrados; controle independente para ligar/desligar.
+- Jogadores recebem apenas regiões públicas ou pistas anonimizadas; áreas ocultas e secretas não são expostas.
+- Migration `0027_world_special_regions.sql`; mundos existentes preservados.
+- Limite: regras/efeitos são metadados para uso do Mestre, sem aplicação automática aos personagens nesta etapa.
+
+
+## v0.15.0 — Etapa 8: Hylex Maps 3D Relief Globe
+- Globo D3 com malha esférica de elevação e deslocamento radial dos vértices conforme o raster físico do mundo.
+- Sombreamento de encostas por gradiente de altitude e paleta hipsométrica.
+- LOD adaptativo conforme o zoom, com orçamento de malha limitado para preservar a interação.
+- Fallback procedural determinístico quando não existe raster físico compatível.
+- Camadas políticas, ecológicas, culturais, populacionais e especiais mantidas sobre o relevo.
+- Nenhuma migration D1; dados e mundos existentes preservados.
+
+
+## v0.16.0 — Etapa 9: Exploration Persistence & Journal
+- Nova migration `0028_world_exploration_progress.sql`: resumo de progresso por personagem/descoberta, com contadores de tentativas, sucessos, parciais e falhas.
+- Tentativas continuam preservadas em `world_exploration_attempts`; progresso individual associado ao dono do personagem.
+- API de mapas entrega diário filtrado por usuário para jogadores e visão consolidada para Mestres.
+- Painel de sistemas do mundo inclui Diário de exploração por personagem e histórico unificado de atividades.
+- Diagnóstico D1 atualizado; sem reset ou regeneração de dados existentes.
