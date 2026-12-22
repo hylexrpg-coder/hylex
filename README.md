@@ -1,4 +1,14 @@
-# Hylex Verse RPG Manager — v0.6.5
+# Hylex Verse RPG Manager — v0.6.6
+
+## v0.6.6 — Hylex Maps: geografia procedural hierárquica e zoom profundo
+
+- Geração de continentes independentes, arquipélagos e ilhas com colocação determinística por semente; massas terrestres não se sobrepõem.
+- Divisão interna dos continentes em países por células Voronoi recortadas à costa orgânica, preservando penínsulas, enseadas e a cobertura territorial.
+- Camadas progressivas de cartografia: continentes/ilhas, países, estados/províncias, distritos, cidades/vilas/reinos, ruas/estradas, quarteirões e construções. Ilhas isoladas também entram na hierarquia de detalhes.
+- Zoom máximo ampliado para 16.000%, com geração em lotes assíncronos para manter a navegação responsiva. Texturas regeneradas por área visível em oito níveis de resolução, com ruído e relevo próprios para cada escala.
+- Símbolos, rótulos, fronteiras e linhas mantêm dimensões legíveis na tela durante o zoom; casas e quarteirões usam dimensões geográficas e ganham detalhe ao aproximar.
+- Geração de camadas detalhadas é determinística pela semente e reaparece no mesmo local ao retornar à região. A cartografia procedural de estados, distritos, localidades, ruas e construções é visual e não cria entidades persistentes no D1; assentamentos e marcadores já cadastrados continuam vindo dos dados do Hylex World.
+- Nenhuma tabela, coluna, rota ou migration D1 nova.
 
 ## v0.6.5 — Correção de geometrias no Hylex Maps
 

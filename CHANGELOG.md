@@ -1,3 +1,25 @@
+# Changelog
+
+## v0.6.6 — Hylex Maps: geografia procedural hierárquica e zoom profundo
+- Continentes independentes, ilhas e arquipélagos são gerados com sementes determinísticas e sem sobreposição entre massas terrestres.
+- Países são particionados dentro das costas orgânicas; testes verificam contenção e cobertura territorial superior a 97%.
+- O explorador gera progressivamente estados/províncias, distritos, cidades/vilas/reinos, ruas, estradas, quarteirões e casas conforme o zoom se aproxima. Ilhas isoladas também recebem subdivisões cartográficas.
+- Zoom máximo de 16.000%; símbolos, textos e fronteiras mantêm escala visual estável. O terreno é retexturizado para a área visível em oito níveis de resolução.
+- Os detalhes gerados durante a exploração são cartografia procedural determinística, não objetos persistentes no D1. Dados reais de assentamentos e marcadores cadastrados seguem integrados.
+- Nenhuma migration D1 necessária.
+
+## v0.6.5 — Correção de geometrias no Hylex Maps
+- Corrigido o erro `poly.map is not a function` ao transformar polígonos em GeoJSON para o globo D3.
+- Adicionada normalização defensiva de polígonos Hylex e anéis GeoJSON, com descarte seguro de dados inválidos.
+- Nenhuma alteração de banco de dados ou migration.
+
+## v0.6.4 — Hylex Maps: exploração imersiva
+- Novo visualizador cartográfico Canvas com navegação por arraste, scroll, duplo clique e pinça, além de tela cheia e ajuste automático de tamanho.
+- Terreno em cinco níveis de resolução, gerado progressivamente conforme aproximação; ruído fractal multiescala, costas detalhadas, rios costeiros, lagos, montanhas, florestas e caminhos.
+- Globo interativo com projeção ortográfica D3 Geo, rotação, zoom, grade, biomas, relevo estilizado e assentamentos.
+- Marcadores reais reutilizam os dados já disponíveis no Hylex World; nenhum dado persistente novo é criado pelo renderizador.
+- Sem alterações de banco ou migrations. D3 é solicitado ao CDN somente ao abrir o globo 3D.
+
 ## v0.6.3 — Cartografia procedural ilustrada
 
 - Textura cartográfica vetorial com papel, relevo, montanhas, florestas, rios e oceanos estilizados.
@@ -24,20 +46,6 @@
 - Auditoria e snapshots protegidos contra alteração/remoção; metadados de mapas podem ser revertidos sem sobrescrever alterações posteriores.
 - Nova migration 0023.
 
-# Changelog
-
-## v0.6.5 — Correção de geometrias no Hylex Maps
-- Corrigido o erro `poly.map is not a function` ao transformar polígonos em GeoJSON para o globo D3.
-- Adicionada normalização defensiva de polígonos Hylex e anéis GeoJSON, com descarte seguro de dados inválidos.
-- Nenhuma alteração de banco de dados ou migration.
-
-## v0.6.4 — Hylex Maps: exploração imersiva
-- Novo visualizador cartográfico Canvas com navegação por arraste, scroll, duplo clique e pinça, além de tela cheia e ajuste automático de tamanho.
-- Terreno em cinco níveis de resolução, gerado progressivamente conforme aproximação; ruído fractal multiescala, costas detalhadas, rios costeiros, lagos, montanhas, florestas e caminhos.
-- Globo interativo com projeção ortográfica D3 Geo, rotação, zoom, grade, biomas, relevo estilizado e assentamentos.
-- Marcadores reais reutilizam os dados já disponíveis no Hylex World; nenhum dado persistente novo é criado pelo renderizador.
-- Sem alterações de banco ou migrations. D3 é solicitado ao CDN somente ao abrir o globo 3D.
-
 ## v0.5.0 — Hylex World: política, guerras e simulação temporal
 - Relações políticas recalculam tensão ao longo dos ciclos. Alianças/comércio podem estabilizar; rivalidades/hostilidades podem aumentar tensão; cruzar limites pode alterar rivalidade para hostilidade. Mudanças de categoria geram eventos respeitando visibilidade das civilizações.
 - Simulação de guerras com múltiplas frentes: força militar, moral, suprimentos, estabilidade, intensidade e variação determinística atualizam linhas de frente e podem resultar em conquista territorial.
@@ -57,7 +65,6 @@
 - Condições de recompensa validadas no servidor: atributos mínimos, descobertas, itens e dificuldade mínima do encontro. Reserva idempotente impede prêmio único duplicado para o mesmo personagem; uma falha de entrega libera a reserva para nova tentativa.
 - Edição de recursos regionais, registro de coletas e tentativas de exploração.
 - Migration `0021_world_economy_ecology_exploration.sql` cria economia, recursos, coleta, perfis ecológicos, histórico de ciclo, encontros, recompensas e exploração.
-
 
 ## v0.3.9 — Hylex World: civilizações, segredos e entidades vivas
 - Geração procedural de civilizações por território, com espécies, estimativa populacional, governo, estrutura social, cultura, disposição e visibilidade.
@@ -97,7 +104,6 @@
 - Usa a coluna `region_data_json` existente; nenhuma migration D1 necessária.
 - Preparada a estrutura de metadados do gerador para expansão de biomas, civilizações, segredos e ecossistemas na Fase 3.
 
-
 ## v0.3.6
 - Navegação lateral reorganizada por áreas funcionais e modalidade ativa.
 - Separação explícita entre RPG de Fichas, RPG de Cards, fichas de habilidades, Mundo e Mapas, Comunidade e Administração.
@@ -105,7 +111,6 @@
 - Página inicial redesenhada como central de entrada por área, com Administração exibida somente para Mestres.
 - Removidos os atalhos redundantes da base da barra lateral. Nenhuma rota, API, permissão ou tabela foi removida.
 - Sem alterações no esquema D1; nenhuma migration necessária.
-
 
 ## v0.3.5
 - Refeito o diretório de personagens do Modo Cena em uma galeria responsiva de cards visuais.
