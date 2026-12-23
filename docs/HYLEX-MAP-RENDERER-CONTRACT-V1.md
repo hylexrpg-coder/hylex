@@ -1,55 +1,49 @@
-# Hylex Maps — Contrato de dados do renderizador v1
+# Hylex Maps — Contrato atual dos renderizadores
 
-**Status:** contrato de compatibilidade para a futura engine 3D. Não altera o banco nem inicia a implementação Three.js.
+**Status:** implementação 2D e engine Three.js/WebGL presentes na branch de desenvolvimento. Este documento substitui a descrição antiga que tratava Three.js como engine futura.
 
-## Objetivo
+## Fontes canônicas
 
-Permitir substituir o atual renderizador Canvas 2D/D3 por uma engine tridimensional sem reescrever os dados geográficos persistidos. O renderizador é consumidor dos dados; não é a fonte de verdade do mundo.
-
-## Fontes canônicas atuais
-
-- `world_maps`: nós hierárquicos do atlas. `parent_id` liga mundo, continente e subdivisões.
-- `world_map_regions`: regiões e territórios associados a um mapa, com polígonos em `polygon_json`.
-- `world_map_biomes`, `world_special_regions`, `world_cultural_regions` e `world_population_regions`: camadas temáticas vinculadas ao mapa e, quando aplicável, a uma região.
+- `world_maps`: atlas hierárquico e metadados de geração.
+- `world_map_regions`: polígonos de continentes e territórios administrativos.
+- `world_map_biomes`, `world_special_regions`, `world_cultural_regions` e `world_population_regions`: camadas temáticas independentes.
 - `world_map_markers`, `world_settlements`, `world_entities`, `world_discoveries`, `world_rune_nodes` e frentes de guerra: entidades localizáveis.
-- `world_maps.region_data_json.generator`: metadados e seed do gerador.
-- `world_maps.region_data_json.physical`: raster físico planetário serializado.
+- `world_maps.region_data_json.physical`: raster físico planetário.
 
-## Convenção espacial legada
+## Coordenadas canônicas
 
-Os polígonos e pontos atuais utilizam coordenadas normalizadas:
+- `x` em `[0,1]`, longitude = `x * 360 - 180` graus.
+- `y` em `[0,1]`, latitude = `90 - y * 180` graus.
+- Coordenadas persistidas não são pixels, zoom, coordenadas de tela ou posições dependentes da câmera.
+- Polígonos e IDs permanecem canônicos; projeção e câmera pertencem ao renderizador.
 
-- `x` em `[0,1]`, convertido para longitude por `longitude = x * 360 - 180` graus.
-- `y` em `[0,1]`, convertido para latitude por `latitude = 90 - y * 180` graus.
-- As coordenadas descrevem posições geográficas e não pixels da tela. Zoom, rotação, escala de tela e projeção nunca devem ser persistidos como coordenadas do mundo.
-- Polígonos devem manter seus IDs e relações. A projeção para uma tela ou esfera é responsabilidade do adaptador de renderização.
+## Renderizador 2D
 
-## Raster físico
+- Canvas com pan, zoom, wheel, pinch e tela cheia.
+- Textura de terreno reconstruída para a área visível; há oito estágios de frequência/detalhe e processamento por lotes de linhas via `requestAnimationFrame`.
+- A aproximação revela, em sete níveis, países/fronteiras, estados/províncias, distritos, cidades/vilas/reinos, ruas/estradas e construções.
+- Subdivisões e elementos locais são determinísticos por seed e identificador do pai.
+- Parte dos detalhes finos é procedural e transitória no navegador; não é gravada automaticamente como nova geografia canônica em D1.
 
-O gerador atual persiste um raster de versão 8 com dimensões conforme a densidade (`128×64`, `192×96` ou `256×128`). Os campos incluem elevação, mapa e limites de placas, uplift, umidade, temperatura e precipitação, além de campos opcionais de declive, forma de relevo, erosão, clima de vento e classificação de bioma.
+## Engine Three.js/WebGL
 
-Os rótulos e versões são dados. Não presumir que um mapa antigo terá todos os campos opcionais. Um leitor deve validar versão, dimensões e comprimento dos dados antes de utilizá-los, e deve degradar graciosamente quando algum campo estiver ausente.
+- `ensureGlobe3D` cria cena Three.js com `WebGLRenderer`, câmera em perspectiva, luzes, atmosfera e estrelas.
+- A esfera usa `SphereGeometry(1, 256, 160)`.
+- O raster físico de elevação desloca radialmente os vértices em terra; a água permanece praticamente esférica.
+- A textura cartográfica base é um CanvasTexture 2048×1024; um segundo CanvasTexture transparente recebe camadas temáticas/climáticas.
+- O globo recebe hidrografia, regiões, biomas, povos, culturas e regiões especiais.
+- Rotação, inclinação visual, zoom por câmera, inércia e resize são controlados separadamente dos dados persistidos.
+- A inicialização depende da importação Three.js pela CDN. Se WebGL/CDN falhar, a interface retorna ao mapa 2D e informa o erro.
+- A desmontagem descarta renderer, geometria, materiais e texturas.
 
-## Requisitos para uma engine 3D futura
+## Limitações atuais que a auditoria mantém explícitas
 
-1. Não alterar a convenção espacial nem sobrescrever os polígonos existentes durante a migração do renderizador.
-2. Converter longitude/latitude em vetores na esfera e amostrar o raster físico de maneira coerente com a grade e sua longitude cíclica.
-3. Construir relevo a partir de elevação real, em geometria/height displacement; símbolos, bump maps isolados ou desenhos não contam como relevo geométrico.
-4. Utilizar projeção de câmera e orientação independentes dos dados persistidos.
-5. Renderizar cada camada temática com identidade, categoria, legenda, visibilidade, estilo e hit-testing próprios.
-6. Não inferir que uma cor, emoji ou marcador sem metadados possui significado semântico.
-7. Oferecer LOD por distância/visibilidade sem duplicar nem alterar entidades canônicas.
-8. Manter compatibilidade com mapas sem raster físico ou com versões antigas do raster.
-9. Separar carregamento de dados, geração procedural, validação e renderização.
-10. Preservar IDs estáveis para seleção, edição, histórico e ligações com entidades do RPG.
+- O globo usa malha fixa 256×160; não há tesselação adaptativa/LOD geométrico por distância.
+- A textura 3D base/overlay permanece em 2048×1024; não há troca de resolução ou streaming de tiles no globo por zoom.
+- O LOD de oito estágios e a geração de estados/distritos/localidades/ruas/construções descritos acima pertencem ao mapa 2D, não são equivalentes a LOD do globo.
+- Detalhes urbanos locais gerados no navegador são transitórios; para persistência canônica é necessário cadastro/edição por Mestre ou uma futura etapa de geração persistente.
+- A existência de código Three.js não substitui inspeção visual de UV, costura, polos, relevo, desempenho móvel, fullscreen e fallback. Essa validação permanece na Etapa 12.
 
-## Limites conhecidos da versão atual
+## Compatibilidade
 
-O globo atual utiliza D3 `geoOrthographic` e Canvas 2D. O relevo desenhado por `drawGlobeRelief` desloca visualmente amostras projetadas no canvas; não constrói uma malha esférica 3D com câmera de perspectiva e geometria de terreno. A próxima etapa de engine deve substituir essa camada de apresentação, preservando este contrato de dados.
-
-## Proibições de compatibilidade
-
-- Não converter latitude/longitude em coordenada de tela no banco.
-- Não armazenar seed de módulo futura dentro do mesmo campo `seed` da geração antiga sem versionamento.
-- Não destruir a relação `parent_id` para simular camadas de mapa.
-- Não fundir territórios políticos, regiões geográficas, biomas e áreas culturais em uma única tabela/camada.
+Os leitores devem validar versão, dimensões e comprimento dos rasters. Campos físicos opcionais podem estar ausentes em mundos antigos. Ausência de raster compatível deve resultar em fallback cartográfico sem alterar os dados canônicos.
