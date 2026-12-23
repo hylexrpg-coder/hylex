@@ -15,5 +15,7 @@ assert.match(server,/holder_user_id=\? AND expires_at>datetime\('now'\)/,'owned 
 assert.match(server,/const ownedLockError=await adminEditLockOwnedError\(env,user,change\.target_type,change\.target_id\);if\(ownedLockError\)return ownedLockError;/,'change-set reversal must require a lock held by the current Master');
 const updateStart=server.indexOf("const before={name:existing.name,description:existing.description,style:existing.style,image_url:existing.image_url,region_data_json:existing.region_data_json}");
 assert(updateStart>=0,'map update change-set snapshot must preserve prior geometry');
-assert.match(server.slice(updateStart,updateStart+1800),/region_data_json:JSON\.stringify\(regionData\)/,'map update after-snapshot must preserve next geometry');
+const updateEnd=server.indexOf('const changeId=uid(),auditId=uid();',updateStart);
+assert(updateEnd>updateStart,'map update snapshot block should reach change-set creation');
+assert.match(server.slice(updateStart,updateEnd),/region_data_json:JSON\.stringify\(regionData\)/,'map update after-snapshot must preserve next geometry');
 console.log('world-admin-change-sets: map geometry snapshots compare and restore completely.');
