@@ -3983,16 +3983,16 @@ async function api(request, env) {
     let before,after;try{before=JSON.parse(change.before_json);after=JSON.parse(change.after_json);}catch{return fail('Snapshots de reversão inválidos.',409);}
     const statements=[];
     if(change.action==='world_map_updated'&&change.target_type==='world_map'){
-      const current=await env.DB.prepare('SELECT name,description,style,image_url FROM world_maps WHERE id=?').bind(change.target_id).first();
-      const fields=['name','description','style','image_url'];
+      const current=await env.DB.prepare('SELECT name,description,style,image_url,region_data_json FROM world_maps WHERE id=?').bind(change.target_id).first();
+      const fields=['name','description','style','image_url','region_data_json'];
       const currentSnapshot=Object.fromEntries(fields.map(k=>[k,current?.[k]]));
       if(!current||stableAdminJson(currentSnapshot)!==stableAdminJson(after)){
         await env.DB.prepare("UPDATE hv_admin_change_sets SET status='conflict' WHERE id=? AND status='applied'").bind(id).run();
         await audit(env,user,'admin_change_set',id,'admin_change_revert_conflict',{targetType:change.target_type,targetId:change.target_id});
         return fail('Os metadados do mapa mudaram depois desta edição. A reversão foi bloqueada para preservar alterações mais recentes.',409);
       }
-      statements.push(env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,updated_at=datetime('now') WHERE id=?`)
-        .bind(before.name,before.description,before.style,before.image_url,change.target_id));
+      statements.push(env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,region_data_json=?,updated_at=datetime('now') WHERE id=?`)
+        .bind(before.name,before.description,before.style,before.image_url,before.region_data_json,change.target_id));
     } else if(change.action==='role_updated'&&change.target_type==='role'){
       const current=await env.DB.prepare('SELECT * FROM hv_roles WHERE id=?').bind(change.target_id).first();
       const fields=['name','description','category','mode_scope','organization_key','hierarchy_order','display_section','is_functional','daily_salary','stack_salary','active'];
