@@ -18,12 +18,19 @@ assert(previewBlock.indexOf('sha256(stableAdminJson(d.precomputedGeneration))') 
 assert(previewBlock.includes("status='pending'"), 'preview must be persisted as pending');
 assert(previewBlock.includes("datetime('now','+30 minutes')"), 'preview must expire');
 assert(previewBlock.includes('created_by=?'), 'preview update must be owner-scoped');
+assert(previewBlock.includes('worldBuildGenerationLorePreview'), 'preview must generate peoples, cultures, civilizations and special regions before approval');
+assert(previewBlock.includes('preview.lorePreview='), 'preview response must carry the generated lore layers');
+
 
 const approveBlock = server.slice(createRoute, createEnd);
 assert(approveBlock.includes('preview_id'), 'world creation must require a preview ID');
 assert(approveBlock.includes('pending.generation_hash'), 'world creation must verify the approved preview hash');
 assert(approveBlock.includes("status='processing'"), 'approval must claim a preview exactly once');
 assert(approveBlock.includes("status='approved'"), 'successful world creation must finalize preview approval');
+assert(approveBlock.includes('worldGenerateTerritoryLoreWithRevisions'), 'approved lore must use the same module revisions as preview');
+assert(approveBlock.includes('worldGenerateSpecialRegionsWithRevisions'), 'special regions must be generated and persisted during approval');
+assert(approveBlock.includes('loreTotals.specialRegions'), 'special-region generation must be included in approval summary');
+
 assert(approveBlock.includes('approvalConfig') && approveBlock.includes('pending.config_json'), 'approval must bind all generation options to the preview');
 assert(approveBlock.includes("created_by=?"), 'approval must be owner-scoped');
 
@@ -33,6 +40,10 @@ assert(migration.includes('generation_hash TEXT NOT NULL'), 'prepared generation
 assert(migration.includes('expires_at TEXT NOT NULL'), 'preview expiry');
 
 assert(app.includes('data-world-module-regenerate'), 'preview UI must expose module regeneration');
+assert(app.includes('world-generation-lore-review'), 'preview UI must show the generated lore review before approval');
+assert(app.includes('lore.specialRegions||[]'), 'preview map must display generated special-region overlays');
+assert(app.includes("['special_regions','Regiões especiais']"), 'preview UI must allow independent special-region regeneration');
+
 assert(app.includes('data-world-preview-discard'), 'preview UI must expose discard');
 assert(app.includes('Aprovar e criar mundo'), 'world creation must be an explicit approval action');
 assert(app.includes("api('/api/world/generator/preview'"), 'UI must persist validated previews');
