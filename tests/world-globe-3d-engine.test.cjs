@@ -35,4 +35,11 @@ assert.match(app, /for\(const culture of config\.culturalRegions\|\|\[\]\)/, 'cu
 assert.match(app, /if\(view\.showSpecialRegions\)\{\s*const palette=/, 'special-region overlay must honor its visibility toggle');
 assert.match(app, /if\(view\.showPopulations\)\{\s*for\(const pop of config\.populationRegions\|\|\[\]\)/, 'population overlay must honor its visibility toggle');
 assert.match(app, /overlayMaterial\.dispose\(\)/, 'overlay material must be disposed with the WebGL scene');
+assert.match(app, /let destroyed=false,resizeObserver=null,globeModeRequest=0/, 'globe mode changes must have a request token');
+assert.match(app, /const requestId=\+\+globeModeRequest/, 'starting a 3D transition must capture the latest mode request');
+assert.match(app, /destroyed\|\|requestId!==globeModeRequest/, 'stale 3D initialization must not override a newer map-mode request');
+assert.match(app, /else\{globeModeRequest\+\+;stopOrbitInertia\(\)/, 'returning to 2D must invalidate any pending 3D mode request');
+const globeInit = app.slice(app.indexOf('function ensureGlobe3D(){'), app.indexOf('function resizeGlobe3D(){'));
+assert.ok(globeInit.length > 0, '3D initialization function must be present');
+assert.doesNotMatch(globeInit, /canvas\.style\.opacity='0'/, '3D initialization must not hide the 2D canvas before the user confirms the 3D mode transition');
 console.log('Hylex Maps 3D engine static contract tests passed.');
