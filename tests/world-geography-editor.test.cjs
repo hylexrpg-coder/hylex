@@ -63,3 +63,5 @@ assert(server.includes('function worldPolygonIsSimple(polygon)'), 'server must r
 assert(server.includes('function worldPolygonContainedBy(polygon,boundary)'), 'territory geometry must be contained by a parent continent');
 assert(server.includes('worldPolygonContainedBy(polygon,boundary)'), 'automatic territory generation must respect concave continent boundaries');
 assert(server.includes('O território precisa permanecer dentro do contorno do continente.'), 'manual territory edits must remain inside the continent');
+
+assert(server.includes('return true;\n}\nfunction worldClipHalfPlane'), 'containment helper must finish after sampling polygon edges');
