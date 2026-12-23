@@ -10,6 +10,9 @@ assert.match(branch,/SELECT name,description,style,image_url,region_data_json FR
 assert.match(branch,/const fields=\['name','description','style','image_url','region_data_json'\]/,'revert comparison must include region_data_json');
 assert.match(branch,/UPDATE world_maps SET name=\?,description=\?,style=\?,image_url=\?,region_data_json=\?,updated_at/,'revert must restore map geometry and metadata');
 assert.match(branch,/before\.region_data_json/,'revert must bind the previous map geometry');
+assert.match(server,/async function adminEditLockOwnedError\(env,user,targetType,targetId\)/,'owned edit-lock helper should exist');
+assert.match(server,/holder_user_id=\? AND expires_at>datetime\('now'\)/,'owned edit-lock helper must require the current holder and an unexpired lock');
+assert.match(server,/const ownedLockError=await adminEditLockOwnedError\(env,user,change\.target_type,change\.target_id\);if\(ownedLockError\)return ownedLockError;/,'change-set reversal must require a lock held by the current Master');
 const updateStart=server.indexOf("const before={name:existing.name,description:existing.description,style:existing.style,image_url:existing.image_url,region_data_json:existing.region_data_json}");
 assert(updateStart>=0,'map update change-set snapshot must preserve prior geometry');
 assert.match(server.slice(updateStart,updateStart+1800),/region_data_json:JSON\.stringify\(regionData\)/,'map update after-snapshot must preserve next geometry');
