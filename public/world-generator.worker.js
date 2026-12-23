@@ -253,7 +253,7 @@ function worldModuleSeed(rootSeed, module, scope = 'world') {
   const token = 'HYLEX|module-seed|v1|' + root + '|' + key + '|' + scoped + (revision ? '|revision:' + revision : '');
   const first = worldV8HashText(token);
   const second = worldV8HashText(token + '|' + first + '|secondary');
-  return 'HV1-' + first.toString(16).padStart(8, '0') + second.toString(16).padStart(8, '0').toUpperCase();
+  return ('HV1-' + first.toString(16).padStart(8, '0') + second.toString(16).padStart(8, '0')).toUpperCase();
 }
 function worldBuildModuleSeedManifest(rootSeed) {
   const root = String(rootSeed || '').trim().slice(0, 80);
