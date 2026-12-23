@@ -4,9 +4,9 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync('src/index.js','utf8');
 const start=source.indexOf('function worldClimateMetricsForPolygon(');
-const end=source.indexOf('function worldClimateBiomePreset(',start);
+const end=source.indexOf('function worldV8ClimateBiome(',start);
 assert(start>=0&&end>start,'climate metric and classification helpers should exist');
-const sandbox={clamp:(n,min,max)=>Math.min(max,Math.max(min,n)),worldSeedRandom:(text)=>{let x=2166136261;for(const c of String(text)){x^=c.charCodeAt(0);x=Math.imul(x,16777619);}return()=>{x+=0x6D2B79F5;let t=x;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;}},worldPointInPolygon:(p,poly)=>{let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>p.y)!==(b.y>p.y))&&(p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y+1e-12)+a.x))inside=!inside;}return inside;},atob:value=>Buffer.from(value,'base64').toString('binary'),WORLD_BIOME_PRESETS:[{id:'tropical-forest',family:'natural'}],WORLD_BIOME_PRESET_MAP:new Map([['tropical-forest',{id:'tropical-forest',family:'natural'}]]),worldPickBiomePreset:()=>({id:'temperate-forest',family:'natural'})};
+const sandbox={clamp:(n,min,max)=>Math.min(max,Math.max(min,n)),worldSeedRandom:(text)=>{let x=2166136261;for(const c of String(text)){x^=c.charCodeAt(0);x=Math.imul(x,16777619);}return()=>{x+=0x6D2B79F5;let t=x;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;}},worldPointInPolygon:(p,poly)=>{let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>p.y)!==(b.y>p.y))&&(p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y+1e-12)+a.x))inside=!inside;}return inside;},atob:value=>Buffer.from(value,'base64').toString('binary'),WORLD_BIOME_PRESETS:[{id:'tropical-forest',family:'natural'},{id:'arid-desert',family:'natural'},{id:'special',family:'fantastic'}],WORLD_BIOME_PRESET_MAP:new Map([['tropical-forest',{id:'tropical-forest',family:'natural'}],['arid-desert',{id:'arid-desert',family:'natural'}]]),worldPickBiomePreset:()=>({id:'temperate-forest',family:'natural'})};
 vm.createContext(sandbox);
 vm.runInContext(source.slice(start,end),sandbox);
 const polygon=[{x:.1,y:.1},{x:.9,y:.1},{x:.9,y:.9},{x:.1,y:.9}],w=16,h=8,n=w*h;
@@ -20,5 +20,5 @@ assert.equal(metrics.moisture_index,82.35,'moisture mean should be normalized to
 const repeat=sandbox.worldClimateMetricsForPolygon('test',polygon,physical);
 assert.deepEqual(JSON.parse(JSON.stringify(metrics)),JSON.parse(JSON.stringify(repeat)),'climate sampling must be deterministic');
 const dry={...physical,precipitation:encode(new Uint8Array(n).fill(10)),moisture:encode(new Uint8Array(n).fill(10))};
-assert.match(sandbox.worldClimateMetricsForPolygon('dry',polygon,dry).climate_class,/^BW/,'dry climate should classify as desert');
+const dryMetrics=sandbox.worldClimateMetricsForPolygon('dry',polygon,dry);\nassert.match(dryMetrics.climate_class,/^BW/,'dry climate should classify as desert');\nassert.equal(sandbox.worldClimateBiomePreset(()=>.99,metrics,'natural',.5).id,'tropical-forest','tropical climate should select a tropical biome');\nassert.equal(sandbox.worldClimateBiomePreset(()=>.99,dryMetrics,'natural',.5).id,'arid-desert','arid climate should select a desert biome');\nconst workerSource=fs.readFileSync('public/world-generator.worker.js','utf8');\nassert(workerSource.includes(source.slice(start,end)),'server and Worker climate metric helpers must remain identical');
 console.log('Stage 8 climate metrics: deterministic polygon sampling and climate classes passed.');
