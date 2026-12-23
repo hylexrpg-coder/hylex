@@ -25,5 +25,7 @@ assert.match(dryMetrics.climate_class,/^BW/,'dry climate should classify as dese
 assert.equal(sandbox.worldClimateBiomePreset(()=>.1,metrics,'natural',.5).id,'tropical-forest','tropical climate should select a tropical biome');
 assert.equal(sandbox.worldClimateBiomePreset(()=>.1,dryMetrics,'natural',.5).id,'arid-desert','arid climate should select a desert biome');
 const workerSource=fs.readFileSync('public/world-generator.worker.js','utf8');
-assert(workerSource.includes(source.slice(start,end)),'server and Worker climate metric helpers must remain identical');\nassert(source.includes('climateClasses.includes(String(biome.climate_class))'),'server must validate climate class values');\nassert(workerSource.includes('climateClasses.includes(String(biome.climate_class))'),'Worker must validate climate class values');
+assert(workerSource.includes(source.slice(start,end)),'server and Worker climate metric helpers must remain identical');
+assert(source.includes('climateClasses.includes(String(biome.climate_class))'),'server must validate climate class values');
+assert(workerSource.includes('climateClasses.includes(String(biome.climate_class))'),'Worker must validate climate class values');
 console.log('Stage 8 climate metrics: deterministic polygon sampling and climate classes passed.');
