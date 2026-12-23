@@ -5,6 +5,7 @@ Aprofundar a camada de povos sem confundir identidade populacional, cultura, civ
 
 ## Implementado nesta execução
 - Módulo de seed `peoples`, separado de `civilizations`, com dependências em territórios e biomas no servidor e Worker.
+- Módulo de seed `cultures`, separado da geração civilizatória, para variar áreas culturais, idiomas, crenças e tradições sem deslocar populações ou civilizações.
 - Seleção ambiental usa o conjunto de biomas, não somente o bioma primário.
 - Distribuição com povos originários, maiorias, minorias, diásporas, grupos nômades, presenças sazonais e comunidades isoladas.
 - Grupos móveis e isolados têm estimativas próprias, sem consumir a participação da população residente.

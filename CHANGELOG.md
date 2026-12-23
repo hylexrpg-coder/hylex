@@ -1,7 +1,7 @@
 # Changelog
 
 ## v0.25.0 — Etapa 9: Raças, Povos e Civilizações
-- Distribuição populacional recebe módulo de seed independente de civilizações e assentamentos.
+- Distribuição populacional e áreas culturais recebem módulos de seed independentes de civilizações e assentamentos.
 - Geração considera múltiplos biomas e compatibilidade ambiental heurística.
 - Amplia perfis de presença: povos originários, maiorias, minorias, diásporas, grupos nômades, sazonais e núcleos isolados.
 - Regiões populacionais são nomeadas e independem de cidades, assentamentos e fronteiras políticas.

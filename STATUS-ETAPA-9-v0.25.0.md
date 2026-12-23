@@ -5,6 +5,7 @@
 **Estado:** em implementação; validação integrada/visual pendente na Etapa 10.
 
 - [x] Seed independente para distribuição de povos.
+- [x] Seed independente para áreas culturais e tradições.
 - [x] Compatibilidade ambiental considerando múltiplos biomas.
 - [x] Tipos de presença populacional diversificados.
 - [x] Comunidades sem exigência de cidade ou civilização formal.
