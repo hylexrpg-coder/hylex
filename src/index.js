@@ -2407,6 +2407,7 @@ async function api(request, env) {
     const playerId = decodeURIComponent(adminPlayerSceneMatch[1]);
     const target = await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(playerId).first();
     if (!target) return fail('Conta não encontrada.', 404);
+    const lockError=await adminEditLockError(env,user,'user',playerId);if(lockError)return lockError;
     const data = await bodyJson(request) || {};
     const name = safeText(data.name, 100);
     if (!name) return fail('Informe o nome do personagem de Cena.');
@@ -2480,6 +2481,7 @@ async function api(request, env) {
       LEFT JOIN active_cards ac ON ac.user_id=u.id LEFT JOIN card_catalog cc ON cc.id=ac.card_id
       WHERE u.id=? AND u.role='player'`).bind(playerId).first();
     if (!target) return fail('Jogador não encontrado.', 404);
+    const lockError=await adminEditLockError(env,user,'user',playerId);if(lockError)return lockError;
     const temporaryPassword = generateTemporaryPassword(target.temporary_name);
     const passwordHash = await hashPassword(temporaryPassword);
     await env.DB.batch([
@@ -3902,6 +3904,7 @@ async function api(request, env) {
     if(!targetId)return fail('Selecione uma conta para adicionar como Mestre.');
     const target=await env.DB.prepare("SELECT id,status FROM users WHERE id=? AND status='active'").bind(targetId).first();
     if(!target)return fail('A conta selecionada não existe ou está suspensa.',404);
+    const lockError=await adminEditLockError(env,user,'user',targetId);if(lockError)return lockError;
     const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM hv_platform_admins WHERE status='active'").first();
     if(Number(count?.n||0)>=3)return fail('O limite de três Mestres ativos já foi atingido.',409);
     try{
@@ -3917,6 +3920,7 @@ async function api(request, env) {
     const id=decodeURIComponent(platformAdminMatch[1]);
     const target=await env.DB.prepare('SELECT pa.*,u.display_name FROM hv_platform_admins pa JOIN users u ON u.id=pa.user_id WHERE pa.id=?').bind(id).first();
     if(!target)return fail('Acesso de Mestre não encontrado.',404);
+    const lockError=await adminEditLockError(env,user,'user',target.user_id);if(lockError)return lockError;
     if(target.access_level==='owner')return fail('O responsável principal não pode ser removido.',403);
     await env.DB.prepare('DELETE FROM hv_platform_admins WHERE id=? AND access_level=\'master\'').bind(id).run();
     await audit(env,user,'platform_admin',id,'platform_master_removed',{userId:target.user_id,displayName:target.display_name});
@@ -3927,6 +3931,7 @@ async function api(request, env) {
     const id=decodeURIComponent(platformAdminMatch[1]),d=await bodyJson(request)||{},status=d.status==='suspended'?'suspended':'active';
     const target=await env.DB.prepare('SELECT * FROM hv_platform_admins WHERE id=?').bind(id).first();
     if(!target)return fail('Acesso de Mestre não encontrado.',404);
+    const lockError=await adminEditLockError(env,user,'user',target.user_id);if(lockError)return lockError;
     if(target.access_level==='owner'&&status!=='active')return fail('O responsável principal não pode ser suspenso.',403);
     try{await env.DB.prepare("UPDATE hv_platform_admins SET status=?,updated_at=datetime('now') WHERE id=? AND access_level='master'").bind(status,id).run();}
     catch{return fail('Não é possível ativar: o limite de três Mestres ativos foi atingido.',409);}
@@ -4126,6 +4131,8 @@ async function api(request, env) {
     const mode=['scene','card','shared'].includes(d.mode)?d.mode:'shared',org=safeText(d.organization_key,80)||'shared';
     const [target,role]=await Promise.all([env.DB.prepare("SELECT id FROM users WHERE id=? AND status='active'").bind(userId).first(),env.DB.prepare('SELECT * FROM hv_roles WHERE id=? AND active=1').bind(roleId).first()]);
     if(!target||!role)return fail('Conta ou cargo não encontrado.',404);
+    const userLockError=await adminEditLockError(env,user,'user',userId);if(userLockError)return userLockError;
+    const roleLockError=await adminEditLockError(env,user,'role',roleId);if(roleLockError)return roleLockError;
     if(role.mode_scope!=='both'&&(mode==='shared'||role.mode_scope!==mode))return fail('Esse cargo não está disponível nessa modalidade.');
     const id=uid();await env.DB.prepare('INSERT OR IGNORE INTO hv_user_roles(id,user_id,role_id,mode,organization_key,granted_by) VALUES(?,?,?,?,?,?)').bind(id,userId,roleId,mode,org,user.id).run();
     // Mantém a tabela antiga apenas como compatibilidade durante a transição; ela não é a fonte de permissões nem de remuneração.
@@ -4136,6 +4143,8 @@ async function api(request, env) {
   if(accountRoleDelete&&method==='DELETE'){
     const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(accountRoleDelete[1]);
     const row=await env.DB.prepare('SELECT user_id,role_id FROM hv_user_roles WHERE id=?').bind(id).first();if(!row)return fail('Vínculo não encontrado.',404);
+    const userLockError=await adminEditLockError(env,user,'user',row.user_id);if(userLockError)return userLockError;
+    const roleLockError=await adminEditLockError(env,user,'role',row.role_id);if(roleLockError)return roleLockError;
     await env.DB.batch([env.DB.prepare('DELETE FROM hv_user_roles WHERE id=?').bind(id),env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE user_id=? AND role_id=?').bind(row.user_id,row.role_id)]);
     await audit(env,user,'user_role',id,'role_unassigned',{userId:row.user_id,roleId:row.role_id});return json({ok:true});
   }
@@ -4171,13 +4180,16 @@ async function api(request, env) {
   if(path==='/api/harex/payroll/assignments'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const userId=safeText(d.user_id,80),roleId=safeText(d.role_id,80);
     const [target,role]=await Promise.all([env.DB.prepare("SELECT id FROM users WHERE id=? AND status='active'").bind(userId).first(),env.DB.prepare('SELECT * FROM hv_roles WHERE id=? AND active=1').bind(roleId).first()]);
-    if(!target||!role)return fail('Conta ou cargo não encontrado.',404);if(role.category!=='hierarchical')return fail('A folha salarial aceita somente cargos hierárquicos. Atribua cargos funcionais em Cargos e permissões.');if(!['card','both'].includes(role.mode_scope))return fail('Esse cargo não pode ser vinculado ao HAREX BANK Card.',400);
+    if(!target||!role)return fail('Conta ou cargo não encontrado.',404);
+    const userLockError=await adminEditLockError(env,user,'user',userId);if(userLockError)return userLockError;
+    const roleLockError=await adminEditLockError(env,user,'role',roleId);if(roleLockError)return roleLockError;
+    if(role.category!=='hierarchical')return fail('A folha salarial aceita somente cargos hierárquicos. Atribua cargos funcionais em Cargos e permissões.');if(!['card','both'].includes(role.mode_scope))return fail('Esse cargo não pode ser vinculado ao HAREX BANK Card.',400);
     const id=uid();await env.DB.prepare("INSERT OR IGNORE INTO hv_user_roles(id,user_id,role_id,mode,organization_key,granted_by) VALUES(?,?,?,'card','card',?)").bind(id,userId,roleId,user.id).run();
     await env.DB.prepare('INSERT OR IGNORE INTO harex_user_pay_roles(id,user_id,role_id,granted_by) VALUES(?,?,?,?)').bind(id,userId,roleId,user.id).run();return json({ok:true});
   }
   const payRoleDelete=path.match(/^\/api\/harex\/payroll\/assignments\/([^/]+)$/);
   if(payRoleDelete&&method==='DELETE'){
-    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(payRoleDelete[1]);const row=await env.DB.prepare('SELECT user_id,role_id FROM hv_user_roles WHERE id=?').bind(id).first();if(row)await env.DB.batch([env.DB.prepare('DELETE FROM hv_user_roles WHERE id=?').bind(id),env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE user_id=? AND role_id=?').bind(row.user_id,row.role_id)]);else await env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE id=?').bind(id).run();return json({ok:true});
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(payRoleDelete[1]);const row=await env.DB.prepare('SELECT user_id,role_id FROM hv_user_roles WHERE id=?').bind(id).first();if(row){const userLockError=await adminEditLockError(env,user,'user',row.user_id);if(userLockError)return userLockError;const roleLockError=await adminEditLockError(env,user,'role',row.role_id);if(roleLockError)return roleLockError;await env.DB.batch([env.DB.prepare('DELETE FROM hv_user_roles WHERE id=?').bind(id),env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE user_id=? AND role_id=?').bind(row.user_id,row.role_id)]);}else await env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE id=?').bind(id).run();return json({ok:true});
   }
   if(path==='/api/harex/whatsapp-list'&&method==='GET'){
     const authError=requireRole(user,'master');if(authError)return authError;
