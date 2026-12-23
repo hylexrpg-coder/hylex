@@ -235,6 +235,40 @@ function worldBiomePresetForInput(subtype){return WORLD_BIOME_PRESET_MAP.get(saf
 
 // HYLEX WORLD ENGINE v7 — geração planetária com placas, elevação e drenagem determinísticas.
 function worldV8HashText(text){let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
+
+const WORLD_SEED_MODULES = Object.freeze({
+  geology: [],
+  hydrology: ['geology'],
+  climate: ['geology', 'hydrology'],
+  continents: ['geology'],
+  territories: ['continents'],
+  geographic_regions: ['territories'],
+  biomes: ['climate', 'geology'],
+  settlements: ['territories', 'climate', 'biomes'],
+  civilizations: ['territories', 'settlements'],
+  ecology: ['biomes', 'climate'],
+  cultures: ['civilizations', 'settlements'],
+  discoveries: ['geography', 'ecology']
+});
+function worldModuleSeed(rootSeed, module, scope = 'world') {
+  const key = String(module || '');
+  if (!Object.prototype.hasOwnProperty.call(WORLD_SEED_MODULES, key)) throw new Error('Módulo de seed desconhecido.');
+  const root = String(rootSeed || '').trim().slice(0, 80);
+  if (!root) throw new Error('A seed principal é obrigatória.');
+  const scoped = String(scope || 'world').trim().slice(0, 180) || 'world';
+  const token = `HYLEX|module-seed|v1|${root}|${key}|${scoped}`;
+  const first = worldV8HashText(token);
+  const second = worldV8HashText(`${token}|${first}|secondary`);
+  return `HV1-${first.toString(16).padStart(8, '0')}${second.toString(16).padStart(8, '0')}`.toUpperCase();
+}
+function worldBuildModuleSeedManifest(rootSeed) {
+  const root = String(rootSeed || '').trim().slice(0, 80);
+  const modules = {};
+  for (const [key, dependencies] of Object.entries(WORLD_SEED_MODULES)) {
+    modules[key] = { seed: worldModuleSeed(root, key), dependencies: [...dependencies] };
+  }
+  return { version: 1, algorithm: 'fnv1a32-scoped-v1', root_seed: root, modules };
+}
 function worldV8Vector(rng){const z=rng()*2-1,a=rng()*Math.PI*2,r=Math.sqrt(Math.max(0,1-z*z));return{x:r*Math.cos(a),y:z,z:r*Math.sin(a)};}
 function worldV8Dot(a,b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 function worldV8Normalize(v){const n=Math.hypot(v.x,v.y,v.z)||1;return{x:v.x/n,y:v.y/n,z:v.z/n};}
@@ -273,7 +307,7 @@ function worldV8PartitionTerritories(cells,w,h,count,seed,parentPolygon){
   // Inclui células internas de lagos/baías fechadas na malha administrativa: elas pertencem ao país, embora continuem desenhadas como água.
   if(Array.isArray(parentPolygon)&&parentPolygon.length>=3){const xs=parentPolygon.map(p=>p.x),ys=parentPolygon.map(p=>p.y),minX=Math.max(0,Math.floor(Math.min(...xs)*w)-1),maxX=Math.min(w-1,Math.ceil(Math.max(...xs)*w)+1),minY=Math.max(0,Math.floor(Math.min(...ys)*h)-1),maxY=Math.min(h-1,Math.ceil(Math.max(...ys)*h)+1);for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){const index=y*w+x;if(!land[index]&&worldPointInPolygon({x:(x+.5)/w,y:(y+.5)/h},parentPolygon))land[index]=1;}}
   const allCells=[];for(let i=0;i<total;i++)if(land[i])allCells.push(i);cells=allCells;
-  const rng=worldSeedRandom(`territory-mesh:${seed}`),sites=[];let first=cells[Math.floor(rng()*cells.length)];sites.push(first);
+  const rng=worldSeedRandom(worldModuleSeed(seed,'territories','mesh')),sites=[];let first=cells[Math.floor(rng()*cells.length)];sites.push(first);
   // Farthest-point seeding spreads administrative centers across the actual landmass.
   const sampleStep=Math.max(1,Math.floor(cells.length/2400));
   while(sites.length<Math.min(count,cells.length/8)){
@@ -314,7 +348,7 @@ function worldV8GenerateGeographicRegions(parent,seed,diameterKm,nameMaker,level
   const minCount=2,maxCount=level==='region'?5:3;
   const count=Math.max(minCount,Math.min(maxCount,Math.ceil(Math.sqrt(area/targetArea))+Math.min(2,scaleBoost)));
   const palette=['#8da9a1','#b79a72','#8b91b5','#a77e79','#7996ad','#a2a16d'];
-  const cells=worldVoronoiRegions(worldSeedRandom(`${seed}:${level}:cells`),parent.polygon,count,palette,i=>nameMaker(`${seed}:${level}:${i}`),parent.center||null);
+  const cells=worldVoronoiRegions(worldSeedRandom(worldModuleSeed(seed,'geographic_regions',level)),parent.polygon,count,palette,i=>nameMaker(`${seed}:${level}:${i}`),parent.center||null);
   return cells.map((cell,index)=>({
     id:`${parent.id||seed}:${level}:${index}`,name:cell.name||nameMaker(`${seed}:${level}:${index}`),level,
     parentId:parent.id||null,polygon:worldV8CompactPolygon(cell.polygon,14),center:cell.center,
@@ -323,7 +357,7 @@ function worldV8GenerateGeographicRegions(parent,seed,diameterKm,nameMaker,level
 }
 function worldV8EncodeBase64(bytes){const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],b=i+1<bytes.length?bytes[i+1]:0,c=i+2<bytes.length?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;out+=chars[(n>>18)&63]+chars[(n>>12)&63]+(i+1<bytes.length?chars[(n>>6)&63]:'=')+(i+2<bytes.length?chars[n&63]:'=');}return out;}
 function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
-  const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h,rng=worldSeedRandom(`${seed}:world-engine-v8`),plateCount=density==='compact'?13:density==='vast'?21:17,plates=worldV8BuildPlates(rng,plateCount,geography),waves=worldV8Waves(rng),coarseWaves=waves.slice(0,8),climateWaves=waves.slice(0,12),elev=new Float32Array(N),plateAt=new Uint8Array(N),boundaryAt=new Float32Array(N),convergence=new Float32Array(N),positions=new Array(N);
+  const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h,rng=worldSeedRandom(worldModuleSeed(seed,'geology')),plateCount=density==='compact'?13:density==='vast'?21:17,plates=worldV8BuildPlates(rng,plateCount,geography),waves=worldV8Waves(rng),coarseWaves=waves.slice(0,8),climateRng=worldSeedRandom(worldModuleSeed(seed,'climate')),climateWaves=worldV8Waves(climateRng).slice(0,12),elev=new Float32Array(N),plateAt=new Uint8Array(N),boundaryAt=new Float32Array(N),convergence=new Float32Array(N),positions=new Array(N);
   onProgress(1,8,'Projetando grade planetária e placas tectônicas');
   for(let y=0;y<h;y++){const lat=Math.PI/2-((y+.5)/h)*Math.PI,cl=Math.cos(lat),sy=Math.sin(lat);for(let x=0;x<w;x++){const lon=((x+.5)/w)*Math.PI*2,v={x:cl*Math.cos(lon),y:sy,z:cl*Math.sin(lon)},idx=y*w+x;positions[idx]=v;let best=-2,second=-2,bi=0,si=0;for(let p=0;p<plates.length;p++){const score=worldV8Dot(v,plates[p].center);if(score>best){second=best;si=bi;best=score;bi=p;}else if(score>second){second=score;si=p;}}plateAt[idx]=bi;const gap=Math.max(0,best-second),edge=clamp(1-gap*22,0,1),a=plates[bi],b=plates[si],mid=worldV8Normalize({x:b.center.x-a.center.x,y:b.center.y-a.center.y,z:b.center.z-a.center.z}),rel=worldV8Dot({x:a.velocity.x-b.velocity.x,y:a.velocity.y-b.velocity.y,z:a.velocity.z-b.velocity.z},mid),conv=clamp(rel*1.6,0,1),div=clamp(-rel*1.6,0,1);boundaryAt[idx]=edge;convergence[idx]=conv*edge;const noise=worldV8Noise(v,waves);let height=(a.continental?.19:-.255)+noise+(a.continental?.09:-.025)*Math.sin(lat*3.1+worldV8HashText(seed)%97);if(edge>.15){if(a.continental&&b.continental)height+=conv*edge*.25;else if(a.continental&&!b.continental)height+=conv*edge*.16;else if(!a.continental&&!b.continental)height+=conv*edge*(noise>.015?.27:.08);height-=div*edge*.13;}height+=(worldV8Noise(v,coarseWaves))*.17;elev[idx]=height;}if(y%8===0)onProgress(1,8,`Calculando interação das placas · ${Math.round((y+1)/h*100)}%`);}
   onProgress(2,8,'Definindo crosta continental e oceânica');
@@ -543,7 +577,7 @@ function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate
 function worldV8GenerateBiomeEngine(physical,seed){
   const w=physical.width,h=physical.height,N=w*h,decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(N);}};
   const elevation=decode(physical.elevation),moisture=decode(physical.moisture),temperature=decode(physical.temperature),precipitation=decode(physical.precipitation),slope=decode(physical.slope),landform=decode(physical.landform),windClimate=decode(physical.windClimate),seasonal=decode(physical.seasonalAmplitude);
-  const biome=new Uint8Array(N),counts=new Uint32Array(WORLD_BIOME_CLASSES.length),hash=worldV8HashText(`${seed}:biome-engine-v1`);
+  const biome=new Uint8Array(N),counts=new Uint32Array(WORLD_BIOME_CLASSES.length),hash=worldV8HashText(worldModuleSeed(seed,'biomes','raster-v1'));
   for(let i=0;i<N;i++){
     const climate=windClimate[i]&7,noise=((Math.imul((i+1)^hash,1597334677)>>>0)%1000)/1000;
     const code=worldV8ClassifyBiome(temperature[i]/255,moisture[i]/255,precipitation[i]/255,elevation[i]/255,slope[i]/255,landform[i],seasonal[i]/255,climate,noise);
@@ -650,7 +684,7 @@ function worldV8ValidatePreparedGeneration(prepared,input={}){
   const landmasses=prepared.landmasses,islands=prepared.islands,biomes=landmasses.flatMap(l=>[...(l.biomes||[]),...(l.territories||[]).flatMap(t=>t.biomes||[])]);
   const summary={landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),geographicRegions:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).length,0),0),localAreas:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).reduce((k,r)=>k+(r.localAreas||[]).length,0),0),0),biomes:biomes.length,biomePatches:p.biomePatches?.length||0,biomeClasses:p.biomeStats?.distribution?.length||0,specialBiomes:biomes.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomes.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:clamp(asInt(p.stats?.plates),1,64),continentalPlates:clamp(asInt(p.stats?.continentalPlates),0,64),riverSegments:p.rivers.length,watershedCells:clamp(asInt(p.stats?.watershedCells),0,N),terrainModel:p.terrainModel||'legacy-heightfield',landformClasses:asInt(p.stats?.landformClasses),grid:`${w}×${h}`};
   const physical={...p,biomeMix};
-  return{name:safeText(input.name,100)||safeText(prepared.name,100)||'Mundo sem nome',seed,scale,scaleLabel:scaleLabels[scale],geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures:{rivers:p.rivers,lakes:p.lakes,mountains:p.mountains,forests:p.forests,roads:[]},summary};
+  return{name:safeText(input.name,100)||safeText(prepared.name,100)||'Mundo sem nome',seed,moduleSeeds:worldBuildModuleSeedManifest(seed),scale,scaleLabel:scaleLabels[scale],geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures:{rivers:p.rivers,lakes:p.lakes,mountains:p.mountains,forests:p.forests,roads:[]},summary};
 }
 function generateHylexWorld(input={}) {
   if(input.precomputedGeneration)return worldV8ValidatePreparedGeneration(input.precomputedGeneration,input);
@@ -663,7 +697,7 @@ function generateHylexWorld(input={}) {
   const extent={value:Number.isFinite(extentValue)&&extentValue>0?Math.min(extentValue,1e15):scaleDefaults[scale].value,unit:input.extent_unit?extentUnit:scaleDefaults[scale].unit};
   const planetDiameterKm=worldV8PlanetDiameterKm(extent);
   const seed=safeText(input.seed,80)||`HYLEX-${uid().replace(/-/g,'').slice(0,12).toUpperCase()}`;
-  const rng=worldSeedRandom(seed),syllablesA=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha','Eld','Xan','My','Oth'],syllablesB=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','oriah','dun','esh','amir','ath','yion','os'];
+  const rng=worldSeedRandom(worldModuleSeed(seed,'continents','names')),syllablesA=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha','Eld','Xan','My','Oth'],syllablesB=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','oriah','dun','esh','amir','ath','yion','os'];
   const usedNames=new Set(),makeName=()=>{let candidate='',attempts=0;do{candidate=`${syllablesA[Math.floor(rng()*syllablesA.length)]}${syllablesB[Math.floor(rng()*syllablesB.length)]}`;attempts++;}while(usedNames.has(candidate)&&attempts<100);if(usedNames.has(candidate))candidate+=`-${usedNames.size+1}`;usedNames.add(candidate);return candidate;};
   const colorSet=['#668c74','#8f9a62','#a17a55','#657fa1','#8b719e','#b18b58','#4e8c8b','#9a6e69','#7791a8','#8a8659'];
   const world=input.precomputedWorld?worldV8ValidatePreparedWorld(input.precomputedWorld,seed,density,geography):worldV8GeneratePhysical(seed,density,geography),physical=world.physical;physical.biomeMix=biomeMix;
@@ -675,11 +709,11 @@ function generateHylexWorld(input={}) {
   const biomeList=landmasses.flatMap(l=>[...(l.biomes||[]),...l.territories.flatMap(t=>t.biomes||[])]);
   const label=({'small-planet':'Planeta Pequeno',planet:'Planeta','large-planet':'Planeta Grande','small-star':'Estrela Pequena',star:'Estrela','giant-star':'Estrela Gigante','solar-system':'Sistema Solar'})[scale];
   const physicalFeatures={rivers:physical.rivers,lakes:physical.lakes,mountains:physical.mountains,forests:physical.forests,roads:[]};
-  return{name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures,summary:{landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),geographicRegions:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).length,0),0),localAreas:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).reduce((k,r)=>k+(r.localAreas||[]).length,0),0),0),biomes:biomeList.length,biomePatches:physical.biomePatches?.length||0,biomeClasses:physical.biomeStats?.distribution?.length||0,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:physical.stats.plates,continentalPlates:physical.stats.continentalPlates,riverSegments:physical.stats.riverSegments,watershedCells:physical.stats.watershedCells,terrainModel:physical.terrainModel||'legacy-heightfield',landformClasses:Number(physical.stats?.landformClasses)||0,grid:`${physical.width}×${physical.height}`}};
+  return{name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,moduleSeeds:worldBuildModuleSeedManifest(seed),scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures,summary:{landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),geographicRegions:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).length,0),0),localAreas:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).reduce((k,r)=>k+(r.localAreas||[]).length,0),0),0),biomes:biomeList.length,biomePatches:physical.biomePatches?.length||0,biomeClasses:physical.biomeStats?.distribution?.length||0,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:physical.stats.plates,continentalPlates:physical.stats.continentalPlates,riverSegments:physical.stats.riverSegments,watershedCells:physical.stats.watershedCells,terrainModel:physical.terrainModel||'legacy-heightfield',landformClasses:Number(physical.stats?.landformClasses)||0,grid:`${physical.width}×${physical.height}`}};
 }
 function worldV8FindSettlementAnchor(polygon,physical){
   if(!polygon||polygon.length<3||!physical)return worldRandomPointInPolygon(worldSeedRandom('fallback'),polygon);
-  const decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(0);}},w=physical.width,h=physical.height,e=decode(physical.elevation),m=decode(physical.moisture),p=decode(physical.precipitation);const xs=polygon.map(v=>v.x),ys=polygon.map(v=>v.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),rng=worldSeedRandom(`settlement-anchor:${polygon.length}:${minX.toFixed(4)}:${minY.toFixed(4)}`);let best=null,bestScore=-Infinity;
+  const decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(0);}},w=physical.width,h=physical.height,e=decode(physical.elevation),m=decode(physical.moisture),p=decode(physical.precipitation);const xs=polygon.map(v=>v.x),ys=polygon.map(v=>v.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),rng=worldSeedRandom(worldModuleSeed('HYLEX-ANCHOR','settlements',`${polygon.length}:${minX.toFixed(4)}:${minY.toFixed(4)}`));let best=null,bestScore=-Infinity;
   for(let k=0;k<260;k++){const point={x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY)};if(!worldPointInPolygon(point,polygon))continue;const ix=Math.max(0,Math.min(w-1,Math.floor(point.x*w))),iy=Math.max(0,Math.min(h-1,Math.floor(point.y*h))),i=iy*w+ix;if(i>=e.length)continue;const elevation=e[i]/255,moisture=m[i]/255,rain=p[i]/255;if(elevation<.12||elevation>.82)continue;const score=(1-Math.abs(elevation-.4))*.38+moisture*.34+rain*.26;if(score>bestScore){bestScore=score;best=point;}}
   return best||worldRandomPointInPolygon(worldSeedRandom(`anchor-fallback:${polygon.length}`),polygon);
 }
@@ -2275,7 +2309,7 @@ async function api(request, env) {
     if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador antes do salvamento. Abra o gerador atualizado e tente novamente.',400);
     const generated=generateHylexWorld(d);
     const worldId=uid();
-    const meta={generator:{version:11,algorithm:'HYLEX-WORLD-ENGINE-11',seed:generated.seed,scale:generated.scale,scale_label:generated.scaleLabel,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,biome_patches:generated.summary.biomePatches,biome_classes:generated.summary.biomeClasses,continent_count:generated.summary.continents,island_count:generated.summary.islands,plate_count:generated.summary.plates,grid:generated.summary.grid,hierarchy:{planet:'world_maps',continent:'world_maps',country:'world_map_regions',geographic_region:'region_data_json.geographic_hierarchy',local_area:'region_data_json.geographic_hierarchy',province:'future-political-layer',district:'future-political-layer',locality:'world_settlements',street:'procedural',building:'procedural'},geographic_scale:{model:'absolute-area-estimate-v1',planet_diameter_km:worldV8PlanetDiameterKm(generated.extent),regions:generated.summary.geographicRegions,local_areas:generated.summary.localAreas},generated_at:nowIso(),automatic:true},physical:generated.physical};
+    const meta={generator:{version:12,algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS',seed:generated.seed,module_seed_version:generated.moduleSeeds.version,module_seed_algorithm:generated.moduleSeeds.algorithm,module_seeds:generated.moduleSeeds.modules,scale:generated.scale,scale_label:generated.scaleLabel,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,biome_patches:generated.summary.biomePatches,biome_classes:generated.summary.biomeClasses,continent_count:generated.summary.continents,island_count:generated.summary.islands,plate_count:generated.summary.plates,grid:generated.summary.grid,hierarchy:{planet:'world_maps',continent:'world_maps',country:'world_map_regions',geographic_region:'region_data_json.geographic_hierarchy',local_area:'region_data_json.geographic_hierarchy',province:'future-political-layer',district:'future-political-layer',locality:'world_settlements',street:'procedural',building:'procedural'},geographic_scale:{model:'absolute-area-estimate-v1',planet_diameter_km:worldV8PlanetDiameterKm(generated.extent),regions:generated.summary.geographicRegions,local_areas:generated.summary.localAreas},generated_at:nowIso(),automatic:true},physical:generated.physical};
     const raceCatalogRows=await env.DB.prepare('SELECT race,name FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all();const raceCatalog=raceCatalogRows.results||[];
     const loreTotals={civilizations:0,culturalRegions:0,settlements:0,runeNetworks:0,runeNodes:0,entities:0,discoveries:0,populationGroups:0};
     const statements=[env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by) VALUES(?,NULL,?,'world','vector',?,'',?,?)`)
@@ -2286,7 +2320,7 @@ async function api(request, env) {
       statements.push(env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,notes) VALUES(?,?,?,?,?,?)`)
         .bind(landRegionId,worldId,land.name,JSON.stringify(land.polygon),land.color,`${land.type} gerada proceduralmente.`));
       for(const biome of (land.biomes||[]))statements.push(buildWorldBiomeInsert(env,uid(),worldId,landRegionId,biome,user.id));
-      const childMeta={generator:{version:11,algorithm:'HYLEX-WORLD-ENGINE-11',seed:generated.seed,scale:generated.scale,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,kind:'continent',land_type:land.kind||'continent',parent_world_id:worldId,boundary:land.boundary,detail_seed:`${generated.seed}:${land.name}`,automatic:true},geographic_hierarchy:{version:1,model:'nested-independent-geographic-regions',territories:land.territories.map(t=>({id:t.id,name:t.name,polygon:t.polygon,regions:t.geographicRegions||[]}))}};
+      const childMeta={generator:{version:12,algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS',seed:generated.seed,module_seed_version:generated.moduleSeeds.version,module_seed_algorithm:generated.moduleSeeds.algorithm,module_seeds:generated.moduleSeeds.modules,scale:generated.scale,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,kind:'continent',land_type:land.kind||'continent',parent_world_id:worldId,boundary:land.boundary,detail_seed:`${generated.seed}:${land.name}`,automatic:true},geographic_hierarchy:{version:1,model:'nested-independent-geographic-regions',territories:land.territories.map(t=>({id:t.id,name:t.name,polygon:t.polygon,regions:t.geographicRegions||[]}))}};
       statements.push(env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by,sort_order) VALUES(?,? ,?,'continent','vector',?,'',?,?,?)`)
         .bind(continentId,worldId,land.name,`${land.type} pertencente a ${generated.name}. Divisões territoriais iniciais geradas automaticamente.`,JSON.stringify(childMeta),user.id,i));
       for(const territory of land.territories){
