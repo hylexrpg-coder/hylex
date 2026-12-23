@@ -8,10 +8,13 @@ const manifest="peoples: ['territories', 'biomes']";
 const civManifest="civilizations: ['territories', 'settlements', 'peoples']";
 assert.ok(src.includes(manifest)&&src.includes(civManifest),'manifesto do servidor');
 assert.ok(worker.includes(manifest)&&worker.includes(civManifest),'manifesto do Worker');
-assert.ok(src.includes("worldModuleSeed(seed,'peoples',territory.name)"),'seed independente de povos');
-assert.ok(src.includes("worldModuleSeed(seed,'cultures',territory.name)"),'seed independente de culturas');
+assert.ok(src.includes("worldModuleSeed(seed,'peoples',territory.seed_scope||territory.name)"),'seed independente de povos com escopo por continente e território');
+assert.ok(src.includes("worldModuleSeed(seed,'cultures',territory.seed_scope||territory.name)"),'seed independente de culturas com escopo por continente e território');
 assert.ok(src.includes('const traditionPool='),'culturas geram tradições variadas');
 assert.ok(src.includes('const culturalScope='),'alcance cultural varia por geração');
+assert.ok(src.includes('worldGenerateCrossBorderCulturalRegions'),'geração de culturas pode atravessar fronteiras políticas');
+assert.ok(src.includes("cultural_scope:leading?.distribution_type==='diaspora'?'diaspora':'transregional'"),'culturas transregionais são independentes de soberania');
+
 assert.ok(app.includes('Povos vinculados:'),'civilizações exibem seus grupos populacionais associados');
 assert.ok(src.includes('const environmentText=(biomes||[]).map'),'compatibilidade por múltiplos biomas');
 assert.ok(src.includes('moisture_index:b.moisture_index')&&src.includes('altitude_index:b.altitude_index')&&src.includes('mean_temperature:b.mean_temperature'),'compatibilidade usa métricas climáticas e topográficas');
