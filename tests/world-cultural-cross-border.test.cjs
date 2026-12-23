@@ -8,7 +8,7 @@ const stubs=`
 const worldModuleSeed=(seed,module,scope)=>seed+'|'+module+'|'+scope;
 const worldSeedRandom=()=>()=>0.1;
 const worldVoronoiRegions=(rng,boundary,count,palette,nameMaker)=>[{name:nameMaker(0),polygon:[{x:.25,y:.1},{x:.75,y:.1},{x:.75,y:.9},{x:.25,y:.9}],color:palette[0]}];
-const worldPolygonArea=p=>{let a=0;for(let i=0;i<p.length;i++){const x=p[i],y=p[(i+1)%p.length];a+=x.x*y.y-y.x*p.y;}return a/2;};
+const worldPolygonArea=p=>{let a=0;for(let i=0;i<p.length;i++){const x=p[i],y=p[(i+1)%p.length];a+=x.x*y.y-y.x*x.y;}return a/2;};
 const worldPolygonInteriorsOverlap=()=>true;
 const worldPolygonIsSimple=()=>true;
 let uidCounter=0;const uid=()=>String(++uidCounter);
