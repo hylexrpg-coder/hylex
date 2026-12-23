@@ -18,3 +18,6 @@
 - O editor usa `screenToMap`, que aplica zoom, escala de ajuste e pan atuais para converter o clique em coordenadas normalizadas.
 - A geometria é aplicada ao formulário e só persiste após o envio normal do formulário.
 - O modo 3D não captura cliques para desenho; o editor alterna para a visualização 2D antes de iniciar.
+
+- Vértices existentes podem ser arrastados e o vértice selecionado pode ser removido no editor.
+- Cache dos assets atualizado para v0.21.1.
