@@ -1,7 +1,7 @@
 # Hylex World — Special Regions v1
 
 ## Objetivo
-Representar áreas com propriedades excepcionais sem confundi-las com biomas, culturas, povos ou fronteiras políticas. Uma região especial possui geometria própria e pode atravessar ou se sobrepor a qualquer uma dessas camadas.
+Representar áreas com propriedades excepcionais sem confundi-las com biomas, culturas, povos ou fronteiras políticas. Uma região especial possui geometria própria, pode atravessar vários países e se sobrepor a biomas, culturas, populações e outras camadas.
 
 ## Tipos suportados
 - `anomaly`: anomalia genérica;
@@ -17,10 +17,17 @@ Representar áreas com propriedades excepcionais sem confundi-las com biomas, cu
 - `other`: categoria personalizada.
 
 ## Dados
-`world_special_regions` registra mapa e território opcional, nome, tipo, escala (`local`, `regional`, `continental`, `global`), intensidade (0–100), perigo (0–10), polígono normalizado (3–120 pontos), `rules_json`, `effects_json`, condições de entrada, visibilidade, descrição pública e notas do Mestre.
+`world_special_regions` registra mapa e território opcional, nome, tipo, escala (`local`, `regional`, `continental`, `global`), intensidade (0–100), perigo (0–10), polígono normalizado, `rules_json`, `effects_json`, condições de entrada, visibilidade, descrição pública e notas do Mestre.
+
+## Geração procedural
+- A Etapa 11 adiciona o módulo de seed independente `special_regions`, com dependências de regiões geográficas, biomas, clima, povos e culturas.
+- A geração é executada no servidor a partir da seed e das revisões dos módulos; regiões são criadas no mapa do mundo, não vinculadas obrigatoriamente a um país.
+- Os polígonos são recortados dentro de continentes/ilhas e podem atravessar fronteiras políticas. Não são cópias de polígonos de países ou biomas.
+- A prévia apresenta contagem, tipo, escala, visibilidade e overlay no mapa antes da aprovação. Regenerar o módulo atualiza também os módulos dependentes sem trocar a seed principal.
+- O Mestre continua podendo criar, editar e excluir regiões especiais manualmente.
 
 ## Hylex Maps
-A camada Especial aparece no mapa procedural 2D e no globo D3, com preenchimentos e contornos diferenciados por tipo. O botão **Especiais** controla a visibilidade sem alterar outras camadas. Mapas ilustrados também recebem o overlay vetorial.
+A camada Especial aparece no mapa procedural 2D e no globo Three.js/WebGL, com preenchimentos e contornos diferenciados por tipo. O botão **Especiais** controla a visibilidade sem alterar outras camadas. Mapas ilustrados também recebem o overlay vetorial.
 
 ## Privacidade
 O Mestre recebe todos os registros. Jogadores recebem somente `public` e `hinted`; para `hinted`, nome, tipo, intensidade e perigo são anonimizados. `hidden` e `secret` não são enviados.
@@ -33,4 +40,4 @@ O Mestre recebe todos os registros. Jogadores recebem somente `public` e `hinted
 Todas as operações exigem papel `master`, validam mapa e território e registram auditoria. Geometrias são limitadas a 120 pontos e coordenadas normalizadas entre 0 e 1.
 
 ## Limites da versão
-`rules_json` e `effects_json` são metadados configuráveis; a v1 não aplica automaticamente modificadores a fichas, atributos, combate ou simulação física. As regiões são cadastradas manualmente pelo Mestre, sem geração procedural automática. Isso evita introduzir conteúdo canônico não aprovado.
+`rules_json` e `effects_json` são metadados configuráveis; a versão atual não aplica automaticamente modificadores a fichas, atributos, combate ou simulação física. A geração cria regiões e descrições/efeitos propostos, mas o Mestre precisa definir ou aprovar efeitos mecânicos. A inspeção visual real permanece reservada à Etapa 12.
