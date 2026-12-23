@@ -23,3 +23,5 @@
 - Cache dos assets atualizado para v0.21.1.
 
 - Contornos dos continentes filhos são carregados no mapa-pai, renderizados em 2D e na textura-base do globo; edição direta de um filho persiste pelo PATCH do mapa correspondente.
+
+- Validação estática adicionada para geometria degenerada, cruzamentos de arestas e contenção de territórios em limites côncavos.
