@@ -1685,3 +1685,10 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .world-generation-module-actions select{min-width:190px;max-width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text)}
 .world-generation-module-actions .btn{white-space:nowrap}
 @media(max-width:620px){.world-generation-module-actions{display:grid;grid-template-columns:1fr}.world-generation-module-actions select,.world-generation-module-actions .btn{width:100%;max-width:none}}
+
+/* Etapa 6 — editor geométrico de continentes e territórios */
+.world-geometry-help{display:grid;gap:5px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(120,145,120,.08)}
+.world-geometry-help strong{font-size:.82rem;color:var(--text)}
+.world-geometry-help small{font-size:.76rem;line-height:1.55;color:var(--muted)}
+.world-region-update-form textarea[name="polygon_text"],#world-region-form textarea[name="polygon_text"],#world-map-form textarea[name="polygon_text"]{min-height:84px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.78rem;line-height:1.55}
+@media(max-width:640px){.world-geometry-help{padding:10px}.world-region-update-form textarea[name="polygon_text"],#world-region-form textarea[name="polygon_text"],#world-map-form textarea[name="polygon_text"]{min-height:100px}}
