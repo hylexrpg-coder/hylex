@@ -3164,34 +3164,44 @@ async function api(request, env) {
     const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),days=clamp(asInt(d.days,1),1,365);
     if(!mapId)return fail('Selecione um mapa.');
     const map=await env.DB.prepare('SELECT id FROM world_maps WHERE id=?').bind(mapId).first();if(!map)return fail('Mapa não encontrado.',404);
-    const profiles=await env.DB.prepare(`SELECT ep.*,b.fertility,b.magic_intensity,b.danger_level,e.name AS entity_name FROM world_ecology_profiles ep JOIN world_entities e ON e.id=ep.entity_id LEFT JOIN world_map_biomes b ON b.id=ep.biome_id WHERE ep.map_id=? ORDER BY ep.id`).bind(mapId).all();
+    const profiles=await env.DB.prepare('SELECT ep.*,b.fertility,b.magic_intensity,b.danger_level,b.subtype AS biome_subtype,b.family AS biome_family,b.climate_class,b.seasonal_variability,b.moisture_index,e.name AS entity_name FROM world_ecology_profiles ep JOIN world_entities e ON e.id=ep.entity_id LEFT JOIN world_map_biomes b ON b.id=ep.biome_id WHERE ep.map_id=? ORDER BY ep.id').bind(mapId).all();
+    const [resourceRows,economyRows]=await Promise.all([
+      env.DB.prepare("SELECT region_id,COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS cap FROM world_resources WHERE map_id=? AND active=1 AND category IN ('food','herb','water') GROUP BY region_id").bind(mapId).all(),
+      env.DB.prepare('SELECT region_id,food_security,resource_availability FROM world_region_economy WHERE map_id=?').bind(mapId).all()
+    ]);
+    const resourcesByRegion=new Map((resourceRows.results||[]).map(x=>[x.region_id,x]));
+    const economyByRegion=new Map((economyRows.results||[]).map(x=>[x.region_id,x]));
     let increased=0,decreased=0,extinct=0,unchanged=0;
+    const statements=[];
     for(const profile of profiles.results||[]){
-      const [economy,resources]=await Promise.all([
-        env.DB.prepare('SELECT food_security,resource_availability FROM world_region_economy WHERE region_id=?').bind(profile.region_id).first(),
-        env.DB.prepare(`SELECT COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS cap FROM world_resources WHERE region_id=? AND active=1 AND category IN ('food','herb','water')`).bind(profile.region_id).first()
-      ]);
-      const food=Number(economy?.food_security??50),stockCap=Number(resources?.cap||0),foodStock=Number(resources?.stock||0),foodSupply=stockCap>0?clamp(Math.round(foodStock/stockCap*100),0,100):food;
-      const fertility=Number(profile.fertility??50),danger=Number(profile.danger_level??0),magic=Number(profile.magic_intensity??0);
-      const habitatScore=clamp(Math.round(fertility*.42+food*.28+foodSupply*.20+Math.min(100,magic)*.10-danger*2),0,100);
+      const economy=economyByRegion.get(profile.region_id),resources=resourcesByRegion.get(profile.region_id);
+      const food=Number(economy?.food_security??50),stockCap=Number(resources?.cap||0),foodStock=Number(resources?.stock||0),foodSupply=stockCap>0?clamp(Math.round(foodStock/stockCap*100),0,100):clamp(asInt(economy?.resource_availability,food),0,100);
+      const fertility=clamp(asInt(profile.fertility,50),0,100),danger=clamp(asInt(profile.danger_level,1),1,5),magic=clamp(asInt(profile.magic_intensity,0),0,100);
+      const climateFit=worldBioMendClimateFit(profile.biome_subtype,profile.biome_family,profile.climate_class);
+      const moisture=clamp(asInt(profile.moisture_index,55),0,100),seasonality=clamp(asInt(profile.seasonal_variability,35),0,100);
+      const habitatScore=clamp(Math.round(fertility*.32+food*.20+foodSupply*.15+climateFit*.18+moisture*.08+magic*.07-danger*2),0,100);
       const before=Math.max(0,Number(profile.population_estimate||0)),rate=clamp(Number(profile.reproduction_rate||0),0,100)/10000;
       const environmentalFactor=clamp((habitatScore-22)/45,-1,1.6);
       const stressLoss=habitatScore<28?before*((28-habitatScore)/10000)*days:0;
-      const rawDelta=before*rate*environmentalFactor*days-stressLoss;
+      const behavior=String(profile.behavior||'').toLowerCase(),seasonalAdaptation=behavior==='migratory'?.25:behavior==='passive'?.65:1;
+      const seasonalStress=Math.max(0,seasonality-60)*.04*seasonalAdaptation;
+      const climateMultiplier=clamp(climateFit/75,.55,1.25);
+      const rawDelta=before*rate*environmentalFactor*days*climateMultiplier-stressLoss-before*(seasonalStress/10000)*days;
       let after=clamp(Math.round(before+rawDelta),0,2147483647);
       if(before>0&&after===before&&habitatScore<18)after=Math.max(0,before-1);
       const delta=after-before,trend=delta>0?'growing':delta<0?'declining':'stable';
       let activity=profile.activity_state;
       if(after===0){activity='extinct';extinct++;}
-      else if(habitatScore<20&&delta<0)activity='declining';
-      else if(activity==='declining'&&habitatScore>=45)activity='active';
+      else if((habitatScore<20||climateFit<28)&&delta<0)activity='declining';
+      else if(activity==='declining'&&habitatScore>=45&&climateFit>=50)activity='active';
       if(delta>0)increased++;else if(delta<0)decreased++;else unchanged++;
-      const note=habitatScore<25?'Estresse ambiental: baixa fertilidade, alimento ou condições do habitat.':habitatScore>72?'Condições favoráveis de habitat e disponibilidade de recursos.':'Condições ambientais relativamente estáveis.';
-      await env.DB.prepare(`UPDATE world_ecology_profiles SET population_estimate=?,population_trend=?,activity_state=?,last_simulated_at=datetime('now'),updated_at=datetime('now') WHERE id=?`).bind(after,trend,activity,profile.id).run();
-      await env.DB.prepare(`INSERT INTO world_ecology_history(id,map_id,profile_id,entity_id,days_advanced,population_before,population_after,population_delta,habitat_score,trend_before,trend_after,simulation_note,advanced_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uid(),mapId,profile.id,profile.entity_id,days,before,after,delta,habitatScore,profile.population_trend||'stable',trend,note,user.id).run();
+      const note=climateFit<40?'Estresse climático: o bioma apresenta baixa compatibilidade entre clima, habitat e espécie.':seasonalStress>.5?'Pressão sazonal elevada; espécies migratórias recebem maior tolerância.':habitatScore<25?'Estresse ambiental: baixa fertilidade, alimento ou condições do habitat.':habitatScore>72?'Condições favoráveis de habitat e disponibilidade de recursos.':'Condições ambientais relativamente estáveis.';
+      statements.push(env.DB.prepare('UPDATE world_ecology_profiles SET population_estimate=?,population_trend=?,activity_state=?,last_simulated_at=datetime(\\'now\\'),updated_at=datetime(\\'now\\') WHERE id=?').bind(after,trend,activity,profile.id));
+      statements.push(env.DB.prepare('INSERT INTO world_ecology_history(id,map_id,profile_id,entity_id,days_advanced,population_before,population_after,population_delta,habitat_score,trend_before,trend_after,simulation_note,advanced_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(uid(),mapId,profile.id,profile.entity_id,days,before,after,delta,habitatScore,profile.population_trend||'stable',trend,note,user.id));
     }
-    await audit(env,user,'world_map',mapId,'world_ecology_cycle_advanced',{days,profiles:(profiles.results||[]).length,increased,decreased,extinct});
-    return json({ok:true,days,profiles:(profiles.results||[]).length,increased,decreased,unchanged,extinct});
+    for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
+    await audit(env,user,'world_map',mapId,'world_ecology_cycle_advanced',{days,profiles:(profiles.results||[]).length,increased,decreased,extinct,climateIntegrated:true});
+    return json({ok:true,days,profiles:(profiles.results||[]).length,increased,decreased,unchanged,extinct,climateIntegrated:true});
   }
 
   // Política, guerras, pontos de conflito e simulação temporal do Hylex World.
