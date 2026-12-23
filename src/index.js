@@ -395,11 +395,12 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
     const direction=belt===1?1:-1,hemisphere=lat>=0?1:-1;let vapor=.72;
     for(let step=0;step<w;step++){
       const x=direction>0?step:w-1-step,i=y*w+x,previousX=x-direction,previousIndex=previousX>=0&&previousX<w?y*w+previousX:-1;
+      windDirection[i]=belt===0?(lat>=0?32:224):belt===1?(lat>=0?160:96):(lat>=0?32:224);
+      windStrength[i]=Math.round(clamp((belt===2?.72:belt===1?.58:.48)+absLat/90*.18,0,1)*255);
       if(!mask[i]){vapor=.98;windMoisture[i]=vapor;continue;}
       const rise=previousIndex>=0&&mask[previousIndex]?Math.max(0,elev[i]-elev[previousIndex]):0;
       const lift=clamp(rise*8.5,0,1),condensation=clamp((.035+lift*.43)*(.3+vapor*.7),.018,.52);
       vapor=clamp(vapor-condensation+.009,.035,.99);windMoisture[i]=vapor;orographicLift[i]=lift;
-      windDirection[i]=belt===0?(lat>=0?32:224):belt===1?(lat>=0?160:96):(lat>=0?32:224);
       windStrength[i]=Math.round(clamp((belt===2?.72:belt===1?.58:.48)+absLat/90*.18+lift*.12,0,1)*255);
     }
   }
