@@ -8,7 +8,7 @@ assert.match(server,/worldBioMendClimateFit\(/,'BioMend climate compatibility sc
 assert.match(server,/LIMIT 12/,'BioMend must process bounded resumable batches');
 assert.match(server,/cursor_id=\?,processed=\?/,'BioMend must persist its cursor and progress');
 assert.match(server,/INSERT OR IGNORE INTO world_biomend_findings/,'repeated batches must not duplicate findings');
-assert.match(server,/status='pending'\)\)\.bind\(fertility,note/,'restoration changes must require a pending approved finding');
+assert.match(server,/status='pending'\)\"\)\.bind\(fertility,note/,'restoration changes must require a pending approved finding');
 assert.match(server,/world_biomend_completed/,'completed diagnoses must be audited');
 assert.match(migration,/idx_world_biomend_one_active_job/,'only one active BioMend job should exist per map');
 assert.match(migration,/UNIQUE\(job_id,biome_id\)/,'findings must be idempotent per biome and job');
