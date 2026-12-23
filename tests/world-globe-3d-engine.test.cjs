@@ -60,4 +60,11 @@ assert.match(app, /function drawGlobeClimate\(/, 'D3 globe fallback must project
 assert.match(app, /climateRasterCache=new Map\(\)/, 'climate rasters must be cached between renders');
 assert.match(css, /\.world-climate-control/, 'climate selector must have responsive styles');
 
+assert.match(app, /world-climate-legend/, 'selected climate layer must include a matching map legend');
+assert.match(app, /function updateClimateLegend\(\)/, 'climate legend must update when the selected layer changes');
+const climateDraw2D = app.indexOf('drawFallbackLand(ctx,screenScale);');
+const climateLandOverlay = app.indexOf('const landClimate=climateRaster()', climateDraw2D);
+assert.ok(climateDraw2D >= 0 && climateLandOverlay > climateDraw2D, 'land climate raster must be drawn after the terrain fill so it remains visible');
+
+
 console.log('Hylex Maps 3D engine static contract tests passed.');
