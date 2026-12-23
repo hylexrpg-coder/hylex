@@ -31,5 +31,8 @@ for(const region of fantastic){
 const natural=generate('seed','world',{name:'Asterion',polygon:boundary},'natural','master',{biomes:[{family:'natural'}],populations:[],culturalRegions:[]});
 assert.equal(natural.length,0,'natural-only worlds should not receive frequent fantasy anomalies');
 assert(server.includes("worldModuleSeed(seed,'special_regions',land.name||'continent')"),'special-region generation must use its independent module seed');
+assert(server.includes('const racialSignal=populations.some'), 'special regions must consider racial/population context');
+assert(server.includes('climate:biomes.some'), 'special regions must consider climate context');
+
 assert(server.includes('worldGenerateSpecialRegionsWithRevisions'), 'special-region module revisions must be applied during preview and approval');
 console.log('world-special-regions: seeded overlays, independent geometry and visibility passed.');
