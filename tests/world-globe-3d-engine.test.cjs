@@ -30,5 +30,9 @@ assert.match(app, /overlayTexture\.needsUpdate=true/, 'overlay changes must uplo
 assert.match(app, /refreshGlobeOverlayTexture\(\);render\(\);/, 'population and special-region toggles must refresh WebGL overlays');
 assert.match(app, /!config\.canSeeHidden&&\['hidden','secret'\]\.includes\(region\.visibility\)/, 'hidden and secret special regions must not leak into the 3D globe');
 assert.match(app, /!config\.canSeeHidden&&\['hidden','secret'\]\.includes\(pop\.visibility\)/, 'hidden and secret population groups must not leak into the 3D globe');
+assert.match(app, /!config\.canSeeHidden&&\['hidden','secret'\]\.includes\(culture\.visibility\)/, 'hidden and secret cultural regions must not leak into the 3D globe');
+assert.match(app, /for\(const culture of config\.culturalRegions\|\|\[\]\)/, 'cultural regions must be rendered as a separate 3D overlay layer');
+assert.match(app, /if\(view\.showSpecialRegions\)\{\s*const palette=/, 'special-region overlay must honor its visibility toggle');
+assert.match(app, /if\(view\.showPopulations\)\{\s*for\(const pop of config\.populationRegions\|\|\[\]\)/, 'population overlay must honor its visibility toggle');
 assert.match(app, /overlayMaterial\.dispose\(\)/, 'overlay material must be disposed with the WebGL scene');
 console.log('Hylex Maps 3D engine static contract tests passed.');
