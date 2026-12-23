@@ -10,6 +10,9 @@ assert.ok(src.includes(manifest)&&src.includes(civManifest),'manifesto do servid
 assert.ok(worker.includes(manifest)&&worker.includes(civManifest),'manifesto do Worker');
 assert.ok(src.includes("worldModuleSeed(seed,'peoples',territory.name)"),'seed independente de povos');
 assert.ok(src.includes("worldModuleSeed(seed,'cultures',territory.name)"),'seed independente de culturas');
+assert.ok(src.includes('const traditionPool='),'culturas geram tradições variadas');
+assert.ok(src.includes('const culturalScope='),'alcance cultural varia por geração');
+assert.ok(app.includes('Povos vinculados:'),'civilizações exibem seus grupos populacionais associados');
 assert.ok(src.includes('const environmentText=(biomes||[]).map'),'compatibilidade por múltiplos biomas');
 for(const type of ['indigenous','majority','minority','diaspora','nomadic','seasonal','isolated'])assert.ok(src.includes("'"+type+"'"),'tipo populacional: '+type);
 assert.ok(src.includes('civilization_id:null'),'povos sem civilização obrigatória');

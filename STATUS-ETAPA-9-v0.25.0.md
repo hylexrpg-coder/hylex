@@ -11,6 +11,8 @@
 - [x] Comunidades sem exigência de cidade ou civilização formal.
 - [x] Rótulos nomeados no mapa 2D e globo.
 - [x] Associação opcional entre grupos populacionais e civilizações na interface e API.
+- [x] Cultura procedural com tradições variadas e alcance cultural próprio.
+- [x] Cartões de civilização exibem os povos vinculados.
 - [x] Teste de contrato estático adicionado.
 - [ ] Revisão adicional da interface administrativa e dos vínculos raça/sub-raça/civilização.
 - [ ] Suíte Node, D1/API e inspeção visual (Etapa 10).

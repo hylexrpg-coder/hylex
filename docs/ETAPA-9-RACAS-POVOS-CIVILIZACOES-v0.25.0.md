@@ -12,6 +12,8 @@ Aprofundar a camada de povos sem confundir identidade populacional, cultura, civ
 - Regiões populacionais não exigem cidades, assentamentos ou civilização formal.
 - Nome próprio das regiões passa a aparecer nos rótulos do mapa 2D e do globo.
 - Cadastro e edição de distribuições populacionais permitem vincular ou desvincular uma civilização, validando que ela pertence ao mesmo mapa.
+- Áreas culturais recebem tradições variadas e alcance local, regional ou transregional, sempre como rascunhos revisáveis pelo Mestre.
+- Cartões de civilização mostram os grupos populacionais associados.
 - Compatibilidade: catálogo ativo `race_subraces` e catálogo fallback.
 
 ## Limites
