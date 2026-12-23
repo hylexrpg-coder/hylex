@@ -2105,6 +2105,45 @@ document.addEventListener('click', async event => {
     finally{worldPreviewButton.disabled=false;worldPreviewButton.innerHTML=`${icon('eye',16)} Gerar prévia`;}
     return;
   }
+  const regenerateWorldModule=event.target.closest('[data-world-module-regenerate]');
+  if(regenerateWorldModule){
+    const target=$('#world-generator-preview'),form=$('#world-generator-form'),select=target?.querySelector('[data-world-module-select]');
+    if(!target?.dataset.previewId||!form||!select)return;
+    const selected=select.value,revisions=JSON.parse(target.dataset.moduleSeedRevisions||'{}');
+    const dependencies={geology:[],hydrology:['geology','climate'],climate:['geology'],continents:['geology'],territories:['continents'],geographic_regions:['territories'],biomes:['climate','geology'],settlements:['territories','climate','biomes'],civilizations:['territories','settlements'],ecology:['biomes','climate'],cultures:['civilizations','settlements'],discoveries:['civilizations','ecology']};
+    const affected=new Set([selected]);let changed=true;
+    while(changed){changed=false;for(const [module,requires] of Object.entries(dependencies)){if(!affected.has(module)&&requires.some(dep=>affected.has(dep))){affected.add(module);changed=true;}}}
+    for(const module of affected)revisions[module]=Math.min(9999,Number(revisions[module]||0)+1);
+    const payload=Object.fromEntries(new FormData(form).entries());payload.module_seed_revisions=revisions;
+    regenerateWorldModule.disabled=true;regenerateWorldModule.textContent='Regenerando dependências...';
+    try{
+      worldPreparedGeneration=null;
+      const preparedGeneration=await worldGeneratorEnsurePrepared(payload,target);
+      target.innerHTML=worldGeneratorProgressMarkup({stage:8,percent:97,phase:'server',label:'Validando nova versão dos módulos'});
+      const result=await api('/api/world/generator/preview',{method:'POST',body:{...payload,preview_id:target.dataset.previewId,precomputedGeneration:preparedGeneration}});
+      target.dataset.previewId=result.preview_id;target.dataset.moduleSeedRevisions=JSON.stringify(result.module_seed_revisions||revisions);target.dataset.previewKey=worldGeneratorPreparedKey(payload);
+      worldExplorerController?.destroy?.();worldExplorerController=null;
+      target.innerHTML=worldGeneratorPreviewMarkup(result.preview,result.preview_id,result.module_seed_revisions);
+      initWorldMapExplorer(target);
+      toast('Módulo e dependências regenerados. A seed principal foi preservada.');
+    }catch(error){toast(error.message,true);}
+    finally{regenerateWorldModule.disabled=false;regenerateWorldModule.textContent='↻ Regenerar módulo';}
+    return;
+  }
+  const discardWorldPreview=event.target.closest('[data-world-preview-discard]');
+  if(discardWorldPreview){
+    const target=$('#world-generator-preview'),previewId=target?.dataset.previewId;
+    if(!previewId)return;
+    discardWorldPreview.disabled=true;
+    try{
+      await api('/api/world/generator/preview/'+encodeURIComponent(previewId),{method:'DELETE'});
+      target.dataset.previewId='';target.dataset.previewKey='';target.dataset.moduleSeedRevisions='{}';worldPreparedGeneration=null;
+      worldExplorerController?.destroy?.();worldExplorerController=null;
+      target.innerHTML='<div class="world-preview-empty"><span>✦</span><strong>Prévia descartada</strong><small>Gere uma nova prévia quando quiser continuar.</small></div>';
+      toast('Prévia descartada. Nenhum mundo foi criado.');
+    }catch(error){toast(error.message,true);discardWorldPreview.disabled=false;}
+    return;
+  }
   const zoomButton=event.target.closest('[data-world-zoom]');
   if(zoomButton){
     const action=zoomButton.dataset.worldZoom;
