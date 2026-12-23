@@ -34,7 +34,7 @@ assert.match(server,/observation_dc:null,investigation_dc:null,magic_dc:null/,'p
 assert.match(server,/map\(worldPlayerEntityView\)/);
 assert.match(server,/worldPlayerEcologyProfileView\(ep,visibleEntities\.get\(ep\.entity_id\)\)/);
 assert.match(server,/map\(worldPlayerResourceView\)/);
-assert.match(server,/map\\(worldPlayerRewardView\\)/);
+assert.ok(server.includes('.map(worldPlayerRewardView)'));
 
 // Hinted map layers may reveal a clue, but must not expose exact spatial geometry.
 assert.ok(server.includes("x:null,y:null,visibility:'hinted'"),'hinted entities must not expose exact coordinates');
