@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.2 — Auditoria da Etapa 11 (em andamento)
+- Corrige trabalhos BioMend vazios e concorrência de inicialização.
+- Sanitiza dados de visibilidade hinted para entidades, ecologia, recursos e recompensas.
+- Adiciona teste de regressão de privacidade à suíte estática.
+- Atualiza documentação para refletir a engine Three.js/WebGL e o modelo climático v2.
+- Nenhuma migration aplicada ou implantação realizada.
+
 ## v0.25.1 — Correções de validação e preparação das Etapas 10–12
 - Documenta a convenção canônica de coordenadas normalizadas para pontos e polígonos geográficos.
 - Corrige o padrão de teste dos três presets de densidade do globo.
