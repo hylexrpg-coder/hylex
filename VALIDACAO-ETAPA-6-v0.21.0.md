@@ -21,3 +21,5 @@
 
 - Vértices existentes podem ser arrastados e o vértice selecionado pode ser removido no editor.
 - Cache dos assets atualizado para v0.21.1.
+
+- Contornos dos continentes filhos são carregados no mapa-pai, renderizados em 2D e na textura-base do globo; edição direta de um filho persiste pelo PATCH do mapa correspondente.
