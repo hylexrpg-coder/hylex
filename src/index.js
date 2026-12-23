@@ -1443,6 +1443,20 @@ function worldGenerateSpecialRegions(seed,mapId,land,biomeMix='varied',createdBy
 function worldGenerateSpecialRegionsWithRevisions(seed,mapId,land,biomeMix,createdBy,context,revisions={}){
   return worldWithModuleSeedRevisions(revisions,()=>worldGenerateSpecialRegions(seed,mapId,land,biomeMix,createdBy,context));
 }
+function worldGenerationLoreFingerprint(lore={}){
+  const project=(rows,keys)=>(rows||[]).map(row=>Object.fromEntries(keys.map(key=>[key,row[key]??null]))).sort((a,b)=>stableAdminJson(a).localeCompare(stableAdminJson(b)));
+  return {
+    civilizations:project(lore.civilizations,['name','species','civilization_type','population_estimate','government','social_structure','culture','disposition','technology_level','visibility','player_name','player_description','reveal_conditions_json','master_notes']),
+    culturalRegions:project(lore.culturalRegions,['name','culture_name','language','religion','traditions_json','cultural_scope','polygon_json','visibility','player_description','master_notes']),
+    populations:project(lore.populations,['name','race','subrace','distribution_type','population_estimate','share_percent','x','y','influence_radius','adaptation','culture_note','visibility']),
+    settlements:project(lore.settlements,['name','settlement_type','surface_status','concealment','x','y','population_estimate','infrastructure','prosperity','visibility','player_name','player_description','access_conditions','master_notes']),
+    networks:project(lore.networks,['name','network_type','activation_requirement','access_rule','visibility','master_notes']),
+    nodes:project(lore.nodes,['name','pair_key','x','y','status','activation_hint','master_notes']),
+    entities:project(lore.entities,['name','species','entity_kind','classification','threat_level','x','y','temperament','personality_json','behavior_json','lifecycle_json','cycle_state','egg_available_at','reward_json','visibility','player_name','player_description','master_notes']),
+    discoveries:project(lore.discoveries,['title','discovery_type','status','visibility','point','observation_dc','investigation_dc','magic_dc','conditions_json','reward_json','player_hint','master_notes']),
+    specialRegions:project(lore.specialRegions,['name','special_type','effect_scope','intensity','danger_level','polygon_json','rules_json','effects_json','entry_conditions','visibility','player_description','master_notes'])
+  };
+}
 function worldBuildGenerationLorePreview(generated,mapId,createdBy,raceCatalog,revisions={}){
   const preview={civilizations:[],culturalRegions:[],populations:[],settlements:[],networks:[],nodes:[],entities:[],discoveries:[],specialRegions:[]};
   for(const land of generated.landmasses||[]){
@@ -2590,8 +2604,9 @@ async function api(request, env) {
     const preview=generateHylexWorld(d),seed=preview.seed,revisions=worldNormalizeModuleSeedRevisions(d.module_seed_revisions);
     const raceCatalogRows=await env.DB.prepare('SELECT race,name FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all(),raceCatalog=raceCatalogRows.results||[];
     preview.lorePreview=worldBuildGenerationLorePreview(preview,'preview:'+seed,user.id,raceCatalog,revisions);
+    const loreHash=await sha256(stableAdminJson(worldGenerationLoreFingerprint(preview.lorePreview)));
     preview.summary={...preview.summary,populationGroups:preview.lorePreview.populations.length,civilizations:preview.lorePreview.civilizations.length,culturalRegions:preview.lorePreview.culturalRegions.length,settlements:preview.lorePreview.settlements.length,specialRegions:preview.lorePreview.specialRegions.length,entities:preview.lorePreview.entities.length,discoveries:preview.lorePreview.discoveries.length};
-    const config={name:safeText(d.name,100),seed,scale:preview.scale,geography:preview.geography,density:preview.density,biome_mix:preview.biomeMix,extent_value:d.extent_value??'',extent_unit:d.extent_unit||'',module_seed_revisions:revisions};
+    const config={name:safeText(d.name,100),seed,scale:preview.scale,geography:preview.geography,density:preview.density,biome_mix:preview.biomeMix,extent_value:d.extent_value??'',extent_unit:d.extent_unit||'',module_seed_revisions:revisions,lore_hash:loreHash};
     let previewId=safeText(d.preview_id,80),existing=null;
     if(previewId){
       existing=await env.DB.prepare("SELECT id,status,generation_hash FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
@@ -2624,13 +2639,15 @@ async function api(request, env) {
     if(submittedHash!==pending.generation_hash)return fail('Os dados preparados não correspondem à prévia aprovada. Gere a prévia novamente antes de salvar.',409);
     const generated=generateHylexWorld(d);
     const approvalConfig={name:safeText(d.name,100),seed:generated.seed,scale:generated.scale,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,extent_value:d.extent_value??'',extent_unit:d.extent_unit||'',module_seed_revisions:worldNormalizeModuleSeedRevisions(d.module_seed_revisions)};
+    const raceCatalogRows=await env.DB.prepare('SELECT race,name FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all(),raceCatalog=raceCatalogRows.results||[];
+    const approvalLorePreview=worldBuildGenerationLorePreview(generated,'preview:'+generated.seed,user.id,raceCatalog,approvalConfig.module_seed_revisions);
+    approvalConfig.lore_hash=await sha256(stableAdminJson(worldGenerationLoreFingerprint(approvalLorePreview)));
     let storedConfig={};try{storedConfig=JSON.parse(pending.config_json||'{}');}catch{}
-    if(stableAdminJson(approvalConfig)!==stableAdminJson(storedConfig))return fail('As opções da geração mudaram depois da prévia. Gere uma nova prévia antes de aprovar.',409);
+    if(stableAdminJson(approvalConfig)!==stableAdminJson(storedConfig))return fail('A geração de lore mudou depois da prévia (por exemplo, o catálogo de raças ou módulos). Gere uma nova prévia antes de aprovar.',409);
     const claim=await env.DB.prepare("UPDATE world_generation_previews SET status='processing',updated_at=datetime('now') WHERE id=? AND created_by=? AND status='pending' AND expires_at>datetime('now')").bind(previewId,user.id).run();
     if(!(claim.meta?.changes>0))return fail('Esta prévia acabou de ser utilizada ou expirou. Gere outra prévia.',409);
     const worldId=uid();
     const meta={generator:{version:12,algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS',seed:generated.seed,module_seed_version:generated.moduleSeeds.version,module_seed_algorithm:generated.moduleSeeds.algorithm,module_seeds:generated.moduleSeeds.modules,scale:generated.scale,scale_label:generated.scaleLabel,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,biome_patches:generated.summary.biomePatches,biome_classes:generated.summary.biomeClasses,continent_count:generated.summary.continents,island_count:generated.summary.islands,plate_count:generated.summary.plates,grid:generated.summary.grid,hierarchy:{planet:'world_maps',continent:'world_maps',country:'world_map_regions',geographic_region:'region_data_json.geographic_hierarchy',local_area:'region_data_json.geographic_hierarchy',province:'future-political-layer',district:'future-political-layer',locality:'world_settlements',street:'procedural',building:'procedural'},geographic_scale:{model:'absolute-area-estimate-v1',planet_diameter_km:worldV8PlanetDiameterKm(generated.extent),regions:generated.summary.geographicRegions,local_areas:generated.summary.localAreas},generated_at:nowIso(),automatic:true},physical:generated.physical};
-    const raceCatalogRows=await env.DB.prepare('SELECT race,name FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all();const raceCatalog=raceCatalogRows.results||[];
     const loreTotals={civilizations:0,culturalRegions:0,settlements:0,runeNetworks:0,runeNodes:0,entities:0,discoveries:0,populationGroups:0,specialRegions:0};
     const statements=[env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by) VALUES(?,NULL,?,'world','vector',?,'',?,?)`)
       .bind(worldId,generated.name,`Mundo gerado automaticamente. Escala: ${generated.scaleLabel}. Distribuição: ${generated.geography}. Semente: ${generated.seed}.`,JSON.stringify(meta),user.id)];
