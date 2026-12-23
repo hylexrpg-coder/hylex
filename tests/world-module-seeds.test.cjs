@@ -24,7 +24,7 @@ const workerManifest = worker.worldBuildModuleSeedManifest(root);
 assert.deepEqual(JSON.parse(JSON.stringify(serverManifest)), JSON.parse(JSON.stringify(workerManifest)), 'server and worker seed manifests must match exactly');
 assert.equal(serverManifest.root_seed, root, 'module derivation must not replace the root seed');
 assert.equal(serverManifest.version, 1, 'seed manifest version');
-assert.equal(serverManifest.algorithm, 'fnv1a32-scoped-v1', 'seed derivation algorithm');
+assert.equal(serverManifest.algorithm, 'fnv1a32x2-scoped-v1', 'seed derivation algorithm');
 const moduleKeys = Object.keys(serverManifest.modules);
 assert.equal(moduleKeys.length, 12, 'all planned world modules must have a seed');
 assert.equal(new Set(moduleKeys.map(key => serverManifest.modules[key].seed)).size, moduleKeys.length, 'module seeds must be independent');
