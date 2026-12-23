@@ -2313,13 +2313,41 @@ async function api(request, env) {
     const authError=requireRole(user,'master');if(authError)return authError;
     const d=await bodyJson(request)||{};
     if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador antes da validação. Abra o gerador atualizado e tente novamente.',400);
-    return json({preview:generateHylexWorld(d)});
+    const preview=generateHylexWorld(d),seed=preview.seed,revisions=worldNormalizeModuleSeedRevisions(d.module_seed_revisions);
+    const config={name:safeText(d.name,100),seed,scale:preview.scale,geography:preview.geography,density:preview.density,biome_mix:preview.biomeMix,extent_value:d.extent_value??'',extent_unit:d.extent_unit||'',module_seed_revisions:revisions};
+    const generationHash=await sha256(stableAdminJson(d.precomputedGeneration));
+    let previewId=safeText(d.preview_id,80),existing=null;
+    if(previewId){
+      existing=await env.DB.prepare("SELECT id,status FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
+      if(!existing||existing.status!=='pending')return fail('Esta prévia não está mais pendente. Gere uma nova prévia.',409);
+      await env.DB.prepare("UPDATE world_generation_previews SET seed=?,config_json=?,module_seed_revisions_json=?,generation_hash=?,expires_at=datetime('now','+30 minutes'),updated_at=datetime('now') WHERE id=? AND created_by=? AND status='pending'").bind(seed,JSON.stringify(config),JSON.stringify(revisions),generationHash,previewId,user.id).run();
+    }else{
+      previewId=uid();
+      await env.DB.prepare("INSERT INTO world_generation_previews(id,created_by,seed,config_json,module_seed_revisions_json,generation_hash,expires_at) VALUES(?,?,?,?,?,?,datetime('now','+30 minutes'))").bind(previewId,user.id,seed,JSON.stringify(config),JSON.stringify(revisions),generationHash).run();
+    }
+    return json({preview,preview_id:previewId,expires_in_seconds:1800,module_seed_revisions:revisions});
+  }
+  const worldPreviewDeleteMatch=path.match(/^\\/api\\/world\\/generator\\/preview\\/([^/]+)$/);
+  if(worldPreviewDeleteMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const previewId=decodeURIComponent(worldPreviewDeleteMatch[1]);
+    const result=await env.DB.prepare("UPDATE world_generation_previews SET status='discarded',updated_at=datetime('now') WHERE id=? AND created_by=? AND status='pending'").bind(previewId,user.id).run();
+    if(!(result.meta?.changes>0))return fail('Prévia não encontrada ou já finalizada.',404);
+    return json({ok:true});
   }
   if(path==='/api/world/generator'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;
     const d=await bodyJson(request)||{};
     if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador antes do salvamento. Abra o gerador atualizado e tente novamente.',400);
+    const previewId=safeText(d.preview_id,80);
+    if(!previewId)return fail('Gere e aprove uma prévia antes de criar o mundo.',409);
+    const pending=await env.DB.prepare("SELECT id,generation_hash,status,expires_at FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
+    if(!pending||pending.status!=='pending')return fail('A prévia expirou, foi descartada ou já foi utilizada. Gere uma nova prévia.',409);
+    const submittedHash=await sha256(stableAdminJson(d.precomputedGeneration));
+    if(submittedHash!==pending.generation_hash)return fail('Os dados preparados não correspondem à prévia aprovada. Gere a prévia novamente antes de salvar.',409);
     const generated=generateHylexWorld(d);
+    const claim=await env.DB.prepare("UPDATE world_generation_previews SET status='processing',updated_at=datetime('now') WHERE id=? AND created_by=? AND status='pending' AND expires_at>datetime('now')").bind(previewId,user.id).run();
+    if(!(claim.meta?.changes>0))return fail('Esta prévia acabou de ser utilizada ou expirou. Gere outra prévia.',409);
     const worldId=uid();
     const meta={generator:{version:12,algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS',seed:generated.seed,module_seed_version:generated.moduleSeeds.version,module_seed_algorithm:generated.moduleSeeds.algorithm,module_seeds:generated.moduleSeeds.modules,scale:generated.scale,scale_label:generated.scaleLabel,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,biome_patches:generated.summary.biomePatches,biome_classes:generated.summary.biomeClasses,continent_count:generated.summary.continents,island_count:generated.summary.islands,plate_count:generated.summary.plates,grid:generated.summary.grid,hierarchy:{planet:'world_maps',continent:'world_maps',country:'world_map_regions',geographic_region:'region_data_json.geographic_hierarchy',local_area:'region_data_json.geographic_hierarchy',province:'future-political-layer',district:'future-political-layer',locality:'world_settlements',street:'procedural',building:'procedural'},geographic_scale:{model:'absolute-area-estimate-v1',planet_diameter_km:worldV8PlanetDiameterKm(generated.extent),regions:generated.summary.geographicRegions,local_areas:generated.summary.localAreas},generated_at:nowIso(),automatic:true},physical:generated.physical};
     const raceCatalogRows=await env.DB.prepare('SELECT race,name FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all();const raceCatalog=raceCatalogRows.results||[];
@@ -2355,6 +2383,7 @@ async function api(request, env) {
     // D1 batches are deliberately chunked so large/vast worlds do not exceed statement limits.
     for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
     await audit(env,user,'world_map',worldId,'world_generated',{name:generated.name,seed:generated.seed,scale:generated.scale,geography:generated.geography,density:generated.density,landmasses:generated.summary.landmasses,territories:generated.summary.territories,geographicRegions:generated.summary.geographicRegions,localAreas:generated.summary.localAreas,generatorVersion:12,seedModel:'module-seeds-v1',populationModel:'race-population-distribution-v1',populationGroups:loreTotals.populationGroups,continents:generated.summary.continents,islands:generated.summary.islands,biomeMix:generated.biomeMix,biomes:generated.summary.biomes,biomePatches:generated.summary.biomePatches,biomeClasses:generated.summary.biomeClasses,plates:generated.summary.plates,grid:generated.summary.grid,riverSegments:generated.summary.riverSegments,proceduralLore:true,loreTotals});
+    await env.DB.prepare("UPDATE world_generation_previews SET status='approved',approved_world_id=?,updated_at=datetime('now') WHERE id=? AND status='processing'").bind(worldId,previewId).run();
     return json({ok:true,id:worldId,name:generated.name,seed:generated.seed,summary:generated.summary,lore:loreTotals,loreGenerated:true},201);
   }
 
