@@ -1403,6 +1403,25 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
   const primaryCivilization=civilizations[0]||null;if(primaryCivilization){const majority=populations.find(population=>['majority','indigenous'].includes(population.distribution_type)&&(primaryCivilization.civilization_type==='underground'||population.race===primaryCivilization.species));if(majority){majority.civilization_id=primaryCivilization.id;if(primaryCivilization.civilization_type==='underground'){majority.race=primaryCivilization.species;majority.subrace='Anão Subterrâneo';majority.distribution_type='indigenous';}}}
   return {civilizations,settlements,networks,nodes,entities,discoveries,populations,culturalRegions};
 }
+function worldGenerateCrossBorderPopulations(seed,mapId,land,createdBy='',raceCatalog=[],context={}){
+  const territories=land?.territories||[],boundary=land?.polygon||[];if(territories.length<2||boundary.length<3)return[];
+  const rng=worldSeedRandom(worldModuleSeed(seed,'peoples',String(land.name||mapId)+':transregional'));
+  if(rng()>.58)return[];
+  const fallback=[{race:'Humano',name:'Povos das Fronteiras'},{race:'Elfo',name:'Elfos Errantes'},{race:'Anão',name:'Clãs Itinerantes'},{race:'Dracônico',name:'Sangue Nômade'}];
+  const catalog=raceCatalog?.length?raceCatalog:fallback,count=rng()>.82?2:1,out=[];
+  const environments=(context.biomes||land.biomes||[]).map(b=>[b.subtype,b.family,b.climate_class,b.climate].filter(Boolean).join(' ')).join(' ').toLowerCase();
+  for(let i=0;i<count;i++){
+    const selected=catalog[Math.floor(rng()*catalog.length)]||fallback[0],distributionPool=['nomadic','seasonal','diaspora','isolated','indigenous'];
+    const distribution_type=distributionPool[Math.floor(rng()*distributionPool.length)],point=worldRandomPointInPolygon(rng,boundary);
+    const radius=clamp(.035+rng()*.12,.02,.2),population_estimate=Math.round(600+rng()*48000);
+    const name=(distribution_type==='nomadic'?'Caravana':distribution_type==='seasonal'?'Povo Sazonal':distribution_type==='diaspora'?'Diáspora':distribution_type==='isolated'?'Enclave Isolado':'Povo Originário')+' de '+['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha'][Math.floor(rng()*8)]+['oria','andor','yss','heim','ara','eth','uun','gard'][Math.floor(rng()*8)];
+    out.push({id:uid(),map_id:mapId,region_id:null,civilization_id:null,name,race:selected.race||'Humano',subrace:selected.name||'',distribution_type,population_estimate,share_percent:0,x:point.x,y:point.y,influence_radius:radius,adaptation:/polar|glacial|tundra/.test(environments)?'Migração e abrigo adaptados a ambientes frios.':/desert|arid|savanna/.test(environments)?'Rotas móveis adaptadas a ambientes secos e sazonais.':'Mobilidade territorial que atravessa fronteiras políticas.',culture_note:'Grupo transregional independente de cidades, reinos e civilizações; sua área de influência pode cruzar vários territórios.',visibility:rng()<.16?'hinted':'public',created_by:createdBy});
+  }
+  return out;
+}
+function worldGenerateCrossBorderPopulationsWithRevisions(seed,mapId,land,createdBy,raceCatalog,context,revisions={}){
+  return worldWithModuleSeedRevisions(revisions,()=>worldGenerateCrossBorderPopulations(seed,mapId,land,createdBy,raceCatalog,context));
+}
 function worldGenerateCrossBorderCulturalRegions(seed,mapId,land,createdBy='',context={}){
   const territories=land?.territories||[],boundary=land?.polygon||[];
   if(territories.length<2||boundary.length<3)return[];
@@ -1492,6 +1511,8 @@ function worldBuildGenerationLorePreview(generated,mapId,createdBy,raceCatalog,r
       for(const key of ['civilizations','culturalRegions','populations','settlements','networks','nodes','entities','discoveries'])preview[key].push(...(lore[key]||[]));
       context.biomes.push(...(territory.biomes||[]));context.populations.push(...(lore.populations||[]));context.culturalRegions.push(...(lore.culturalRegions||[]));context.civilizations.push(...(lore.civilizations||[]));
     }
+    const crossBorderPopulations=worldGenerateCrossBorderPopulationsWithRevisions(generated.seed,mapId,land,createdBy,raceCatalog,context,revisions);
+    preview.populations.push(...crossBorderPopulations);context.populations.push(...crossBorderPopulations);
     const crossBorderCultures=worldGenerateCrossBorderCulturalRegionsWithRevisions(generated.seed,mapId,land,createdBy,context,revisions);
     preview.culturalRegions.push(...crossBorderCultures);context.culturalRegions.push(...crossBorderCultures);
     preview.specialRegions.push(...worldGenerateSpecialRegionsWithRevisions(generated.seed,mapId,land,generated.biomeMix,createdBy,context,revisions));
@@ -2698,6 +2719,9 @@ async function api(request, env) {
         landLoreContext.biomes.push(...(territory.biomes||[]));landLoreContext.populations.push(...lore.populations);landLoreContext.culturalRegions.push(...lore.culturalRegions);landLoreContext.civilizations.push(...lore.civilizations);
         statements.push(...worldLoreInsertStatements(env,lore,user.id));
       }
+      const crossBorderPopulations=worldGenerateCrossBorderPopulationsWithRevisions(generated.seed,continentId,land,user.id,raceCatalog,landLoreContext,approvalConfig.module_seed_revisions);
+      loreTotals.populationGroups+=crossBorderPopulations.length;landLoreContext.populations.push(...crossBorderPopulations);
+      statements.push(...worldLoreInsertStatements(env,{populations:crossBorderPopulations},user.id));
       const crossBorderCultures=worldGenerateCrossBorderCulturalRegionsWithRevisions(generated.seed,continentId,land,user.id,landLoreContext,approvalConfig.module_seed_revisions);
       loreTotals.culturalRegions+=crossBorderCultures.length;landLoreContext.culturalRegions.push(...crossBorderCultures);
       statements.push(...worldLoreInsertStatements(env,{culturalRegions:crossBorderCultures},user.id));
