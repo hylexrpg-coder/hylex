@@ -20,5 +20,10 @@ assert.equal(metrics.moisture_index,82.35,'moisture mean should be normalized to
 const repeat=sandbox.worldClimateMetricsForPolygon('test',polygon,physical);
 assert.deepEqual(JSON.parse(JSON.stringify(metrics)),JSON.parse(JSON.stringify(repeat)),'climate sampling must be deterministic');
 const dry={...physical,precipitation:encode(new Uint8Array(n).fill(10)),moisture:encode(new Uint8Array(n).fill(10))};
-const dryMetrics=sandbox.worldClimateMetricsForPolygon('dry',polygon,dry);\nassert.match(dryMetrics.climate_class,/^BW/,'dry climate should classify as desert');\nassert.equal(sandbox.worldClimateBiomePreset(()=>.99,metrics,'natural',.5).id,'tropical-forest','tropical climate should select a tropical biome');\nassert.equal(sandbox.worldClimateBiomePreset(()=>.99,dryMetrics,'natural',.5).id,'arid-desert','arid climate should select a desert biome');\nconst workerSource=fs.readFileSync('public/world-generator.worker.js','utf8');\nassert(workerSource.includes(source.slice(start,end)),'server and Worker climate metric helpers must remain identical');
+const dryMetrics=sandbox.worldClimateMetricsForPolygon('dry',polygon,dry);
+assert.match(dryMetrics.climate_class,/^BW/,'dry climate should classify as desert');
+assert.equal(sandbox.worldClimateBiomePreset(()=>.99,metrics,'natural',.5).id,'tropical-forest','tropical climate should select a tropical biome');
+assert.equal(sandbox.worldClimateBiomePreset(()=>.99,dryMetrics,'natural',.5).id,'arid-desert','arid climate should select a desert biome');
+const workerSource=fs.readFileSync('public/world-generator.worker.js','utf8');
+assert(workerSource.includes(source.slice(start,end)),'server and Worker climate metric helpers must remain identical');
 console.log('Stage 8 climate metrics: deterministic polygon sampling and climate classes passed.');
