@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.25.7 — Reversão exige reserva ativa
+- A reversão de snapshots agora exige uma reserva ativa do mesmo alvo pertencente ao Mestre autenticado.
+- A validação continua bloqueando reservas pertencentes a outro Mestre e impede chamadas diretas de reversão sem adquirir o lock.
+- Adicionada regressão estática para a exigência de lock próprio e não expirado.
+
+
 ## v0.25.6 — Validação do mapa proprietário nos locks
 - Prioriza o `map_id` persistido do registro ao validar mutações por ID, sem confiar em um `map_id` enviado pelo cliente.
 - Mantém o `map_id` do payload apenas para operações de criação/geração que ainda não possuem registro proprietário.
