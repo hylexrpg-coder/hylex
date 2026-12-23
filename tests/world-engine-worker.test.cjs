@@ -95,6 +95,9 @@ for (const density of ['compact', 'standard', 'vast']) {
     assert(Math.abs(seasonalMean - annualBytes[i]) <= 1, `${density}: annual temperature matches four seasonal values`);
   }
   assert(Buffer.from(result.physical.oceanCurrentStrength, 'base64').some(value => value > 0), `${density}: ocean currents have nonzero strength`);
+  const windBytes = Buffer.from(result.physical.windClimate, 'base64');
+  assert(windBytes.every(value => ((value >> 3) & 7) > 0), `${density}: wind intensity is encoded across both land and ocean cells`);
+  assert(windBytes.some(value => ((value >> 6) & 3) === 0) && windBytes.some(value => ((value >> 6) & 3) > 0), `${density}: global wind raster preserves multiple directional sectors`);
 
   for (const field of ['slope', 'landform', 'erosion', 'windClimate', 'seasonalAmplitude', 'biomeRaster']) assert.equal(Buffer.from(result.physical[field], 'base64').length, result.physical.width * result.physical.height, `${density}: ${field} raster matches terrain resolution`);
   assert.equal(result.physical.biomeModel, 'climate-relief-biome-v1', `${density}: biome model identity`);
