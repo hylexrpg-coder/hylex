@@ -559,7 +559,9 @@ function worldV8GenerateBiomeEngine(physical,seed){
 }
 
 function worldV8ValidateClimateContract(physical,N){
-  if(physical?.climateModel!=='planetary-climate-v2')return;
+  const hasV2Fields=['seasonalTemperature','windClimate','oceanCurrentDirection','oceanCurrentStrength','climateParameters'].some(field=>physical?.[field]!==undefined);
+  if(physical?.climateModel===undefined&&!hasV2Fields)return;
+  if(physical?.climateModel!=='planetary-climate-v2')throw new Error('Identificador do modelo climático incompatível com os campos físicos enviados.');
   const expectedByteLength=Math.ceil(N/3)*4;
   const fields=['temperature','moisture','precipitation','seasonalAmplitude','windClimate','oceanCurrentDirection','oceanCurrentStrength'];
   for(const field of fields){
