@@ -228,9 +228,10 @@ const WORLD_SEED_MODULES = Object.freeze({
   geographic_regions: ['territories'],
   biomes: ['climate', 'geology'],
   settlements: ['territories', 'climate', 'biomes'],
-  civilizations: ['territories', 'settlements'],
+  peoples: ['territories', 'biomes'],
+  civilizations: ['territories', 'settlements', 'peoples'],
   ecology: ['biomes', 'climate'],
-  cultures: ['civilizations', 'settlements'],
+  cultures: ['civilizations', 'settlements', 'peoples'],
   discoveries: ['civilizations', 'ecology']
 });
 let WORLD_MODULE_SEED_REVISIONS = Object.create(null);

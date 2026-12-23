@@ -1,0 +1,14 @@
+# Status — Etapa 9: Raças, Povos e Civilizações
+
+**Versão:** v0.25.0  
+**Branch:** `feat/etapa-9-races-civilizations`  
+**Estado:** em implementação; validação integrada/visual pendente na Etapa 10.
+
+- [x] Seed independente para distribuição de povos.
+- [x] Compatibilidade ambiental considerando múltiplos biomas.
+- [x] Tipos de presença populacional diversificados.
+- [x] Comunidades sem exigência de cidade ou civilização formal.
+- [x] Rótulos nomeados no mapa 2D e globo.
+- [x] Teste de contrato estático adicionado.
+- [ ] Revisão adicional da interface administrativa e dos vínculos raça/sub-raça/civilização.
+- [ ] Suíte Node, D1/API e inspeção visual (Etapa 10).

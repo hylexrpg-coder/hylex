@@ -258,9 +258,10 @@ const WORLD_SEED_MODULES = Object.freeze({
   geographic_regions: ['territories'],
   biomes: ['climate', 'geology'],
   settlements: ['territories', 'climate', 'biomes'],
-  civilizations: ['territories', 'settlements'],
+  peoples: ['territories', 'biomes'],
+  civilizations: ['territories', 'settlements', 'peoples'],
   ecology: ['biomes', 'climate'],
-  cultures: ['civilizations', 'settlements'],
+  cultures: ['civilizations', 'settlements', 'peoples'],
   discoveries: ['civilizations', 'ecology']
 });
 let WORLD_MODULE_SEED_REVISIONS = Object.create(null);
@@ -1234,17 +1235,46 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
   const raceNames=[...new Set((raceCatalog||[]).map(r=>safeText(r.race,80)).filter(Boolean))];
   const speciesPool=(raceNames.length?raceNames:fallbackRaces).map(r=>[r,/anão|anões/i.test(r)?'underground':/nômade/i.test(r)?'nomadic':'surface']);
   const subracesFor=race=>(raceCatalog||[]).filter(r=>r.race===race).map(r=>safeText(r.name,100)).filter(Boolean);
-  const populationTotal=Math.floor(12000+rng()*188000);
-  const popCenter=point();
-  const suitability=(race)=>{const key=String(race).toLowerCase(),bio=String(subtype).toLowerCase();let score=.45;if(/anão|anões/.test(key)&&/alpine|mountain|subterranean|volcanic/.test(bio))score+=.42;if(/elfo/.test(key)&&/forest|rainforest|woodland|temperate/.test(bio))score+=.32;if(/gigante/.test(key)&&/alpine|mountain|tundra|glacial/.test(bio))score+=.3;if(/fera|reptiliano|lizard/.test(key)&&/tropical|savanna|wetland|mangrove/.test(bio))score+=.28;if(/inseto/.test(key)&&/forest|wetland|tropical|savanna/.test(bio))score+=.22;if(/orc/.test(key)&&/steppe|grassland|savanna|arid/.test(bio))score+=.2;return score;};
-  const weightedSpecies=speciesPool.map(entry=>({entry,weight:suitability(entry[0])})),weightTotal=weightedSpecies.reduce((sum,item)=>sum+item.weight,0);let speciesRoll=rng()*weightTotal;let chosen=weightedSpecies[0]?.entry||['Humano','surface'];for(const item of weightedSpecies){speciesRoll-=item.weight;if(speciesRoll<=0){chosen=item.entry;break;}}const [species,speciesType]=chosen;
-  const addPopulation=(race,type,share,visibility='public',forcedSubrace='')=>{const subs=subracesFor(race),subrace=forcedSubrace||(subs.length?subs[Math.floor(rng()*subs.length)]:'');const angle=rng()*Math.PI*2,dist=type==='majority'||type==='indigenous'?.025:.08+rng()*.2,candidate={x:Math.max(0,Math.min(1,popCenter.x+Math.cos(angle)*dist)),y:Math.max(0,Math.min(1,popCenter.y+Math.sin(angle)*dist*.65))},position=worldPointInPolygon(candidate,polygon)?candidate:point(),x=position.x,y=position.y;const count=type==='nomadic'?Math.round(populationTotal*(.03+rng()*.07)):Math.max(0,Math.round(populationTotal*share/100));const groupName=type==='majority'?`Terras de ${race} — ${territory.name}`:type==='indigenous'?`Território ancestral de ${race} — ${territory.name}`:type==='minority'?`Enclave de ${race} em ${territory.name}`:type==='diaspora'?`Diáspora de ${race} em ${territory.name}`:type==='nomadic'?`Rotas sazonais de ${race} — ${territory.name}`:type==='seasonal'?`Presença sazonal de ${race} — ${territory.name}`:`Núcleo isolado de ${race} — ${territory.name}`;populations.push({id:uid(),map_id:mapId,region_id:regionId,civilization_id:null,name:groupName,race,subrace,distribution_type:type,population_estimate:count,share_percent:share,x,y,influence_radius:type==='majority'?.16:type==='indigenous'?.2:type==='nomadic'?.22:.045+rng()*.07,adaptation:`Adaptação regional influenciada por ${primary.label||'o ambiente local'}; não determina características individuais.`,culture_note:type==='minority'?'Comunidade minoritária com identidade cultural própria.':type==='diaspora'?'Comunidade migrante estabelecida por rotas históricas e redes de parentesco.':type==='nomadic'?'População móvel que utiliza rotas sazonais e áreas de passagem.':'Presença histórica e contínua neste território.',visibility,created_by:createdBy});};
+
+  // Povos usam uma seed própria, independente da seed de civilizações.
+  const peopleRng=worldSeedRandom(worldModuleSeed(seed,'peoples',territory.name));
+  const peoplePoint=()=>worldRandomPointInPolygon(peopleRng,polygon);
+  const populationTotal=Math.floor(12000+peopleRng()*188000),popCenter=peoplePoint();
+  const environmentText=(biomes||[]).map(b=>[b.subtype,b.label,b.climate_class,b.climate?.class,b.family].filter(Boolean).join(' ')).join(' ').toLowerCase()+' '+String(primary.label||'').toLowerCase();
+  const suitability=race=>{const key=String(race).toLowerCase();let score=.42;
+    if(/an[aã]o|dwarf/.test(key)&&/alpine|mountain|subterranean|underground|volcanic|cave/.test(environmentText))score+=.42;
+    if(/elf|fae|silvestre/.test(key)&&/forest|rainforest|woodland|temperate|enchanted|grove/.test(environmentText))score+=.34;
+    if(/gigante|giant|colosso/.test(key)&&/alpine|mountain|tundra|glacial|giant-homeland|colossal/.test(environmentText))score+=.36;
+    if(/fera|beast|reptiliano|lizard|dracon/.test(key)&&/tropical|savanna|wetland|mangrove|desert|volcanic/.test(environmentText))score+=.28;
+    if(/inseto|insect|aracn|beetle/.test(key)&&/forest|wetland|tropical|savanna|fungal|grove/.test(environmentText))score+=.26;
+    if(/orc|goblin/.test(key)&&/steppe|grassland|savanna|arid|badland/.test(environmentText))score+=.24;
+    if(/esp[ií]rito|spirit|elemental/.test(key)&&/mystic|arcane|spirit|enchanted|magical|anomal/.test(environmentText))score+=.3;
+    if(/dem[oô]nio|demon|celestial|angel/.test(key)&&/infernal|divine|sacred|cursed|volcanic|arcane/.test(environmentText))score+=.25;
+    if(/aqu[aá]tico|merfolk|sereia|trit[aã]o|aquatic/.test(key)&&/coast|ocean|marine|wetland|submerged|reef/.test(environmentText))score+=.42;return score;};
+  const weightedSpecies=speciesPool.map(entry=>({entry,weight:suitability(entry[0])})),weightTotal=weightedSpecies.reduce((sum,item)=>sum+item.weight,0);
+  let speciesRoll=peopleRng()*weightTotal,chosen=weightedSpecies[0]?.entry||['Humano','surface'];for(const item of weightedSpecies){speciesRoll-=item.weight;if(speciesRoll<=0){chosen=item.entry;break;}}
+  const [species,speciesType]=chosen;
+  const addPopulation=(race,type,share,visibility='public',forcedSubrace='')=>{
+    const subs=subracesFor(race),subrace=forcedSubrace||(subs.length?subs[Math.floor(peopleRng()*subs.length)]:'');
+    const angle=peopleRng()*Math.PI*2,dist=type==='majority'||type==='indigenous'?.025:.07+peopleRng()*.22;
+    const candidate={x:Math.max(0,Math.min(1,popCenter.x+Math.cos(angle)*dist)),y:Math.max(0,Math.min(1,popCenter.y+Math.sin(angle)*dist*.65))};
+    const position=worldPointInPolygon(candidate,polygon)?candidate:peoplePoint(),x=position.x,y=position.y;
+    const count=['nomadic','seasonal','isolated'].includes(type)?Math.round(populationTotal*(type==='isolated'?.002+peopleRng()*.012:.025+peopleRng()*.055)):Math.max(0,Math.round(populationTotal*share/100));
+    const groupName=type==='majority'?'Terras de '+race+' — '+territory.name:type==='indigenous'?'Território ancestral de '+race+' — '+territory.name:type==='minority'?'Enclave de '+race+' em '+territory.name:type==='diaspora'?'Diáspora de '+race+' em '+territory.name:type==='nomadic'?'Rotas nômades de '+race+' — '+territory.name:type==='seasonal'?'Terras sazonais de '+race+' — '+territory.name:'Núcleo isolado de '+race+' — '+territory.name;
+    populations.push({id:uid(),map_id:mapId,region_id:regionId,civilization_id:null,name:groupName,race,subrace,distribution_type:type,population_estimate:count,share_percent:share,x,y,influence_radius:type==='majority'?.15:type==='indigenous'?.2:type==='nomadic'?.22:type==='seasonal'?.13:type==='isolated'?.035:.045+peopleRng()*.075,adaptation:'Adaptação regional influenciada por '+((biomes||[]).map(b=>b.label||b.subtype).filter(Boolean).slice(0,3).join(', ')||primary.label||'o ambiente local'))+'; não determina características individuais.',culture_note:type==='minority'?'Comunidade minoritária com identidade e práticas próprias.':type==='diaspora'?'Comunidade migrante ligada a rotas, deslocamentos e redes de parentesco.':type==='nomadic'?'Povo móvel com rotas e áreas de passagem que podem atravessar fronteiras políticas.':type==='seasonal'?'Presença temporária que ocupa esta área em períodos específicos do ciclo ambiental.':type==='isolated'?'Pequena comunidade isolada, sem exigir cidade ou estrutura estatal.':type==='indigenous'?'Povo com presença ancestral e vínculo histórico com esta área.':'Presença populacional contínua; não implica uma única cultura ou organização política.',visibility,created_by:createdBy});
+  };
   const secondaryPool=speciesPool.filter(([race])=>race!==species).sort((a,b)=>suitability(b[0])-suitability(a[0]));
-  const mainShare=Math.round(55+rng()*22),diasporaShare=Math.round(3+rng()*5);addPopulation(species,'majority',mainShare);
-  const minorityCount=1+Math.floor(rng()*2);let remaining=100-mainShare-diasporaShare;
-  for(let i=0;i<minorityCount&&secondaryPool.length;i++){const [race]=secondaryPool.splice(Math.floor(rng()*Math.min(secondaryPool.length,Math.max(1,4))),1)[0]||secondaryPool.shift()||[];if(!race)continue;const share=i===minorityCount-1?remaining:Math.max(4,Math.round(remaining*(.35+rng()*.2)));remaining=Math.max(0,remaining-share);addPopulation(race,'minority',share,rng()<.12?'hinted':'public');}
-  const diaspora=secondaryPool[0]?.[0];if(diaspora&&diasporaShare>0)addPopulation(diaspora,'diaspora',diasporaShare,'public');else if(populations.length)populations[0].share_percent+=diasporaShare;
-  if(/steppe|grassland|savanna/i.test(subtype)&&rng()<.55)addPopulation(species,'nomadic',0,'hinted');
+  const mainShare=secondaryPool.length?Math.round(50+peopleRng()*20):100,mainType=suitability(species)>=.82&&peopleRng()<.52?'indigenous':'majority';
+  addPopulation(species,mainType,mainShare);
+  const diasporaRace=secondaryPool.length>=3&&peopleRng()<.48?secondaryPool.pop()[0]:null,diasporaShare=diasporaRace?Math.round(3+peopleRng()*5):0;
+  const minorityCount=Math.min(secondaryPool.length,secondaryPool.length>1?1+Math.floor(peopleRng()*2):secondaryPool.length);
+  let remainingShare=Math.max(0,100-mainShare-diasporaShare);
+  for(let i=0;i<minorityCount;i++){const [race]=secondaryPool.splice(0,1)[0];if(!race)continue;const share=i===minorityCount-1?remainingShare:Math.max(1,Math.round(remainingShare*(.48+peopleRng()*.18)));remainingShare=Math.max(0,remainingShare-share);addPopulation(race,'minority',share,peopleRng()<.1?'hinted':'public');}
+  if(diasporaRace)addPopulation(diasporaRace,'diaspora',diasporaShare,'public');else if(remainingShare>0&&populations[0])populations[0].share_percent+=remainingShare;
+  const mobileEnvironment=/steppe|grassland|savanna|tundra|coastal|wetland|arid|glacial|floating/i.test(environmentText);
+  if(mobileEnvironment&&peopleRng()<.58)addPopulation(species,'nomadic',0,'hinted');
+  if(/tundra|glacial|coastal|wetland|savanna|monsoon|seasonal/i.test(environmentText)&&peopleRng()<.32)addPopulation(species,'seasonal',0,'hinted');
+  if(secondaryPool.length&&peopleRng()<.14)addPopulation(secondaryPool[0][0],'isolated',0,'hidden');
   const addDiscovery=(data)=>discoveries.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,...data,point:point()});
   const hiddenDwarves=subtype==='subterranean-runic-domain'||(rng()<.085&&primary.family!=='natural');
   let civilizationId=null;
@@ -1292,7 +1322,7 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
     const language=`${makeName()}ico`,religion=['Tradição dos Ancestrais','Caminho das Três Chamas','Culto das Estrelas','Fé das Águas','Panteão dos Guardiões','Pluralidade de crenças'][Math.floor(rng()*6)];
     culturalRegions.push({id:uid(),map_id:mapId,region_id:regionId,civilization_id:civ.id,name:`Área cultural ${makeName()}`,culture_name:`Cultura ${makeName()}`,language,religion,traditions_json:['festivais sazonais','transmissão oral de histórias','artesanato regional'],cultural_scope:'regional',polygon_json:JSON.stringify(polygon),visibility:civ.visibility,player_description:`Tradições e costumes associados a ${civ.name}.`,master_notes:'Área de influência cultural procedural. Não representa soberania nem fronteira política.',created_by:createdBy});
   }
-  const primaryCivilization=civilizations[0]||null;if(primaryCivilization){const majority=populations.find(population=>population.distribution_type==='majority');if(majority){majority.civilization_id=primaryCivilization.id;if(primaryCivilization.civilization_type==='underground'){majority.race=primaryCivilization.species;majority.subrace='Anão Subterrâneo';majority.distribution_type='indigenous';}}}
+  const primaryCivilization=civilizations[0]||null;if(primaryCivilization){const majority=populations.find(population=>['majority','indigenous'].includes(population.distribution_type)&&population.race===primaryCivilization.species);if(majority){majority.civilization_id=primaryCivilization.id;if(primaryCivilization.civilization_type==='underground'){majority.race=primaryCivilization.species;majority.subrace='Anão Subterrâneo';majority.distribution_type='indigenous';}}}
   return {civilizations,settlements,networks,nodes,entities,discoveries,populations,culturalRegions};
 }
 function worldLoreInsertStatements(env,lore,createdBy){

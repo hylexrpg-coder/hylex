@@ -1,3 +1,12 @@
+# Changelog
+
+## v0.25.0 — Etapa 9: Raças, Povos e Civilizações
+- Distribuição populacional recebe módulo de seed independente de civilizações e assentamentos.
+- Geração considera múltiplos biomas e compatibilidade ambiental heurística.
+- Amplia perfis de presença: povos originários, maiorias, minorias, diásporas, grupos nômades, sazonais e núcleos isolados.
+- Regiões populacionais são nomeadas e independem de cidades, assentamentos e fronteiras políticas.
+- Rótulos cartográficos exibem nomes próprios no mapa 2D e no globo.
+
 ## v0.24.0 — Etapa 8: clima, biomas, ecossistemas e BioMend
 
 - Biomas recebem métricas climáticas/topográficas determinísticas e classificação inspirada em Köppen; seleção guiada pelos rasters do mundo.

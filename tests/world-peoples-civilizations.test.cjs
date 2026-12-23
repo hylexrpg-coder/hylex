@@ -1,0 +1,12 @@
+'use strict';
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+const src=fs.readFileSync('src/index.js','utf8'),worker=fs.readFileSync('public/world-generator.worker.js','utf8'),app=fs.readFileSync('public/app.js','utf8');
+const manifest=/peoples:\\s*\\['territories',\\s*'biomes'\\][\\s\\S]*?civilizations:\\s*\\['territories',\\s*'settlements',\\s*'peoples'\\]/;
+assert.match(src,manifest);assert.match(worker,manifest);
+assert.match(src,/worldModuleSeed\\(seed,'peoples',territory\\.name\\)/);
+assert.match(src,/const environmentText=\\(biomes\\|\\|\\)\\.map/);
+for(const type of ['indigenous','majority','minority','diaspora','nomadic','seasonal','isolated'])assert.ok(src.includes("'"+type+"'"));
+assert.match(src,/civilization_id:null/);assert.match(src,/populations\\.find\\(population=>\\['majority','indigenous'\\]/);
+assert.match(app,/name:p\\.name\\|\\|''/);assert.equal((app.match(/const label=pop\\.name\\|\\|pop\\.subrace\\|\\|pop\\.race/g)||[]).length,2);
+console.log('world-peoples-civilizations: OK');
