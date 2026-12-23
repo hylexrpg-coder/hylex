@@ -5,7 +5,7 @@
   "description": "Plataforma do Hylex Verse com Cloudflare Workers e D1",
   "scripts": {
     "deploy": "wrangler deploy",
-    "test:static": "node tests/world-globe-3d-engine.test.cjs && node tests/world-engine-worker.test.cjs && node tests/world-module-seeds.test.cjs && node tests/world-generation-preview.test.cjs && node tests/world-geography-editor.test.cjs && node tests/world-settlement-editor.test.cjs"
+    "test:static": "node tests/world-globe-3d-engine.test.cjs && node tests/world-engine-worker.test.cjs && node tests/world-module-seeds.test.cjs && node tests/world-generation-preview.test.cjs && node tests/world-geography-editor.test.cjs && node tests/world-settlement-editor.test.cjs && node tests/world-climate-biome-metrics.test.cjs"
   },
   "devDependencies": {
     "wrangler": "4.176.0"
