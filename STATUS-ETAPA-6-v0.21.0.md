@@ -1,4 +1,4 @@
-# Status — Etapa 6: Editor de Continentes e Territórios (v0.21.2)
+# Status — Etapa 6: Editor de Continentes e Territórios (v0.21.3)
 
 **Implementação remota: concluída tecnicamente (v0.21.2).**
 
