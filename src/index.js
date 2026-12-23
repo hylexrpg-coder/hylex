@@ -946,7 +946,6 @@ async function adminEditLockError(env,user,targetType,targetId) {
 // do mapa de forma uniforme, inclusive em rotas que recebem apenas o ID do item.
 async function worldMapIdForAdminMutation(env,path,data={}) {
   const supplied=safeText(data?.map_id,80);
-  if(supplied)return supplied;
   const mapMatch=path.match(/^\/api\/world\/maps\/([^/]+)$/);
   if(mapMatch)return decodeURIComponent(mapMatch[1]);
   const specs=[
@@ -983,7 +982,7 @@ async function worldMapIdForAdminMutation(env,path,data={}) {
     const row=await env.DB.prepare('SELECT w.map_id FROM world_war_fronts f JOIN world_wars w ON w.id=f.war_id WHERE f.id=?').bind(decodeURIComponent(frontMatch[1])).first();
     return row?.map_id||null;
   }
-  return null;
+  return supplied||null;
 }
 function stableAdminJson(value) {
   if(Array.isArray(value))return `[${value.map(stableAdminJson).join(',')}]`;
