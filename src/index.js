@@ -1403,6 +1403,29 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
   const primaryCivilization=civilizations[0]||null;if(primaryCivilization){const majority=populations.find(population=>['majority','indigenous'].includes(population.distribution_type)&&(primaryCivilization.civilization_type==='underground'||population.race===primaryCivilization.species));if(majority){majority.civilization_id=primaryCivilization.id;if(primaryCivilization.civilization_type==='underground'){majority.race=primaryCivilization.species;majority.subrace='Anão Subterrâneo';majority.distribution_type='indigenous';}}}
   return {civilizations,settlements,networks,nodes,entities,discoveries,populations,culturalRegions};
 }
+function worldGenerateCrossBorderCulturalRegions(seed,mapId,land,createdBy='',context={}){
+  const territories=land?.territories||[],boundary=land?.polygon||[];
+  if(territories.length<2||boundary.length<3)return[];
+  const rng=worldSeedRandom(worldModuleSeed(seed,'cultures',String(land.name||mapId)+':transregional'));
+  if(rng()>.62)return[];
+  const palette=['#8b72a8','#a27c9c','#6e91a8','#9b8b62'];
+  const cells=worldVoronoiRegions(rng,boundary,Math.max(4,Math.min(7,territories.length)),palette,i=>'Área cultural '+(i+1));
+  const candidates=cells.map(cell=>({cell,area:Math.abs(worldPolygonArea(cell.polygon)),territoryCount:territories.filter(t=>worldPolygonInteriorsOverlap(cell.polygon,t.polygon||[])).length})).filter(item=>item.cell.polygon?.length>=3&&item.territoryCount>=2&&worldPolygonIsSimple(item.cell.polygon)).sort((a,b)=>b.territoryCount-a.territoryCount||a.area-b.area);
+  const chosen=candidates[0]?.cell||{polygon:boundary};
+  const populations=context.populations||[],cultures=context.culturalRegions||[];
+  const leading=[...populations].sort((a,b)=>Number(b.share_percent||0)-Number(a.share_percent||0))[0];
+  const sourceCulture=cultures.find(c=>String(c.religion||'').trim())||cultures[0]||{};
+  const name=String(land.name||'Região')+' — Tradição Transregional';
+  const cultureName=leading?.race?'Tradição '+leading.race+' de '+land.name:'Cultura Transregional de '+land.name;
+  const language=sourceCulture.language||'Língua '+['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha'][Math.floor(rng()*8)]+['ori','andor','yss','heim','ara','eth','uun','gard'][Math.floor(rng()*8)];
+  const religion=sourceCulture.religion||'Tradições espirituais locais';
+  const traditions=['Rotas de troca e parentesco que atravessam fronteiras políticas','Celebrações sazonais compartilhadas por comunidades de diferentes reinos','Narrativas orais preservadas por comunidades migrantes'];
+  if(rng()<.5)traditions.push('Santuários e locais de memória mantidos por comunidades de mais de um território');
+  return[{id:uid(),map_id:mapId,region_id:null,civilization_id:null,name,culture_name:cultureName,language,religion,traditions_json:traditions,cultural_scope:leading?.distribution_type==='diaspora'?'diaspora':'transregional',polygon_json:JSON.stringify(chosen.polygon),visibility:rng()<.18?'hinted':'public',player_description:'Uma tradição cultural que atravessa fronteiras políticas e conecta comunidades de diferentes territórios.',master_notes:'Área cultural gerada independentemente da soberania. A geometria cobre pelo menos dois territórios quando possível; pode atravessar reinos e coexistir com outras camadas.',created_by:createdBy}];
+}
+function worldGenerateCrossBorderCulturalRegionsWithRevisions(seed,mapId,land,createdBy,context,revisions={}){
+  return worldWithModuleSeedRevisions(revisions,()=>worldGenerateCrossBorderCulturalRegions(seed,mapId,land,createdBy,context));
+}
 function worldGenerateSpecialRegions(seed,mapId,land,biomeMix='varied',createdBy='',context={}){
   const boundary=land?.polygon||[];if(boundary.length<3)return[];
   const rng=worldSeedRandom(worldModuleSeed(seed,'special_regions',land.name||'continent'));
@@ -1467,6 +1490,8 @@ function worldBuildGenerationLorePreview(generated,mapId,createdBy,raceCatalog,r
       for(const key of ['civilizations','culturalRegions','populations','settlements','networks','nodes','entities','discoveries'])preview[key].push(...(lore[key]||[]));
       context.biomes.push(...(territory.biomes||[]));context.populations.push(...(lore.populations||[]));context.culturalRegions.push(...(lore.culturalRegions||[]));context.civilizations.push(...(lore.civilizations||[]));
     }
+    const crossBorderCultures=worldGenerateCrossBorderCulturalRegionsWithRevisions(generated.seed,mapId,land,createdBy,context,revisions);
+    preview.culturalRegions.push(...crossBorderCultures);context.culturalRegions.push(...crossBorderCultures);
     preview.specialRegions.push(...worldGenerateSpecialRegionsWithRevisions(generated.seed,mapId,land,generated.biomeMix,createdBy,context,revisions));
   }
   for(const island of generated.islands||[])preview.specialRegions.push(...worldGenerateSpecialRegionsWithRevisions(generated.seed,mapId,island,generated.biomeMix,createdBy,{biomes:[],populations:[],culturalRegions:[]},revisions));
@@ -2673,6 +2698,9 @@ async function api(request, env) {
         landLoreContext.biomes.push(...(territory.biomes||[]));landLoreContext.populations.push(...lore.populations);landLoreContext.culturalRegions.push(...lore.culturalRegions);landLoreContext.civilizations.push(...lore.civilizations);
         statements.push(...worldLoreInsertStatements(env,lore,user.id));
       }
+      const crossBorderCultures=worldGenerateCrossBorderCulturalRegionsWithRevisions(generated.seed,continentId,land,user.id,landLoreContext,approvalConfig.module_seed_revisions);
+      loreTotals.culturalRegions+=crossBorderCultures.length;landLoreContext.culturalRegions.push(...crossBorderCultures);
+      statements.push(...worldLoreInsertStatements(env,{culturalRegions:crossBorderCultures},user.id));
       const generatedSpecialRegions=worldGenerateSpecialRegionsWithRevisions(generated.seed,worldId,land,generated.biomeMix,user.id,landLoreContext,approvalConfig.module_seed_revisions);
       loreTotals.specialRegions+=generatedSpecialRegions.length;
       statements.push(...worldLoreInsertStatements(env,{specialRegions:generatedSpecialRegions},user.id));
