@@ -7,8 +7,9 @@ A Etapa 6 aprofunda as civilizações existentes e separa influência cultural d
 `world_cultural_regions` armazena nome, identidade cultural, idioma, religião, tradições (JSON), alcance (`local`, `regional`, `transregional`, `diaspora`), polígono normalizado, visibilidade, descrição pública e notas do Mestre. O vínculo com civilização e região é opcional.
 
 ## Geração e seeds
-- O módulo `civilizations` possui seed independente e depende de territórios, assentamentos e povos.
-- O módulo `cultures` possui seed independente e depende de civilizações, assentamentos e povos.
+- O módulo `civilizations` possui seed independente e depende da geografia territorial; a associação a povos e assentamentos não é obrigatória.
+- O módulo `cultures` possui seed independente e depende de civilizações e povos, mas não exige vínculo com uma cidade ou soberania.
+- Além de culturas locais, a geração cria áreas culturais transregionais sem `region_id` ou `civilization_id`, capazes de atravessar fronteiras políticas.
 - A revisão de cada módulo é aplicada no momento em que o lore é gerado no servidor; regenerar povos, civilizações ou culturas altera o módulo escolhido e seus dependentes, preservando a seed principal.
 - A prévia apresenta civilizações, populações, áreas culturais e regiões especiais antes da aprovação do mundo.
 - Idioma, religião e tradições são rascunhos procedurais que o Mestre pode revisar; não são fatos canônicos imutáveis.
