@@ -21,12 +21,12 @@ assert(previewBlock.includes('created_by=?'), 'preview update must be owner-scop
 assert(previewBlock.includes('worldBuildGenerationLorePreview'), 'preview must generate peoples, cultures, civilizations and special regions before approval');
 assert(previewBlock.includes('preview.lorePreview='), 'preview response must carry the generated lore layers');
 assert(previewBlock.includes('lore_hash:loreHash'), 'preview must bind its lore output to the approval record');
-assert(approveBlock.includes('worldGenerationLoreFingerprint(approvalLorePreview)'), 'approval must verify that lore still matches the preview');
 assert(server.includes('function worldGenerationLoreFingerprint(lore={})'), 'preview/approval lore fingerprint must be deterministic and explicit');
 
 
 
 const approveBlock = server.slice(createRoute, createEnd);
+assert(approveBlock.includes('worldGenerationLoreFingerprint(approvalLorePreview)'), 'approval must verify that lore still matches the preview');
 assert(approveBlock.includes('preview_id'), 'world creation must require a preview ID');
 assert(approveBlock.includes('pending.generation_hash'), 'world creation must verify the approved preview hash');
 assert(approveBlock.includes("status='processing'"), 'approval must claim a preview exactly once');
