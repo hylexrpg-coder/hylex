@@ -16,8 +16,8 @@ Estabelecer uma identidade determinística para cada subsistema do mundo, sem al
 | Módulo | Dependências |
 |---|---|
 | Geologia | — |
-| Hidrologia | Geologia |
-| Clima | Geologia, hidrologia |
+| Hidrologia | Geologia, clima |
+| Clima | Geologia |
 | Continentes | Geologia |
 | Territórios | Continentes |
 | Regiões geográficas | Territórios |
@@ -29,7 +29,7 @@ Estabelecer uma identidade determinística para cada subsistema do mundo, sem al
 | Descobertas | Civilizações, ecologia |
 
 ## Integração nesta etapa
-- Geologia, hidrologia, clima, biomas, nomes continentais, partição territorial, regiões geográficas, âncoras de assentamentos e geração inicial de lore já consultam streams derivados por módulo.
+- Geologia, hidrologia, clima, máscara continental, biomas, nomes continentais, partição territorial, regiões geográficas, âncoras de assentamentos e geração inicial de lore já consultam streams derivados por módulo.
 - O payload preparado inclui `moduleSeeds`.
 - A validação do servidor reconstrói o manifesto a partir da seed raiz.
 - O mapa salvo registra `module_seed_version`, `module_seed_algorithm` e `module_seeds`.
