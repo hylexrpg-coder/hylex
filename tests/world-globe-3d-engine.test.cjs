@@ -2,6 +2,8 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const app = fs.readFileSync('public/app.js', 'utf8');
 const css = fs.readFileSync('public/styles.css', 'utf8');
+const serverGenerator = fs.readFileSync('src/index.js', 'utf8');
+const climateWorker = fs.readFileSync('public/world-generator.worker.js', 'utf8');
 assert.match(app, /three@0\.180\.0\/build\/three\.module\.js/, 'Three.js must be loaded on demand');
 assert.match(app, /new THREE\.WebGLRenderer/, '3D mode must use WebGLRenderer');
 assert.match(app, /new THREE\.SphereGeometry\(1,256,160\)/, 'planet must use real sphere geometry');
@@ -67,4 +69,16 @@ const climateLandOverlay = app.indexOf('const landClimate=climateRaster()', clim
 assert.ok(climateDraw2D >= 0 && climateLandOverlay > climateDraw2D, 'land climate raster must be drawn after the terrain fill so it remains visible');
 
 
-console.log('Hylex Maps 3D engine static contract tests passed.');
+
+assert.match(serverGenerator, /\(\(windDirection\[src\]>>6\)&3\)<<6/, 'server climate generator must pack the correct two high bits of the wind direction');
+assert.match(climateWorker, /\(\(windDirection\[src\]>>6\)&3\)<<6/, 'worker climate generator must pack the correct two high bits of the wind direction');
+const windSector = direction => (direction >> 6) & 3;
+assert.deepEqual([32, 96, 160, 224].map(windSector), [0, 1, 2, 3], 'the four generated wind bearings must remain distinguishable after packing');
+const serverClimateStart = serverGenerator.indexOf('// Motor climático v2:');
+const serverClimateEnd = serverGenerator.indexOf('const physical={version:8', serverClimateStart);
+const workerClimateStart = climateWorker.indexOf('// Motor climático v2:');
+const workerClimateEnd = climateWorker.indexOf('const physical={version:8', workerClimateStart);
+assert.ok(serverClimateStart >= 0 && workerClimateStart >= 0, 'server and worker must expose the climate v2 block');
+assert.equal(serverGenerator.slice(serverClimateStart, serverClimateEnd), climateWorker.slice(workerClimateStart, workerClimateEnd), 'server and worker climate calculations must stay identical');
+
+console.log('Hylex Maps 3D engine and climate static contract tests passed.');
