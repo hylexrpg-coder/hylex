@@ -1,5 +1,18 @@
 # Changelog — Hylex Verse RPG Manager
 
+## v0.20.0 — Etapa 5: Prévia, Aprovação e Regeneração
+- Prévia de geração persistida com hash SHA-256, proprietário, expiração e ciclo de vida.
+- Aprovação explícita e de uso único antes da criação do mundo.
+- Descarte de prévias pendentes.
+- Revisões determinísticas de seeds por módulo, com preservação da seed principal.
+- Regeneração modular com cascata automática de dependências.
+- Interface responsiva para revisar, regenerar e aprovar.
+- Migration 0029 para persistir metadados de prévias.
+- Testes estáticos de contrato adicionados; execução runtime e validação visual reservadas ao encerramento do roadmap.
+- Sem merge, deploy ou publicação.
+
+# Changelog — Hylex Verse RPG Manager
+
 ## v0.19.0 — Etapa 4: Sistema de Seeds por Módulo
 - Criado contrato determinístico v1 para derivar seeds por módulo e escopo sem alterar a seed principal.
 - Registradas dependências entre geologia, hidrologia, clima, continentes, territórios, regiões geográficas, biomas, assentamentos, civilizações, ecologia, culturas e descobertas.
