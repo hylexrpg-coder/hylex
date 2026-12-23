@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.25.13 — Correção do alcance do teste de snapshots
+- Ajusta o teste de reversão para inspecionar todo o bloco de atualização do mapa até a criação do snapshot, sem truncar a verificação antes de `region_data_json`.
+
+
 ## v0.25.12 — Precisão do teste de privacidade de locks
 - Ajusta a regressão para inspecionar somente a consulta retornada ao cliente; o `lock_token` permanece armazenado internamente e usado na inserção, mas não é selecionado nas respostas.
 
