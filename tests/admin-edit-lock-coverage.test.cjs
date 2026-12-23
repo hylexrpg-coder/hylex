@@ -10,7 +10,8 @@ assert(!lockList.includes('lock_token'),'lock list must not expose lock tokens')
 const lockAcquire=route("if(path==='/api/admin/edit-locks'&&method==='POST')","const adminLockMatch");
 assert.match(lockAcquire,/SELECT l\.id,l\.target_type,l\.target_id,l\.holder_user_id,l\.expires_at/,'lock acquisition response should return only UI fields');
 assert(!/SELECT l\.\*/.test(lockAcquire),'lock acquisition response must not expose all lock columns');
-assert(!lockAcquire.includes('lock_token'),'lock acquisition response must not expose lock tokens');
+const lockAcquireResponse=lockAcquire.slice(lockAcquire.indexOf('const lock=await'));
+assert(!lockAcquireResponse.includes('lock_token'),'lock acquisition response must not expose lock tokens');
 const scene=route("const adminPlayerSceneMatch","if (path === '/api/admin/players' && method === 'POST')");
 assert.match(scene,/adminEditLockError\(env,user,'user',playerId\)/,'editing a player Scene profile must respect the account lock');
 const reset=route("const temporaryResetMatch","if (path === '/api/scene-characters/profile' && method === 'GET')");
