@@ -9,10 +9,10 @@ function readSeedApi(path) {
   const modules = source.match(/const WORLD_SEED_MODULES = Object\.freeze\(\{[\s\S]*?\n\}\);/);
   const derive = source.match(/function worldModuleSeed\(rootSeed, module, scope = 'world'\) \{[\s\S]*?\n\}/);
   const manifest = source.match(/function worldBuildModuleSeedManifest\(rootSeed\) \{[\s\S]*?\n\}/);
-  assert(hash && modules && derive && manifest, path + ': complete module seed API should exist');
+  assert(hash && modules && revisionState && derive && manifest, path + ': complete module seed API should exist');
   const context = {};
   vm.createContext(context);
-  const code = hash[0] + '\n' + modules[0] + '\n' + derive[0] + '\n' + manifest[0] + '\nglobalThis.api = { worldModuleSeed, worldBuildModuleSeedManifest };';
+  const code = hash[0] + '\n' + modules[0] + '\n' + revisionState[0] + '\n' + derive[0] + '\n' + manifest[0] + '\nglobalThis.api = { worldModuleSeed, worldBuildModuleSeedManifest, setRevisions(value) { WORLD_MODULE_SEED_REVISIONS = worldNormalizeModuleSeedRevisions(value); } };';
   vm.runInContext(code, context);
   return context.api;
 }
@@ -36,6 +36,14 @@ assert.equal(server.worldModuleSeed(root, 'geology'), worker.worldModuleSeed(roo
 assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed(root, 'climate'), 'different modules must not share a seed');
 assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed(root, 'geology', 'continent:alpha'), 'scoped modules must receive independent seeds');
 assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed('ANOTHER-ROOT', 'geology'), 'different root seeds must yield different module seeds');
+const baseClimateSeed = server.worldModuleSeed(root, 'climate');
+server.setRevisions({ climate: 1, unknown_module: 9, geology: -2 });
+worker.setRevisions({ climate: 1, unknown_module: 9, geology: -2 });
+assert.notEqual(server.worldModuleSeed(root, 'climate'), baseClimateSeed, 'incrementing a module revision must produce a new module seed');
+assert.equal(server.worldModuleSeed(root, 'geology'), serverManifest.modules.geology.seed, 'unselected module seeds must remain unchanged');
+assert.equal(server.worldModuleSeed(root, 'climate'), worker.worldModuleSeed(root, 'climate'), 'revision seeds must match between server and worker');
+assert.equal(server.worldBuildModuleSeedManifest(root).modules.climate.revision, 1, 'manifest must persist the selected module revision');
+assert.equal(server.worldBuildModuleSeedManifest(root).modules.geology.revision, 0, 'invalid revision values must be ignored');
 
 for (const path of files) {
   const source = fs.readFileSync(path, 'utf8');
