@@ -4,7 +4,8 @@
   "private": true,
   "description": "Plataforma do Hylex Verse com Cloudflare Workers e D1",
   "scripts": {
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test:static": "node tests/world-globe-3d-engine.test.cjs"
   },
   "devDependencies": {
     "wrangler": "4.176.0"
