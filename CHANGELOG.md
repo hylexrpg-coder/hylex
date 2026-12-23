@@ -289,3 +289,11 @@ Execute a migration 0018 uma única vez, depois da 0017. Veja `ATUALIZAR-v0.3.4.
 - Tela cheia agora usa fallback consistente quando a Fullscreen API é recusada ou não existe, sem alternar o estado de forma imprevisível.
 - Adicionado fallback CSS `100vh` antes de `100dvh` para navegadores móveis.
 - Nenhuma alteração de banco de dados ou migration.
+
+
+## v0.17.4 — fechamento técnico da Etapa 2
+- Corrigida a condição de corrida entre a inicialização assíncrona do Three.js e a escolha posterior do modo 2D.
+- A inicialização da engine não oculta o Canvas 2D antes da confirmação da transição para o globo.
+- Ampliados os testes de regressão para filtros de visibilidade, camadas 3D e cancelamento de transição.
+- A implementação técnica da Etapa 2 está concluída; a validação visual foi agrupada para a revisão global após todas as etapas.
+- Nenhuma migration D1.
