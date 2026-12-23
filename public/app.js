@@ -2101,7 +2101,7 @@ document.addEventListener('click', async event => {
       worldExplorerController?.destroy?.();worldExplorerController=null;
       target.innerHTML=worldGeneratorPreviewMarkup(preview,result.preview_id,result.module_seed_revisions);
       initWorldMapExplorer(target);
-    }catch(e){toast(e.message,true);target.innerHTML=`<div class="notice">${esc(e.message)}</div>`;}
+    }catch(e){target.dataset.previewId='';target.dataset.previewKey='';toast(e.message,true);target.innerHTML=`<div class="notice">${esc(e.message)} Gere uma nova prévia para continuar.</div>`;}
     finally{worldPreviewButton.disabled=false;worldPreviewButton.innerHTML=`${icon('eye',16)} Gerar prévia`;}
     return;
   }
@@ -2126,7 +2126,7 @@ document.addEventListener('click', async event => {
       target.innerHTML=worldGeneratorPreviewMarkup(result.preview,result.preview_id,result.module_seed_revisions);
       initWorldMapExplorer(target);
       toast('Módulo e dependências regenerados. A seed principal foi preservada.');
-    }catch(error){toast(error.message,true);}
+    }catch(error){target.dataset.previewId='';target.dataset.previewKey='';toast(error.message,true);target.innerHTML=`<div class="notice">${esc(error.message)} Gere uma nova prévia para continuar.</div>`;}
     finally{regenerateWorldModule.disabled=false;regenerateWorldModule.textContent='↻ Regenerar módulo';}
     return;
   }
