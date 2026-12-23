@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.25.10 — Proteção de locks em upserts de cargos
+- Rotas de cadastro de cargos e de cargos salariais agora verificam a reserva quando o ID/nome resolve para um cargo existente.
+- Fecha o caminho de `INSERT ... ON CONFLICT DO UPDATE` que poderia editar um cargo sem passar pelo lock usado nas rotas PATCH/PUT.
+- Adicionadas asserções ao teste de cobertura administrativa.
+
+
 ## v0.25.9 — Locks de conta e cargo em todas as operações administrativas
 - Edição do personagem de Cena e redefinição de senha agora respeitam a reserva da conta.
 - Concessão, suspensão e remoção de acesso de Mestre verificam o lock da conta afetada.
