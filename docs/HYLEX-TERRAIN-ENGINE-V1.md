@@ -1,26 +1,27 @@
-# Hylex Terrain Engine v1 — Etapa 2
+# Hylex Terrain Engine v1 — Heightfield e relevo geométrico
 
-## Objetivo
+## Modelo físico
 
-Adicionar informação geomorfológica por célula ao heightfield físico já produzido pelo World Engine, preservando compatibilidade com mapas existentes.
+O gerador produz um heightfield por célula, acompanhado de métricas geomorfológicas. Todos os rasters novos usam a resolução do terreno e são serializados em Base64, um byte por célula:
 
-## Rasters
-
-Todos os rasters novos usam a mesma resolução do heightfield e são serializados em Base64, um byte por célula:
-
-- `slope`: inclinação local normalizada (0–255), derivada das diferenças de elevação entre vizinhos.
-- `landform`: classe de forma do terreno. `0` oceano; `1` planície; `2` colina/encosta; `3` planalto/terreno elevado; `4` montanha; `5` pico; `6` depressão/vale baixo.
+- `elevation`: elevação normalizada.
+- `slope`: inclinação local normalizada (0–255).
+- `landform`: classe geomorfológica: 0 oceano; 1 planície; 2 colina/encosta; 3 planalto/terreno elevado; 4 montanha; 5 pico; 6 depressão/vale baixo.
 - `erosion`: índice heurístico normalizado (0–255), combinando inclinação e acumulação de fluxo.
+- `plateMap`, `plateBoundaries` e `uplift`: dados procedurais tectônicos usados na formação do relevo.
 
-`terrainModel` identifica o conjunto como `heightfield-geomorphology-v1`. `stats` registra `terrainCells`, `landformClasses` e `erosionModel`.
+`terrainModel` identifica o conjunto como `heightfield-geomorphology-v1`. O payload físico permanece na versão 8 para compatibilidade.
 
-## Compatibilidade
+## Renderização geométrica
 
-A versão do payload físico continua em `8`. Os campos `slope`, `landform` e `erosion` são opcionais na validação para que mapas físicos v8 já salvos continuem válidos. Novas gerações incluem os três. Não há alteração de schema nem migração D1.
+A engine Three.js/WebGL amostra `elevation` na grade geográfica e desloca radialmente os vértices da esfera nos pontos de terra. A geometria atual usa uma esfera de 256×160 segmentos; o relevo afeta a silhueta e as normais da malha, não é apenas um símbolo ou bump map.
+
+O mapa 2D também consome o raster para sombreado e textura progressiva. A textura cartográfica é visual; o raster físico continua sendo a fonte canônica da elevação.
 
 ## Limitações conhecidas
 
-- A inclinação é estimada na grade latitude/longitude; a correção métrica por latitude e o tratamento topológico polar serão refinados.
-- O índice de erosão é um proxy visual/analítico, não transporte real de sedimentos.
-- As classes são uma primeira taxonomia geomorfológica; não substituem futuras feições vetoriais de vales, escarpas, cânions, planaltos e cadeias montanhosas.
-- Esta etapa prepara os dados para deslocamento de vértices, mas não implementa ainda a malha esférica 3D, tesselação adaptativa ou LOD.
+- Inclinação estimada na grade latitude/longitude; correção métrica por latitude e tratamento topológico polar podem ser refinados.
+- Erosão é proxy visual/analítico, não transporte real de sedimentos.
+- A taxonomia é inicial e não substitui feições vetoriais próprias de vales, escarpas, cânions e cadeias montanhosas.
+- A malha 3D é fixa; tesselação adaptativa e LOD geométrico por distância não estão implementados.
+- A inspeção visual final de costura, UV, polos, relevo e desempenho móvel fica na Etapa 12.
