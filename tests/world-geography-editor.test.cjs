@@ -62,6 +62,12 @@ assert(app.includes('for(const continent of config.childContinents||[])'), 'chil
 assert(server.includes('function worldPolygonIsSimple(polygon)'), 'server must reject self-intersecting or degenerate polygons');
 assert(server.includes('function worldPolygonContainedBy(polygon,boundary)'), 'territory geometry must be contained by a parent continent');
 assert(server.includes('worldPolygonContainedBy(polygon,boundary)'), 'automatic territory generation must respect concave continent boundaries');
+assert(server.includes("const lockError=await adminEditLockError(env,user,'world_map',parentId)"), 'creating submaps must respect parent map edit locks');
+assert(server.includes('worldPolygonInteriorsOverlap(regionData.generator.boundary,siblingBoundary)'), 'sibling continent boundaries must not overlap');
+assert(server.includes('territoryRows=await env.DB.prepare'), 'continent boundary edits must inspect existing territories');
+assert(server.includes('worldPolygonContainedBy(territoryPolygon,boundary)'), 'continent boundary edits must preserve containment of existing territories');
+assert(server.includes('world_region_deleted'), 'territory deletion must be audited');
+
 assert(server.includes('O território precisa permanecer dentro do contorno do continente.'), 'manual territory edits must remain inside the continent');
 
 assert(server.includes('return true;\n}\nfunction worldClipHalfPlane'), 'containment helper must finish after sampling polygon edges');
