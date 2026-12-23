@@ -39,6 +39,10 @@ assert(approveBlock.includes('worldGenerationLoreFingerprint(approvalLorePreview
 assert(approveBlock.includes('preview_id'), 'world creation must require a preview ID');
 assert(approveBlock.includes('pending.generation_hash'), 'world creation must verify the approved preview hash');
 assert(approveBlock.includes("status='processing'"), 'approval must claim a preview exactly once');
+assert(approveBlock.indexOf('const claim=')>approveBlock.indexOf('const statements=['), 'approval must claim the preview only after the complete write plan is prepared');
+assert(approveBlock.includes("DELETE FROM world_maps WHERE id=?"), 'failed multi-batch generation must clean up a partially created world');
+assert(approveBlock.includes("status=CASE WHEN expires_at>datetime('now') THEN 'pending' ELSE 'expired' END"), 'failed approval must release or expire the preview so it cannot remain stuck processing');
+
 assert(approveBlock.includes("status='approved'"), 'successful world creation must finalize preview approval');
 assert(approveBlock.includes('worldGenerateTerritoryLoreWithRevisions'), 'approved lore must use the same module revisions as preview');
 assert(approveBlock.includes('worldGenerateSpecialRegionsWithRevisions'), 'special regions must be generated and persisted during approval');
