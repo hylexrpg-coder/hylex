@@ -31,3 +31,12 @@ assert(app.includes('O ID do território será preservado'), 'UI must explain st
 assert(hierarchy.includes('x em `[0,1]`') || hierarchy.includes('x em [0,1]'), 'geographic coordinate convention must remain normalized');
 
 console.log('World continent and territory geometry editor contract: all assertions passed.');
+
+assert(app.includes('data-world-geometry-toggle'), 'map toolbar must expose the direct geometry editor');
+assert(app.includes('data-world-geometry-start') && app.includes('data-world-geometry-apply'), 'geometry editor must support start and apply actions');
+assert(app.includes('geometryEditor.points.push({x:point.x,y:point.y})'), 'map pointer interaction must collect normalized vertices');
+assert(app.includes('screenToMap(ev.clientX,ev.clientY)'), 'drawing must use the map camera transform rather than screen pixels');
+assert(app.includes('geometryTargetForm(geometryEditor.target)'), 'drawn geometry must be routed into the selected editor form');
+assert(app.includes("target==='edit-continent'"), 'existing continent boundaries must be editable from the map');
+assert(server.includes("if(Object.prototype.hasOwnProperty.call(d,'polygon_text')){if(existing.level!=='continent')"), 'map PATCH must accept continent geometry only for continent records');
+assert(server.includes('region_data_json=?,updated_at=datetime'), 'continent geometry must persist in region_data_json');
