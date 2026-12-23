@@ -1,4 +1,4 @@
-# Validação — Etapa 6 (v0.21.2)
+# Validação — Etapa 6 (v0.21.3)
 
 ## Inspeções estáticas
 - Rota de criação de submapas aceita contorno manual apenas para o nível continente e o armazena em `generator.boundary`.
