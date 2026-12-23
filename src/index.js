@@ -2496,8 +2496,10 @@ async function api(request, env) {
     const parentId=safeText(d.parent_id,80)||null;const style=d.style==='vector'?'vector':'illustrated';const imageUrl=safeImageUrl(d.image_url||'');
     if(!name)return fail('Informe o nome do mapa.');if(!parentId&&level!=='world')return fail('O primeiro nível do atlas deve ser um mapa do mundo.');
     if(parentId){const parent=await env.DB.prepare('SELECT id,level FROM world_maps WHERE id=?').bind(parentId).first();if(!parent)return fail('Mapa superior não encontrado.',404);const order=['world','continent','kingdom','region','city','district','establishment'];if(order.indexOf(level)!==order.indexOf(parent.level)+1)return fail('O nível do submapa deve ser exatamente o próximo nível hierárquico do mapa superior.');}
-    const id=uid();await env.DB.prepare('INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,created_by) VALUES(?,?,?,?,?,?,?,?)').bind(id,parentId,name,level,style,safeText(d.description,3000),imageUrl,user.id).run();
-    await audit(env,user,'world_map',id,'world_map_created',{name,level,style});return json({ok:true,id},201);
+    let regionData={};
+    if(level==='continent'&&d.polygon_text){const raw=String(d.polygon_text).trim().split(/\s+/).filter(Boolean),boundary=[];if(raw.length<3||raw.length>200)return fail('O contorno do continente precisa ter entre 3 e 200 vértices.');for(const pair of raw){const parts=pair.split(',');if(parts.length!==2)return fail('Cada vértice do continente deve usar o formato x,y.');const x=Number(parts[0]),y=Number(parts[1]);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas do continente devem estar entre 0 e 1.');boundary.push({x,y});}regionData={generator:{kind:'continent',boundary,manual_geometry:true}};}
+    const id=uid();await env.DB.prepare('INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,parentId,name,level,style,safeText(d.description,3000),imageUrl,JSON.stringify(regionData),user.id).run();
+    await audit(env,user,'world_map',id,'world_map_created',{name,level,style,hasBoundary:Array.isArray(regionData.generator?.boundary)});return json({ok:true,id},201);
   }
   const worldMapUpdateMatch=path.match(/^\/api\/world\/maps\/([^/]+)$/);
   if(worldMapUpdateMatch&&method==='PATCH'){
@@ -2581,23 +2583,29 @@ async function api(request, env) {
     return json({ok:true,deletedCount,deletedMaps:deletedMapNames.slice(0,50)});
   }
   if(path==='/api/world/regions'&&method==='POST'){
-    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const mapId=safeText(d.map_id,80),name=safeText(d.name,100);if(!mapId||!name)return fail('Selecione o mapa e informe o nome da região.');
-    let polygon=[];try{if(Array.isArray(d.polygon))polygon=d.polygon.slice(0,200).map(p=>({x:clamp(Number(p.x)||0,0,1),y:clamp(Number(p.y)||0,0,1)}));else if(d.polygon_text)polygon=String(d.polygon_text).trim().split(/\s+/).slice(0,200).map(pair=>{const [x,y]=pair.split(',').map(Number);return{x:clamp(x||0,0,1),y:clamp(y||0,0,1)}}).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));}catch{}
-    const mapRow=await env.DB.prepare('SELECT region_data_json FROM world_maps WHERE id=?').bind(mapId).first();if(!mapRow)return fail('Mapa não encontrado.',404);
-    if(polygon.length<3){
-      const shapeRng=worldSeedRandom(`${mapId}:${name}`),meta=(()=>{try{return JSON.parse(mapRow.region_data_json||'{}')}catch{return {}}})();
-      const boundary=meta.generator?.boundary;
-      let cx=.18+shapeRng()*.64,cy=.18+shapeRng()*.64;
-      if(Array.isArray(boundary)&&boundary.length>=3){let tries=0;while(!worldPointInPolygon({x:cx,y:cy},boundary)&&tries<500){cx=.08+shapeRng()*.84;cy=.08+shapeRng()*.84;tries++;}}
-      polygon=worldMakeLandmass(shapeRng,cx,cy,.075+shapeRng()*.12,.075+shapeRng()*.12,10,.18);
-      if(Array.isArray(boundary)&&boundary.length>=3)polygon=worldClipConvex(polygon,boundary);
-      if(polygon.length<3)polygon=worldMakeLandmass(shapeRng,.5,.5,.06,.06,8,.12);
-    }
-    const id=uid();await env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,wealth,security,development,commerce,cost_of_living,crime,resources_text,government,currency,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,mapId,name,JSON.stringify(polygon),/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000)).run();
-    await audit(env,user,'world_region',id,'world_region_created',{mapId,name});return json({ok:true,id},201);
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),name=safeText(d.name,100);
+    if(!mapId||!name)return fail('Selecione o mapa e informe o nome do território.');
+    const mapRow=await env.DB.prepare('SELECT id,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();
+    if(!mapRow)return fail('Mapa não encontrado.',404);
+    let polygon=[];
+    if(d.polygon_text){const raw=String(d.polygon_text).trim().split(/\s+/).filter(Boolean);if(raw.length<3||raw.length>200)return fail('O contorno precisa ter entre 3 e 200 vértices.');for(const pair of raw){const parts=pair.split(',');if(parts.length!==2)return fail('Cada vértice deve usar o formato x,y.');const x=Number(parts[0]),y=Number(parts[1]);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas devem estar entre 0 e 1.');polygon.push({x,y});}}
+    else if(Array.isArray(d.polygon)){polygon=d.polygon.slice(0,200).map(p=>({x:Number(p?.x),y:Number(p?.y)}));if(polygon.length<3||polygon.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1||p.y<0||p.y>1))return fail('A geometria enviada é inválida.');}
+    if(!polygon.length){const shapeRng=worldSeedRandom(mapId+':'+name),meta=(()=>{try{return JSON.parse(mapRow.region_data_json||'{}')}catch{return {}}})();const boundary=meta.generator?.boundary;let cx=.18+shapeRng()*.64,cy=.18+shapeRng()*.64;if(Array.isArray(boundary)&&boundary.length>=3){let tries=0;while(!worldPointInPolygon({x:cx,y:cy},boundary)&&tries<500){cx=.08+shapeRng()*.84;cy=.08+shapeRng()*.84;tries++;}}polygon=worldMakeLandmass(shapeRng,cx,cy,.075+shapeRng()*.12,.075+shapeRng()*.12,10,.18);if(Array.isArray(boundary)&&boundary.length>=3)polygon=worldClipConvex(polygon,boundary);if(polygon.length<3)polygon=worldMakeLandmass(shapeRng,.5,.5,.06,.06,8,.12);}
+    const id=uid();await env.DB.prepare('INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,wealth,security,development,commerce,cost_of_living,crime,resources_text,government,currency,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,mapId,name,JSON.stringify(polygon),/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000)).run();
+    await audit(env,user,'world_region',id,'world_region_created',{mapId,name,vertices:polygon.length});return json({ok:true,id},201);
   }
   const worldRegionUpdateMatch=path.match(/^\/api\/world\/regions\/([^/]+)$/);
-  if(worldRegionUpdateMatch&&method==='PATCH'){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldRegionUpdateMatch[1]);const d=await bodyJson(request)||{};const name=safeText(d.name,100);if(!name)return fail('Informe o nome da região.');await env.DB.prepare(`UPDATE world_map_regions SET name=?,color=?,wealth=?,security=?,development=?,commerce=?,cost_of_living=?,crime=?,resources_text=?,government=?,currency=?,notes=? WHERE id=?`).bind(name,/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000),id).run();return json({ok:true});}
+  if(worldRegionUpdateMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldRegionUpdateMatch[1]),d=await bodyJson(request)||{},name=safeText(d.name,100);if(!name)return fail('Informe o nome do território.');
+    const existing=await env.DB.prepare('SELECT id,map_id,name,polygon_json FROM world_map_regions WHERE id=?').bind(id).first();if(!existing)return fail('Território não encontrado.',404);
+    const lockError=await adminEditLockError(env,user,'world_map',existing.map_id);if(lockError)return lockError;
+    let polygon=null;if(Object.prototype.hasOwnProperty.call(d,'polygon_text')){const raw=String(d.polygon_text||'').trim().split(/\s+/).filter(Boolean);if(raw.length<3||raw.length>200)return fail('O contorno precisa ter entre 3 e 200 vértices.');polygon=[];for(const pair of raw){const parts=pair.split(',');if(parts.length!==2)return fail('Cada vértice deve usar o formato x,y.');const x=Number(parts[0]),y=Number(parts[1]);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas devem estar entre 0 e 1.');polygon.push({x,y});}}
+    const color=/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',geometry=polygon?JSON.stringify(polygon):existing.polygon_json;
+    const update=await env.DB.prepare('UPDATE world_map_regions SET name=?,polygon_json=?,color=?,wealth=?,security=?,development=?,commerce=?,cost_of_living=?,crime=?,resources_text=?,government=?,currency=?,notes=? WHERE id=? AND map_id=?').bind(name,geometry,color,clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000),id,existing.map_id).run();
+    if(!(update.meta?.changes>0))return fail('O território mudou durante a edição. Atualize o mapa e tente novamente.',409);
+    await audit(env,user,'world_region',id,'world_region_updated',{mapId:existing.map_id,before:{name:existing.name,polygon_json:existing.polygon_json},after:{name,polygon_json:geometry},vertices:polygon?.length||null});return json({ok:true,vertices:polygon?.length||null});
+  }
   const worldRegionMatch=path.match(/^\/api\/world\/regions\/([^/]+)$/);
   if(worldRegionMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;await env.DB.prepare('DELETE FROM world_map_regions WHERE id=?').bind(decodeURIComponent(worldRegionMatch[1])).run();return json({ok:true});}
   if(path==='/api/world/biomes/generate'&&method==='POST'){
