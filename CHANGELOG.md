@@ -1,3 +1,12 @@
+## v0.21.2 — Etapa 6: limites de continentes e territórios
+
+- Exibição dos contornos dos continentes filhos no mapa-pai e na textura-base do globo.
+- Edição de um continente filho diretamente no mapa-pai, além da edição ao abrir o próprio continente.
+- Validação topológica de polígonos: rejeita áreas degeneradas, vértices repetidos e cruzamentos.
+- Territórios manuais e atualizados são validados contra o limite do continente pai.
+- Geração automática de territórios reduz progressivamente a forma para caber em limites côncavos.
+- Assets atualizados com cache-busting v0.21.2.
+
 ## v0.21.0 — Etapa 6: Editor de continentes e territórios
 
 - Criação manual de continentes com contorno geográfico opcional.
