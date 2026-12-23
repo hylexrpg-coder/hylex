@@ -34,5 +34,13 @@ assert.match(server,/observation_dc:null,investigation_dc:null,magic_dc:null/,'p
 assert.match(server,/map\(worldPlayerEntityView\)/);
 assert.match(server,/worldPlayerEcologyProfileView\(ep,visibleEntities\.get\(ep\.entity_id\)\)/);
 assert.match(server,/map\(worldPlayerResourceView\)/);
-assert.match(server,/map\(worldPlayerRewardView\)/);
+assert.match(server,/map\\(worldPlayerRewardView\\)/);
+
+// Hinted map layers may reveal a clue, but must not expose exact spatial geometry.
+assert.match(server,/x:null,y:null,visibility:'hinted'/,'hinted entities and settlements must not expose exact coordinates');
+assert.match(server,/influence_radius:null,visibility:'hinted'/,'hinted population groups must not expose exact influence radius');
+assert.match(server,/polygon_json:'\\[\\]',visibility:'hinted'/,'hinted special and cultural regions must not expose exact polygons');
+assert.match(server,/x:null,y:null,observation_dc:null/,'hinted discoveries must not expose exact coordinates');
+assert.doesNotMatch(server,/visibility:'hinted',x:[a-z]\\.x,y:[a-z]\\.y/,'no hinted layer may pass through exact x/y coordinates');
+
 console.log('world-visibility-contract: hinted payloads sanitized.');
