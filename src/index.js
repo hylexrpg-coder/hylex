@@ -941,6 +941,47 @@ async function adminEditLockError(env,user,targetType,targetId) {
   if(lock&&lock.holder_user_id!==user?.id)return fail(`Este registro está reservado para edição por ${lock.display_name}. A reserva expira automaticamente.`,423);
   return null;
 }
+
+// Resolve o mapa proprietário de um registro administrativo para aplicar o lock
+// do mapa de forma uniforme, inclusive em rotas que recebem apenas o ID do item.
+async function worldMapIdForAdminMutation(env,path,data={}) {
+  const supplied=safeText(data?.map_id,80);
+  if(supplied)return supplied;
+  const mapMatch=path.match(/^\\/api\\/world\\/maps\\/([^/]+)$/);
+  if(mapMatch)return decodeURIComponent(mapMatch[1]);
+  const specs=[
+    [/^\\/api\\/world\\/biomes\\/([^/]+)$/, 'world_map_biomes'],
+    [/^\\/api\\/world\\/populations\\/([^/]+)$/, 'world_population_regions'],
+    [/^\\/api\\/world\\/cultural-regions\\/([^/]+)$/, 'world_cultural_regions'],
+    [/^\\/api\\/world\\/special-regions\\/([^/]+)$/, 'world_special_regions'],
+    [/^\\/api\\/world\\/civilizations\\/([^/]+)$/, 'world_civilizations'],
+    [/^\\/api\\/world\\/civilization-stats\\/([^/]+)$/, 'world_civilizations'],
+    [/^\\/api\\/world\\/settlements\\/([^/]+)$/, 'world_settlements'],
+    [/^\\/api\\/world\\/rune-networks\\/([^/]+)$/, 'world_rune_networks'],
+    [/^\\/api\\/world\\/entities\\/([^/]+)(?:\\/advance-cycle)?$/, 'world_entities'],
+    [/^\\/api\\/world\\/discoveries\\/([^/]+)(?:\\/record)?$/, 'world_discoveries'],
+    [/^\\/api\\/world\\/regions\\/([^/]+)$/, 'world_map_regions'],
+    [/^\\/api\\/world\\/resources\\/([^/]+)(?:\\/harvest)?$/, 'world_resources'],
+    [/^\\/api\\/world\\/rewards\\/([^/]+)$/, 'world_rewards'],
+    [/^\\/api\\/world\\/encounters\\/([^/]+)(?:\\/resolve)?$/, 'world_encounters'],
+    [/^\\/api\\/world\\/markers\\/([^/]+)$/, 'world_map_markers'],
+    [/^\\/api\\/world\\/wars\\/([^/]+)(?:\\/status|\\/fronts)?$/, 'world_wars'],
+    [/^\\/api\\/world\\/political-relations\\/([^/]+)$/, 'world_political_relations']
+  ];
+  for(const [pattern,table] of specs){
+    const match=path.match(pattern);if(!match)continue;
+    const row=await env.DB.prepare(`SELECT map_id FROM ${table} WHERE id=?`).bind(decodeURIComponent(match[1])).first();
+    if(row?.map_id)return row.map_id;
+    if(table==='world_wars')return null;
+    break;
+  }
+  const frontMatch=path.match(/^\\/api\\/world\\/war-fronts\\/([^/]+)(?:\\/resolve)?$/);
+  if(frontMatch){
+    const row=await env.DB.prepare('SELECT w.map_id FROM world_war_fronts f JOIN world_wars w ON w.id=f.war_id WHERE f.id=?').bind(decodeURIComponent(frontMatch[1])).first();
+    return row?.map_id||null;
+  }
+  return null;
+}
 function stableAdminJson(value) {
   if(Array.isArray(value))return `[${value.map(stableAdminJson).join(',')}]`;
   if(value&&typeof value==='object')return `{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${stableAdminJson(value[k])}`).join(',')}}`;
@@ -2034,6 +2075,26 @@ async function api(request, env) {
   }
 
   const user = await getAuth(request, env);
+
+  // Toda mutação administrativa de conteúdo do Hylex World herda o lock do mapa.
+  // Ações de jogador (coleta e tentativa de exploração) não são edição administrativa.
+  if(user?.role==='master' && path.startsWith('/api/world/') && ['POST','PATCH','PUT','DELETE'].includes(method)
+    && !['/api/world/exploration/attempt'].includes(path)
+    && !/^\\/api\\/world\\/resources\\/[^/]+\\/harvest$/.test(path)
+    && !['/api/world/generator','/api/world/generator/preview'].includes(path)
+    && !/^\\/api\\/world\\/generator\\/preview\\/[^/]+$/.test(path)
+    && path!=='/api/world/maps' ) {
+    let mutationData={};
+    try{mutationData=await request.clone().json()||{};}catch{}
+    const mapId=await worldMapIdForAdminMutation(env,path,mutationData);
+    if(mapId){
+      const mapLockError=await adminEditLockError(env,user,'world_map',mapId);
+      if(mapLockError)return mapLockError;
+    }else if(!/^\\/api\\/world\\/maps\\/[^/]+$/.test(path)){
+      return fail('Não foi possível identificar o mapa desta alteração para validar a reserva de edição. Atualize o mapa e tente novamente.',409);
+    }
+  }
+
   if (path === '/api/admin/module-diagnostics' && method === 'GET') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
     const checks = [
