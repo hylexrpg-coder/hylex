@@ -14,6 +14,7 @@
 - O globo D3 de fallback projeta células climáticas sobre a esfera e limita a renderização ao hemisfério visível.
 - Os rasters convertidos em Canvas são armazenados em cache por camada, evitando reconstrução a cada quadro.
 - O seletor fica desabilitado quando o mapa não declara o modelo climático v2.
+- Uma legenda contextual explica a escala e como interpretar direção/intensidade.
 
 ## Compatibilidade
 O decoder aceita mapas físicos v7/v8. Os campos climáticos adicionais são opcionais; mapas antigos continuam com as camadas que possuem. A ausência de campos sazonais ou de correntes não invalida o terreno.
