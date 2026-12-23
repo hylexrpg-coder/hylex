@@ -1428,7 +1428,7 @@ function worldMapOverlaySvg(map,regions=[],markers=[],biomes=[],specialRegions=[
   const markerMarkup=markers.map(m=>`<circle cx="${Number(m.x)*1000}" cy="${Number(m.y)*560}" r="9" fill="${m.kind==='war'?'#ff4545':m.kind==='entity'?'#ef7676':m.kind==='discovery'?'#b99aff':m.kind==='rune'?'#7de0d2':'#f6c96d'}" stroke="#182333" stroke-width="4"/>`).join('');
   return `<svg id="world-map-svg" class="world-map-overlay" viewBox="${x} ${y} ${w} ${h}" aria-label="Regiões, biomas e pontos de ${esc(map?.name||'mapa')}"><rect width="1000" height="560" fill="transparent" pointer-events="all"/>${regionShapes}${biomeMarkup}${specialMarkup}${regionLabels}${markerMarkup}</svg>`;
 }
-function worldGeneratorPreparedKey(payload){return ['seed','name','scale','density','geography','biome_mix','extent_value','extent_unit'].map(key=>String(payload[key]??'')).join('|')+'|modules:'+JSON.stringify(payload.module_seed_revisions||{});}
+function worldGeneratorPreparedKey(payload){return ['seed','name','scale','density','geography','biome_mix','extent_value','extent_unit'].map(key=>String(payload[key]??'')).join('|')+'|modules:'+JSON.stringify(Object.fromEntries(Object.entries(payload.module_seed_revisions||{}).sort(([a],[b])=>a.localeCompare(b))));}
 function worldGeneratorProgressMarkup(progress={}){
   const percent=Math.max(0,Math.min(100,Number(progress.percent)||0));
   const phase=progress.phase||'local';
@@ -1463,7 +1463,7 @@ function worldGeneratorPreviewMarkup(data,previewId='',revisions={}){
   const allBiomes=(data.landmasses||[]).flatMap(l=>[...(l.biomes||[]),...(l.territories||[]).flatMap(t=>t.biomes||[])].map(b=>({...b,polygon_json:JSON.stringify(b.polygon)})));
   const extentValue=Number(data.extent?.value||0).toLocaleString('pt-BR');
   const extentUnit=({'km':'km','million-km':'milhões de km','au':'UA','light-year':'anos-luz'})[data.extent?.unit]||'km';
-  const previewMap={name:data.name,level:'world',region_data_json:JSON.stringify({generator:{version:8,algorithm:'HYLEX-WORLD-ENGINE-8',seed:data.seed,scale:data.scale,density:data.density,geography:data.geography},physical:data.physical})};
+  const previewMap={name:data.name,level:'world',region_data_json:JSON.stringify({generator:{version:12,algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS',seed:data.seed,module_seeds:data.moduleSeeds?.modules||{},scale:data.scale,density:data.density,geography:data.geography},physical:data.physical})};
   const moduleOptions=[['geology','Geologia'],['hydrology','Hidrologia'],['climate','Clima'],['continents','Continentes'],['territories','Territórios'],['geographic_regions','Regiões geográficas'],['biomes','Biomas'],['settlements','Assentamentos']];
   return `<div class="world-preview-summary"><div><span class="eyebrow">PRÉVIA PROCEDURAL · HYLEX MAPS</span><strong>${esc(data.name)}</strong><small>${esc(data.scaleLabel)} · ${data.summary.continents||data.summary.landmasses} continentes · ${data.summary.islands||0} ilhas · ${data.summary.territories} países / reinos · ${data.summary.biomes||0} zonas de bioma · ${data.summary.plates||0} placas tectônicas · ${data.summary.riverSegments||0} redes fluviais · malha ${esc(data.summary.grid||'')} · extensão ${extentValue} ${extentUnit}</small></div><span class="badge gold">Seed ${esc(data.seed)}</span></div>${worldMapExplorerMarkup(previewMap,topRegions,allRegions,[],allBiomes)}<section class="world-generation-review"><div><strong>Revisar módulos antes de aprovar</strong><small>Regenerar um módulo também atualiza automaticamente os módulos que dependem dele. A seed principal permanece igual.</small></div><div class="world-generation-module-actions"><select data-world-module-select aria-label="Módulo para regenerar">${moduleOptions.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><button type="button" class="btn secondary" data-world-module-regenerate>↻ Regenerar módulo</button><button type="button" class="btn danger" data-world-preview-discard>Descartar prévia</button></div><small class="hint">Prévia pendente · ${Object.entries(revisions||{}).filter(([,v])=>Number(v)>0).length} módulo(s) com revisão alterada.</small></section><p class="hint">A prévia ainda não cria o mundo. Após revisar o mapa e os módulos, use “Aprovar e criar mundo” no formulário.</p>`;
 }
@@ -2663,7 +2663,7 @@ document.addEventListener('submit', async event => {
   } catch(error){
     if(form.getAttribute('id')==='setup-form'){const box=$('#setup-error');if(box)box.innerHTML=`<div class="notice" role="alert"><strong>Não foi possível criar a conta.</strong><br>${esc(error.message)}<br><small>Confira também o estado de BOOTSTRAP_SECRET mostrado acima.</small></div>`;}
     else toast(error.message,true);
-  } finally {if(submit){submit.disabled=false;submit.textContent=form.getAttribute('id')==='setup-form'?'Criar administrador':(form.getAttribute('id')==='login-form'?'Entrar':(form.getAttribute('id')==='world-generator-form'?'✦ Gerar mundo completo':'Salvar'));}}
+  } finally {if(submit){submit.disabled=false;submit.textContent=form.getAttribute('id')==='setup-form'?'Criar administrador':(form.getAttribute('id')==='login-form'?'Entrar':(form.getAttribute('id')==='world-generator-form'?'✓ Aprovar e criar mundo':'Salvar'));}}
 });
 
 document.addEventListener('change', event => {
