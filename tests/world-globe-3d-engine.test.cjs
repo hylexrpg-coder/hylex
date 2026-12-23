@@ -81,4 +81,10 @@ const workerClimateEnd = climateWorker.indexOf('const physical={version:8', work
 assert.ok(serverClimateStart >= 0 && workerClimateStart >= 0, 'server and worker must expose the climate v2 block');
 assert.equal(serverGenerator.slice(serverClimateStart, serverClimateEnd), climateWorker.slice(workerClimateStart, workerClimateEnd), 'server and worker climate calculations must stay identical');
 
+
+assert.match(serverGenerator, /oceanCurrentDirection','oceanCurrentStrength'/, 'prepared-world validation must validate optional ocean current rasters');
+assert.match(serverGenerator, /seasonalTemperature\)!==undefined[\s\S]{0,500}bytes\.length!==N\*4/, 'prepared-world validation must validate four seasonal temperature grids');
+assert.match(serverGenerator, /seasonalTemperature:features\.seasonalTemperature/, 'prepared-world validation must preserve seasonal temperatures when sanitizing the physical payload');
+assert.match(serverGenerator, /oceanCurrentDirection:features\.oceanCurrentDirection,oceanCurrentStrength:features\.oceanCurrentStrength/, 'prepared-world validation must preserve both ocean current rasters');
+
 console.log('Hylex Maps 3D engine and climate static contract tests passed.');
