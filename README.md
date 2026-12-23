@@ -1,4 +1,20 @@
-# Hylex Verse RPG Manager — v0.17.3
+# Hylex Verse RPG Manager — v0.25.2
+
+## v0.25.2 — Auditoria da Etapa 11 (em andamento)
+- Corrige a criação de trabalhos BioMend sem biomas: o trabalho vazio agora é persistido como concluído, sem ocupar o índice de trabalho ativo.
+- Torna a inicialização concorrente do BioMend tolerante ao índice único por mapa.
+- Sanitiza payloads `hinted` de entidades, ecologia, recursos e recompensas para não revelar identidade, ameaça, população, dieta, estoques ou detalhes ocultos.
+- Remove valores de dificuldade das descobertas do payload de jogador.
+- Adiciona teste de regressão de privacidade e inclui-o na suíte estática.
+- Atualiza contratos de renderização, relevo e clima para refletir o código atual e suas limitações.
+- Nenhuma migration foi aplicada; nenhuma implantação ou publicação foi realizada.
+
+## v0.25.1 — Correções de validação e preparação das Etapas 10–12
+- Documenta a convenção canônica de coordenadas normalizadas para pontos e polígonos geográficos.
+- Corrige o padrão de teste dos três presets de densidade do globo.
+- Inclui os contratos de geração e geometria física no comando `npm run test:static`.
+- Registra as Etapas 11 (auditoria integral de requisitos versus código) e 12 (aplicação local e validação prática final).
+- Nenhuma migration foi aplicada e nenhuma implantação foi realizada.
 
 ## v0.16.3 — Hylex Maps: audit final, map-tree integrity and honest generation progress (Etapa 1)
 
