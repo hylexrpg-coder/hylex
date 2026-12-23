@@ -4051,6 +4051,8 @@ async function api(request, env) {
   if(path==='/api/admin/roles'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};
     const id=safeText(d.id,80)||uid(),name=safeText(d.name,80),category=['administrative','hierarchical','functional'].includes(d.category)?d.category:'functional';
+    const existingRole=await env.DB.prepare('SELECT id FROM hv_roles WHERE id=?').bind(id).first();
+    if(existingRole){const lockError=await adminEditLockError(env,user,'role',id);if(lockError)return lockError;}
     const modeScope=['scene','card','both'].includes(d.mode_scope)?d.mode_scope:'both';
     if(!name)return fail('Informe o nome do cargo.');
     if(category==='administrative')return fail('Cargos administrativos da plataforma não podem ser criados aqui. O Mestre é definido pela conta.');
@@ -4166,6 +4168,7 @@ async function api(request, env) {
     if(!name)return fail('Informe o nome do cargo.');
     const existingRole=await env.DB.prepare('SELECT id,category FROM hv_roles WHERE id=? OR name=? COLLATE NOCASE ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END LIMIT 1').bind(requestedId,name,requestedId).first();
     if(existingRole?.category==='functional')return fail('Cargos funcionais não devem ser cadastrados pela folha salarial. Use Cargos e permissões.');
+    if(existingRole){const lockError=await adminEditLockError(env,user,'role',existingRole.id);if(lockError)return lockError;}
     const id=existingRole?.id||requestedId;
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO hv_roles(id,name,description,category,mode_scope,organization_key,hierarchy_order,display_section,is_functional,daily_salary,stack_salary,active) VALUES(?,?,'Cargo remunerado do HAREX BANK.','hierarchical','card','card',?,?,0,?,?,1)
