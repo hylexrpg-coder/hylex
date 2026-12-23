@@ -15,7 +15,7 @@ vm.createContext(context);
 vm.runInContext(server.slice(start,end),context);
 (async()=>{
   assert.equal(await context.worldMapIdForAdminMutation(context.env,'/api/world/regions',{map_id:'map-from-body'}),'map-from-body');
-  assert.equal(await context.worldMapIdForAdminMutation(context.env,'/api/world/maps/map-42',{}),'map-42');
+  assert.equal(await context.worldMapIdForAdminMutation(context.env,'/api/world/maps/map-42',{map_id:'wrong-map'}),'map-42','map path must be authoritative over client-supplied map_id');
   const cases=[
     ['/api/world/biomes/biome-1','world_map_biomes'],
     ['/api/world/populations/pop-1','world_population_regions'],
@@ -39,11 +39,11 @@ vm.runInContext(server.slice(start,end),context);
   ];
   for(const [path,table] of cases){
     queries.length=0;
-    assert.equal(await context.worldMapIdForAdminMutation(context.env,path,{}),'map-locked',path+' should resolve its owning map');
+    assert.equal(await context.worldMapIdForAdminMutation(context.env,path,{map_id:'wrong-map'}),'map-locked',path+' should resolve its owning map instead of trusting client map_id');
     assert.ok(queries.some(q=>q.sql.includes('FROM '+table)),path+' should query '+table);
   }
   queries.length=0;
-  assert.equal(await context.worldMapIdForAdminMutation(context.env,'/api/world/war-fronts/front-1/resolve',{}),'map-locked');
+  assert.equal(await context.worldMapIdForAdminMutation(context.env,'/api/world/war-fronts/front-1/resolve',{map_id:'wrong-map'}),'map-locked');
   assert.ok(queries.some(q=>q.sql.includes('JOIN world_wars')));
   const guard=server.slice(server.indexOf('// Toda mutação administrativa de conteúdo do Hylex World'),server.indexOf("if (path === '/api/admin/module-diagnostics'",server.indexOf('// Toda mutação administrativa de conteúdo do Hylex World')));
   assert.match(guard,/adminEditLockError\(env,user,'world_map',mapId\)/);
