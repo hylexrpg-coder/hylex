@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.25.6 — Validação do mapa proprietário nos locks
+- Prioriza o `map_id` persistido do registro ao validar mutações por ID, sem confiar em um `map_id` enviado pelo cliente.
+- Mantém o `map_id` do payload apenas para operações de criação/geração que ainda não possuem registro proprietário.
+- Amplia o teste de regressão para tentar adulterar o mapa enviado em operações de atualização/exclusão.
+
+
 ## v0.25.5 — Reversão integral de mapas
 - Corrige a comparação dos snapshots de reversão para incluir `region_data_json`.
 - Restaura o contorno e os metadados geográficos ao reverter uma edição de mapa.
