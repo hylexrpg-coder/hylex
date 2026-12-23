@@ -5,7 +5,7 @@
 - Disponíveis temperatura anual, primavera, verão, outono, inverno, precipitação, umidade, ventos e correntes oceânicas.
 - Rasters climáticos são decodificados de forma opcional, mantendo compatibilidade com mapas antigos sem os novos campos.
 - Camadas renderizadas no mapa 2D, no globo D3 de fallback e na textura transparente do globo WebGL.
-- Adicionado cache de raster e estilos responsivos para o controle de clima.
+- Adicionado cache de raster, legenda contextual e estilos responsivos para o controle de clima.
 - Testes estáticos de contrato ampliados; suíte Node não executada nesta sessão.
 - Nenhuma migration D1.
 
