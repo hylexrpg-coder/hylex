@@ -134,6 +134,20 @@ for (const density of ['compact', 'standard', 'vast']) {
     /Campo de corrente oceânica inválido/i,
     `${density}: API rejects malformed ocean-current raster`
   );
+  const missingWind = JSON.parse(JSON.stringify(result));
+  delete missingWind.physical.windClimate;
+  assert.throws(
+    () => server.generateHylexWorld({ ...payload, precomputedGeneration: missingWind }),
+    /Campo climático inválido.*windClimate/i,
+    `${density}: API rejects a missing required wind-climate raster`
+  );
+  const malformedClimateParameters = JSON.parse(JSON.stringify(result));
+  malformedClimateParameters.physical.climateParameters.seasons = 3;
+  assert.throws(
+    () => server.generateHylexWorld({ ...payload, precomputedGeneration: malformedClimateParameters }),
+    /Parâmetros do modelo climático v2 inválidos/i,
+    `${density}: API rejects inconsistent climate-model metadata`
+  );
 }
 
 for (const geography of ['islands', 'supercontinent']) {
