@@ -23,6 +23,9 @@ assert.match(server,/cursor_id=\?,processed=\?/,'BioMend must persist its cursor
 assert.match(server,/INSERT OR IGNORE INTO world_biomend_findings/,'repeated batches must not duplicate findings');
 assert.match(server,/EXISTS\(SELECT 1 FROM world_biomend_findings WHERE id=\? AND status='pending'\)/,'restoration changes must require a pending approved finding');
 assert.match(server,/world_biomend_completed/,'completed diagnoses must be audited');
+assert.match(server,/b\.climate_class/,'ecology cycles should read biome climate classification');
+assert.match(server,/const seasonalStress=Math\.max\(0,seasonality-60\)/,'ecology cycles should account for seasonal stress');
+assert.match(server,/for\(let offset=0;offset<statements\.length;offset\+=80\)/,'ecology persistence should use bounded D1 batches');
 assert.match(migration,/idx_world_biomend_one_active_job/,'only one active BioMend job should exist per map');
 assert.match(migration,/UNIQUE\(job_id,biome_id\)/,'findings must be idempotent per biome and job');
 assert.match(app,/data-world-biomend-start/,'UI should start a BioMend diagnosis');
