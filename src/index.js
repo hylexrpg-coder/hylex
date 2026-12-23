@@ -329,6 +329,16 @@ function worldNormalizeModuleSeedRevisions(value={}) {
   }
   return revisions;
 }
+function worldWithModuleSeedRevisions(revisions,callback){
+  const previous=WORLD_MODULE_SEED_REVISIONS;
+  WORLD_MODULE_SEED_REVISIONS=worldNormalizeModuleSeedRevisions(revisions);
+  try{return callback();}finally{WORLD_MODULE_SEED_REVISIONS=previous;}
+}
+function worldModuleSeedRevisionsFromManifest(manifest={}){
+  const revisions={};
+  for(const [key,entry] of Object.entries(manifest||{})){const revision=Number(entry?.revision||0);if(Number.isInteger(revision)&&revision>0)revisions[key]=revision;}
+  return worldNormalizeModuleSeedRevisions(revisions);
+}
 function worldModuleSeed(rootSeed, module, scope = 'world') {
   const key = String(module || '');
   if (!Object.prototype.hasOwnProperty.call(WORLD_SEED_MODULES, key)) throw new Error('Módulo de seed desconhecido.');
@@ -1392,6 +1402,9 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
   }
   const primaryCivilization=civilizations[0]||null;if(primaryCivilization){const majority=populations.find(population=>['majority','indigenous'].includes(population.distribution_type)&&(primaryCivilization.civilization_type==='underground'||population.race===primaryCivilization.species));if(majority){majority.civilization_id=primaryCivilization.id;if(primaryCivilization.civilization_type==='underground'){majority.race=primaryCivilization.species;majority.subrace='Anão Subterrâneo';majority.distribution_type='indigenous';}}}
   return {civilizations,settlements,networks,nodes,entities,discoveries,populations,culturalRegions};
+}
+function worldGenerateTerritoryLoreWithRevisions(seed,mapId,regionId,territory,biomes,createdBy,raceCatalog,revisions={}){
+  return worldWithModuleSeedRevisions(revisions,()=>worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes,createdBy,raceCatalog));
 }
 function worldLoreInsertStatements(env,lore,createdBy){
   const out=[];
