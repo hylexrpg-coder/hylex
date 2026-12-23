@@ -5,7 +5,7 @@ const src=fs.readFileSync('src/index.js','utf8');
 const worker=fs.readFileSync('public/world-generator.worker.js','utf8');
 const app=fs.readFileSync('public/app.js','utf8');
 const manifest="peoples: ['territories', 'biomes']";
-const civManifest="civilizations: ['territories', 'settlements', 'peoples']";
+const civManifest="civilizations: ['territories']";
 assert.ok(src.includes(manifest)&&src.includes(civManifest),'manifesto do servidor');
 assert.ok(worker.includes(manifest)&&worker.includes(civManifest),'manifesto do Worker');
 assert.ok(src.includes("worldModuleSeed(seed,'peoples',territory.seed_scope||territory.name)"),'seed independente de povos com escopo por continente e território');
