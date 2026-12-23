@@ -87,6 +87,8 @@ assert.ok(serverGenerator.includes('function worldV8ValidateClimateContract(phys
 assert.ok(climateWorker.includes('function worldV8ValidateClimateContract(physical,N)'), 'worker must enforce the same complete v2 climate payload contract');
 const climateContract = source => source.slice(source.indexOf('function worldV8ValidateClimateContract('), source.indexOf('function worldV8ValidatePreparedWorld('));
 assert.equal(climateContract(serverGenerator), climateContract(climateWorker), 'server and worker climate payload validation must remain identical');
+assert.match(serverGenerator, /hasV2Fields=\['seasonalTemperature','windClimate','oceanCurrentDirection','oceanCurrentStrength','climateParameters'\]/, 'v2-only rasters must not bypass model identity validation');
+assert.match(climateWorker, /hasV2Fields=\['seasonalTemperature','windClimate','oceanCurrentDirection','oceanCurrentStrength','climateParameters'\]/, 'worker must reject v2 rasters without their model identity');
 assert.ok(serverGenerator.includes('worldV8ValidateClimateContract(prepared.physical,N)'), 'server must validate climate fields before accepting prepared payloads');
 assert.ok(climateWorker.includes('worldV8ValidateClimateContract(prepared.physical,N)'), 'worker must validate climate fields before accepting prepared worlds');
 assert.match(serverGenerator, /if\(prepared\.physical\.seasonalTemperature!==undefined\)\{[\s\S]{0,500}bytes\.length!==N\*4/, 'prepared-world validation must validate four seasonal temperature grids');
