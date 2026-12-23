@@ -1,5 +1,15 @@
 # Changelog — Hylex Verse RPG Manager
 
+## v0.18.2 — Etapa 3: correções de direção e persistência climática (em validação)
+- Corrigida a compactação dos quatro setores de direção dos ventos; os quatro rumos agora permanecem distintos no raster consumido pelo mapa.
+- Corrigida a validação da prévia no servidor: os quatro rasters sazonais são conferidos com tamanho 4N e preservados no payload físico final.
+- Rasters de direção e intensidade das correntes oceânicas agora são validados e preservados durante a sanitização do payload.
+- Worker e servidor mantêm paridade exata no bloco climático.
+- Adicionados cenários numéricos controlados para inversão sazonal hemisférica, média anual simétrica e faixa válida das correntes.
+- Adicionado comando `npm run test:static` para executar as verificações estáticas do motor e do globo.
+- Nenhuma migration D1; sem merge, deploy ou publicação.
+
+
 ## v0.18.1 — Etapa 3: Camadas climáticas no Hylex Maps (em andamento)
 - Adicionado seletor de camadas climáticas ao explorador cartográfico.
 - Disponíveis temperatura anual, primavera, verão, outono, inverno, precipitação, umidade, ventos e correntes oceânicas.
