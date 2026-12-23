@@ -1,5 +1,16 @@
 # Changelog — Hylex Verse RPG Manager
 
+## v0.19.0 — Etapa 4: Sistema de Seeds por Módulo
+- Criado contrato determinístico v1 para derivar seeds por módulo e escopo sem alterar a seed principal.
+- Registradas dependências entre geologia, hidrologia, clima, continentes, territórios, regiões geográficas, biomas, assentamentos, civilizações, ecologia, culturas e descobertas.
+- Servidor e Worker compartilham a mesma derivação; a validação do servidor recalcula o manifesto e não confia em valores enviados pelo cliente.
+- Separados streams de geração para geologia, clima, biomas, nomes continentais, territórios, regiões geográficas, âncoras de assentamentos e lore inicial.
+- Manifesto persistido nos metadados do mundo principal e dos mapas-filhos; mundos antigos permanecem compatíveis.
+- Incluído teste estático do contrato e da paridade servidor/Worker.
+- Nenhuma migration D1; sem merge, deploy ou publicação. Execução Node e validação visual ficam para o fechamento do roadmap.
+
+# Changelog — Hylex Verse RPG Manager
+
 ## v0.18.3 — Etapa 3: integridade do motor climático (implementação concluída)
 - Reforçada a identidade do modelo climático: versões desconhecidas são rejeitadas e rasters exclusivos do v2 não podem ser aceitos com identificador removido ou alterado.
 - Mantida a compatibilidade com payloads físicos v8 legados que não possuem os campos exclusivos do modelo v2.
