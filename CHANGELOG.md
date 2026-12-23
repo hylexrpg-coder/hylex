@@ -1,3 +1,11 @@
+## v0.22.0 — Etapa 7: cidades e assentamentos
+
+- Cadastro de assentamentos com coordenadas geográficas normalizadas opcionais.
+- Validação no servidor para impedir pontos fora do território selecionado.
+- Edição de posição, território e vínculo com civilização, preservando o ID do assentamento.
+- Auditoria de alterações geográficas e teste de contrato estático.
+- Sem migration nova; assets atualizados com cache-busting v0.22.0.
+
 ## v0.21.3 — Etapa 6: refinamento da interação móvel
 
 - Modo de desenho captura os gestos de toque para registrar e ajustar vértices sem deslocar a página acidentalmente.
