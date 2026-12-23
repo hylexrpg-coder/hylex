@@ -947,26 +947,29 @@ async function adminEditLockError(env,user,targetType,targetId) {
 async function worldMapIdForAdminMutation(env,path,data={}) {
   const supplied=safeText(data?.map_id,80);
   if(supplied)return supplied;
-  const mapMatch=path.match(/^\\/api\\/world\\/maps\\/([^/]+)$/);
+  const mapMatch=path.match(/^\/api\/world\/maps\/([^/]+)$/);
   if(mapMatch)return decodeURIComponent(mapMatch[1]);
   const specs=[
-    [/^\\/api\\/world\\/biomes\\/([^/]+)$/, 'world_map_biomes'],
-    [/^\\/api\\/world\\/populations\\/([^/]+)$/, 'world_population_regions'],
-    [/^\\/api\\/world\\/cultural-regions\\/([^/]+)$/, 'world_cultural_regions'],
-    [/^\\/api\\/world\\/special-regions\\/([^/]+)$/, 'world_special_regions'],
-    [/^\\/api\\/world\\/civilizations\\/([^/]+)$/, 'world_civilizations'],
-    [/^\\/api\\/world\\/civilization-stats\\/([^/]+)$/, 'world_civilizations'],
-    [/^\\/api\\/world\\/settlements\\/([^/]+)$/, 'world_settlements'],
-    [/^\\/api\\/world\\/rune-networks\\/([^/]+)$/, 'world_rune_networks'],
-    [/^\\/api\\/world\\/entities\\/([^/]+)(?:\\/advance-cycle)?$/, 'world_entities'],
-    [/^\\/api\\/world\\/discoveries\\/([^/]+)(?:\\/record)?$/, 'world_discoveries'],
-    [/^\\/api\\/world\\/regions\\/([^/]+)$/, 'world_map_regions'],
-    [/^\\/api\\/world\\/resources\\/([^/]+)(?:\\/harvest)?$/, 'world_resources'],
-    [/^\\/api\\/world\\/rewards\\/([^/]+)$/, 'world_rewards'],
-    [/^\\/api\\/world\\/encounters\\/([^/]+)(?:\\/resolve)?$/, 'world_encounters'],
-    [/^\\/api\\/world\\/markers\\/([^/]+)$/, 'world_map_markers'],
-    [/^\\/api\\/world\\/wars\\/([^/]+)(?:\\/status|\\/fronts)?$/, 'world_wars'],
-    [/^\\/api\\/world\\/political-relations\\/([^/]+)$/, 'world_political_relations']
+    [/^\/api\/world\/biomes\/([^/]+)$/, 'world_map_biomes'],
+    [/^\/api\/world\/populations\/([^/]+)$/, 'world_population_regions'],
+    [/^\/api\/world\/cultural-regions\/([^/]+)$/, 'world_cultural_regions'],
+    [/^\/api\/world\/special-regions\/([^/]+)$/, 'world_special_regions'],
+    [/^\/api\/world\/civilizations\/([^/]+)$/, 'world_civilizations'],
+    [/^\/api\/world\/civilization-stats\/([^/]+)$/, 'world_civilizations'],
+    [/^\/api\/world\/settlements\/([^/]+)$/, 'world_settlements'],
+    [/^\/api\/world\/rune-networks\/([^/]+)$/, 'world_rune_networks'],
+    [/^\/api\/world\/entities\/([^/]+)(?:\/advance-cycle)?$/, 'world_entities'],
+    [/^\/api\/world\/discoveries\/([^/]+)(?:\/record)?$/, 'world_discoveries'],
+    [/^\/api\/world\/regions\/([^/]+)$/, 'world_map_regions'],
+    [/^\/api\/world\/resources\/([^/]+)(?:\/harvest)?$/, 'world_resources'],
+    [/^\/api\/world\/rewards\/([^/]+)$/, 'world_rewards'],
+    [/^\/api\/world\/encounters\/([^/]+)(?:\/resolve)?$/, 'world_encounters'],
+    [/^\/api\/world\/markers\/([^/]+)$/, 'world_map_markers'],
+    [/^\/api\/world\/wars\/([^/]+)(?:\/status|\/fronts)?$/, 'world_wars'],
+    [/^\/api\/world\/war-fronts\/([^/]+)\/fronts$/, 'world_wars'],
+    [/^\/api\/world\/biomend\/([^/]+)\/step$/, 'world_biomend_jobs'],
+    [/^\/api\/world\/biomend\/findings\/([^/]+)\/(?:apply|dismiss)$/, 'world_biomend_findings'],
+    [/^\/api\/world\/political-relations\/([^/]+)$/, 'world_political_relations']
   ];
   for(const [pattern,table] of specs){
     const match=path.match(pattern);if(!match)continue;
@@ -975,7 +978,7 @@ async function worldMapIdForAdminMutation(env,path,data={}) {
     if(table==='world_wars')return null;
     break;
   }
-  const frontMatch=path.match(/^\\/api\\/world\\/war-fronts\\/([^/]+)(?:\\/resolve)?$/);
+  const frontMatch=path.match(/^\/api\/world\/war-fronts\/([^/]+)(?:\/resolve)?$/);
   if(frontMatch){
     const row=await env.DB.prepare('SELECT w.map_id FROM world_war_fronts f JOIN world_wars w ON w.id=f.war_id WHERE f.id=?').bind(decodeURIComponent(frontMatch[1])).first();
     return row?.map_id||null;
@@ -2080,9 +2083,9 @@ async function api(request, env) {
   // Ações de jogador (coleta e tentativa de exploração) não são edição administrativa.
   if(user?.role==='master' && path.startsWith('/api/world/') && ['POST','PATCH','PUT','DELETE'].includes(method)
     && !['/api/world/exploration/attempt'].includes(path)
-    && !/^\\/api\\/world\\/resources\\/[^/]+\\/harvest$/.test(path)
+    && !/^\/api\/world\/resources\/[^/]+\/harvest$/.test(path)
     && !['/api/world/generator','/api/world/generator/preview'].includes(path)
-    && !/^\\/api\\/world\\/generator\\/preview\\/[^/]+$/.test(path)
+    && !/^\/api\/world\/generator\/preview\/[^/]+$/.test(path)
     && path!=='/api/world/maps' ) {
     let mutationData={};
     try{mutationData=await request.clone().json()||{};}catch{}
@@ -2090,7 +2093,7 @@ async function api(request, env) {
     if(mapId){
       const mapLockError=await adminEditLockError(env,user,'world_map',mapId);
       if(mapLockError)return mapLockError;
-    }else if(!/^\\/api\\/world\\/maps\\/[^/]+$/.test(path)){
+    }else if(!/^\/api\/world\/maps\/[^/]+$/.test(path)){
       return fail('Não foi possível identificar o mapa desta alteração para validar a reserva de edição. Atualize o mapa e tente novamente.',409);
     }
   }
