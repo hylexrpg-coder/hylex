@@ -1,13 +1,18 @@
 # Hylex Verse RPG Manager — v0.25.2
 
 ## v0.25.2 — Auditoria da Etapa 11 (em andamento)
-- Corrige a criação de trabalhos BioMend sem biomas: o trabalho vazio agora é persistido como concluído, sem ocupar o índice de trabalho ativo.
-- Torna a inicialização concorrente do BioMend tolerante ao índice único por mapa.
-- Sanitiza payloads `hinted` de entidades, ecologia, recursos e recompensas para não revelar identidade, ameaça, população, dieta, estoques ou detalhes ocultos.
-- Remove valores de dificuldade das descobertas do payload de jogador.
-- Adiciona teste de regressão de privacidade e inclui-o na suíte estática.
-- Atualiza contratos de renderização, relevo e clima para refletir o código atual e suas limitações.
-- Nenhuma migration foi aplicada; nenhuma implantação ou publicação foi realizada.
+- Corrige jobs BioMend vazios e inicialização concorrente.
+- Sanitiza dados `hinted` de entidades, ecologia, recursos, recompensas e descobertas.
+- Impede sobreposição/contensão de territórios e respeita locks/auditoria em operações geográficas.
+- Preserva contenção dos territórios ao editar fronteiras continentais e evita sobreposição entre continentes irmãos.
+- Corrige seeds de lore: escopo por continente+território e revisões aplicadas também a assentamentos, povos, civilizações, ecologia, culturas e descobertas.
+- Alinha dependências de módulos na interface, servidor e Worker.
+- Gera povos e culturas transregionais sem vínculo obrigatório a país/civilização.
+- Gera regiões especiais com seed própria e mostra as camadas de lore na prévia antes da aprovação.
+- A aprovação confere fingerprint do lore e recupera prévias/mundos parciais quando um lote D1 falha.
+- Agrega populações, culturas e regiões especiais no mapa-múndi; descobertas `hinted` aparecem como pistas.
+- A suíte estática lista 17 testes CJS; foram feitas verificações sintáticas e harnesses V8 isolados, não execução Node nativo.
+- Nenhuma migration aplicada; nenhuma ação local solicitada; sem merge, deploy ou workflow.
 
 ## v0.25.1 — Correções de validação e preparação das Etapas 10–12
 - Documenta a convenção canônica de coordenadas normalizadas para pontos e polígonos geográficos.
