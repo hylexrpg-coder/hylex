@@ -3,6 +3,14 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const server=fs.readFileSync('src/index.js','utf8');
 function route(start,end){const a=server.indexOf(start);assert(a>=0,'route start exists: '+start);const b=server.indexOf(end,a);assert(b>a,'route end exists: '+end);return server.slice(a,b);}
+const lockList=route("if(path==='/api/admin/edit-locks'&&method==='GET')","if(path==='/api/admin/edit-locks'&&method==='POST')");
+assert.match(lockList,/SELECT l\.id,l\.target_type,l\.target_id,l\.holder_user_id,l\.expires_at/,'lock list should return only fields required by the UI');
+assert(!/SELECT l\.\*/.test(lockList),'lock list must not expose all lock columns');
+assert(!lockList.includes('lock_token'),'lock list must not expose lock tokens');
+const lockAcquire=route("if(path==='/api/admin/edit-locks'&&method==='POST')","const adminLockMatch");
+assert.match(lockAcquire,/SELECT l\.id,l\.target_type,l\.target_id,l\.holder_user_id,l\.expires_at/,'lock acquisition response should return only UI fields');
+assert(!/SELECT l\.\*/.test(lockAcquire),'lock acquisition response must not expose all lock columns');
+assert(!lockAcquire.includes('lock_token'),'lock acquisition response must not expose lock tokens');
 const scene=route("const adminPlayerSceneMatch","if (path === '/api/admin/players' && method === 'POST')");
 assert.match(scene,/adminEditLockError\(env,user,'user',playerId\)/,'editing a player Scene profile must respect the account lock');
 const reset=route("const temporaryResetMatch","if (path === '/api/scene-characters/profile' && method === 'GET')");
