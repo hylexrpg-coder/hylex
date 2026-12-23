@@ -9,3 +9,4 @@ ALTER TABLE world_map_biomes ADD COLUMN seasonal_variability REAL;
 ALTER TABLE world_map_biomes ADD COLUMN transition_index INTEGER NOT NULL DEFAULT 0 CHECK(transition_index BETWEEN 0 AND 100);
 
 CREATE INDEX IF NOT EXISTS idx_world_biomes_climate_class ON world_map_biomes(map_id,climate_class);
+ALTER TABLE world_map_biomes ADD COLUMN slope_index REAL;
