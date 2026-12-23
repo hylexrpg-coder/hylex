@@ -108,3 +108,10 @@ A primeira asserção do teste de token examinava todo o handler POST, incluindo
 
 ## Ajuste 0.25.13 — intervalo completo no teste de snapshot
 A execução do contrato de reversão em V8 isolado identificou uma limitação do próprio teste: a janela fixa de 1.800 caracteres terminava antes da declaração do snapshot `after`, embora o código incluísse `region_data_json`. O teste agora delimita o bloco até a criação do change set, cobrindo o conteúdo integral da atualização do mapa. Essa foi uma correção do teste, não do comportamento do Worker.
+
+
+## Verificação remota adicional desta execução
+- Worker e frontend passaram pela verificação sintática em V8 isolado.
+- Os contratos `admin-edit-lock-coverage` e `world-admin-change-sets` passaram por harnesses V8 isolados; o teste `world-map-edit-locks` teve também a resolução de 20 rotas/variações conferida por harness dedicado.
+- Isso não equivale à execução dos arquivos `.cjs` pelo Node nativo nem substitui D1, Worker runtime, concorrência, browser ou E2E.
+- As respostas GET/POST de locks agora selecionam apenas campos de apresentação; `lock_token` permanece interno ao banco e não é retornado pela API.
