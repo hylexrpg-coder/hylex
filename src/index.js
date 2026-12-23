@@ -230,17 +230,18 @@ function worldPickBiomePreset(rng,centerY,mix='varied') {
   const id=pool[Math.floor(rng()*pool.length)];
   return WORLD_BIOME_PRESET_MAP.get(id)||WORLD_BIOME_PRESETS[0];
 }
-function worldGenerateBiomePatches(seed,boundary,regionName,density='standard',mix='varied',level='regional') {
+function worldGenerateBiomePatches(seed,boundary,regionName,density='standard',mix='varied',level='regional',physical=null) {
   const rng=worldSeedRandom(worldModuleSeed(seed,'biomes',`${regionName}:${level}:patches`));
   const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),centerY=(Math.min(...ys)+Math.max(...ys))/2;
   const requested=level==='macro'?1:(density==='compact'?2:density==='vast'?3+(rng()<.4?1:0):2+(rng()<.55?1:0));
   const cells=worldBiomeCells(rng,boundary,requested);
   return cells.map((polygon,index)=>{
     const center=polygon.reduce((a,p)=>a+p.y,0)/polygon.length;
-    const preset=worldPickBiomePreset(rng,center,mix);
+    const climate=worldClimateMetricsForPolygon(`${seed}:${regionName}:${index}`,polygon,physical);
+    const preset=climate.sample_count?worldClimateBiomePreset(rng,climate,mix,center):worldPickBiomePreset(rng,center,mix);
     const visibility=preset.visibility||'public';
     const suffix=regionName?` de ${regionName}`:'';
-    return {name:`${preset.label}${suffix}`,family:preset.family,subtype:preset.id,climate:preset.climate,ecology_scale:preset.ecologyScale,vegetation_scale:preset.vegetationScale,fauna_scale:preset.faunaScale,magic_intensity:preset.magicIntensity,danger_level:preset.dangerLevel,fertility:preset.fertility,visibility,color:preset.color,polygon,traits:preset.traits,flora:preset.flora,fauna:preset.fauna,resources:preset.resources,player_description:preset.description,discovery_hint:preset.hint,master_notes:preset.masterNotes,is_primary:index===0?1:0};
+    return {name:`${preset.label}${suffix}`,family:preset.family,subtype:preset.id,climate:climate.sample_count?`${climate.climate_class} · ${climate.climate_label}`:preset.climate,climate_class:climate.climate_class,mean_temperature:climate.mean_temperature,annual_precipitation:climate.annual_precipitation,moisture_index:climate.moisture_index,altitude_index:climate.altitude_index,seasonal_variability:climate.seasonal_variability,transition_index:climate.transition_index,ecology_scale:preset.ecologyScale,vegetation_scale:preset.vegetationScale,fauna_scale:preset.faunaScale,magic_intensity:preset.magicIntensity,danger_level:preset.dangerLevel,fertility:preset.fertility,visibility,color:preset.color,polygon,traits:preset.traits,flora:preset.flora,fauna:preset.fauna,resources:preset.resources,player_description:preset.description,discovery_hint:preset.hint,master_notes:preset.masterNotes,is_primary:index===0?1:0};
   });
 }
 function worldBiomePresetForInput(subtype){return WORLD_BIOME_PRESET_MAP.get(safeText(subtype,80))||WORLD_BIOME_PRESET_MAP.get('temperate-forest');}
@@ -545,6 +546,54 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   onProgress(8,8,'Finalizando dados geográficos e índices cartográficos');
   const result={width:w,height:h,physical,continents:continents.map(c=>c.polygon),islands:islands.map(c=>c.polygon),continentAreas:continents.map(c=>c.area),islandAreas:islands.map(c=>c.area),continentCells:continents.map(c=>c.cells),islandCells:islands.map(c=>c.cells)};onProgress(8,8,'Geografia preparada',93);return result;
 }
+function worldClimateMetricsForPolygon(seed,polygon,physical){
+  if(!Array.isArray(polygon)||polygon.length<3||!physical||!Number(physical.width)||!Number(physical.height))return{climate_class:'unknown',climate_label:'Clima não amostrado',mean_temperature:null,annual_precipitation:null,moisture_index:null,altitude_index:null,seasonal_variability:null,transition_index:0,sample_count:0};
+  const width=Number(physical.width),height=Number(physical.height),size=width*height;
+  const decode=value=>{try{const raw=atob(String(value||''));return Uint8Array.from(raw,ch=>ch.charCodeAt(0));}catch{return new Uint8Array(0);}};
+  const fields={temperature:decode(physical.temperature),precipitation:decode(physical.precipitation),moisture:decode(physical.moisture),elevation:decode(physical.elevation),slope:decode(physical.slope),seasonalAmplitude:decode(physical.seasonalAmplitude)};
+  for(const key of ['temperature','precipitation','moisture','elevation'])if(fields[key].length!==size)return{climate_class:'unknown',climate_label:'Clima não amostrado',mean_temperature:null,annual_precipitation:null,moisture_index:null,altitude_index:null,seasonal_variability:null,transition_index:0,sample_count:0};
+  const xs=polygon.map(p=>Number(p.x)),ys=polygon.map(p=>Number(p.y)),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const rng=worldSeedRandom(seed+':climate-sample:'+polygon.length+':'+minX.toFixed(5)+':'+minY.toFixed(5));
+  const samples=[],sum={temperature:0,precipitation:0,moisture:0,elevation:0,slope:0,seasonal:0};let count=0;
+  for(let k=0;k<180;k++){
+    const x=minX+rng()*(maxX-minX),y=minY+rng()*(maxY-minY),point={x,y};
+    if(!worldPointInPolygon(point,polygon))continue;
+    const ix=Math.max(0,Math.min(width-1,Math.floor(x*width))),iy=Math.max(0,Math.min(height-1,Math.floor(y*height))),index=iy*width+ix;
+    const value={temperature:fields.temperature[index]/255,precipitation:fields.precipitation[index]/255,moisture:fields.moisture[index]/255,elevation:fields.elevation[index]/255,slope:fields.slope.length===size?fields.slope[index]/255:0,seasonal:fields.seasonalAmplitude.length===size?fields.seasonalAmplitude[index]/255:0};
+    for(const key of Object.keys(sum))sum[key]+=value[key];samples.push(value);count++;
+  }
+  if(!count)return{climate_class:'unknown',climate_label:'Clima não amostrado',mean_temperature:null,annual_precipitation:null,moisture_index:null,altitude_index:null,seasonal_variability:null,transition_index:0,sample_count:0};
+  for(const key of Object.keys(sum))sum[key]/=count;
+  const variance=key=>samples.reduce((n,v)=>n+Math.pow(v[key]-sum[key],2),0)/count;
+  const transition=clamp(Math.round((Math.sqrt(variance('temperature'))*.55+Math.sqrt(variance('moisture'))*.45)*260),0,100);
+  const t=sum.temperature*100,p=sum.precipitation*100,m=sum.moisture*100,e=sum.elevation*100,season=sum.seasonal*100;
+  let code='Cfb',label='Temperado oceânico';
+  if(e>=78){code='H';label='Alpino de altitude';}
+  else if(p<16&&m<28){code=t>=55?'BWh':'BWk';label=t>=55?'Desértico quente':'Desértico frio';}
+  else if(p<30&&m<43){code='BS';label='Semiárido / estepe';}
+  else if(t>=70){code=m>=70?'Af':m>=50?'Am':'Aw';label=m>=70?'Tropical úmido':m>=50?'Tropical de monção':'Tropical sazonal';}
+  else if(t>=46){code=m>=62?'Cfa':season>=48?'Csa':'Cfb';label=code==='Cfa'?'Subtropical úmido':code==='Csa'?'Mediterrâneo':'Temperado oceânico';}
+  else if(t>=25){code=m>=48?'Dfb':'Dfc';label=m>=48?'Continental frio':'Subártico';}
+  else{code=t<11?'EF':'ET';label=t<11?'Gelo permanente':'Tundra polar';}
+  return{climate_class:code,climate_label:label,mean_temperature:Number(t.toFixed(2)),annual_precipitation:Number(p.toFixed(2)),moisture_index:Number(m.toFixed(2)),altitude_index:Number(e.toFixed(2)),seasonal_variability:Number(season.toFixed(2)),transition_index:transition,sample_count:count,slope_index:Number((sum.slope*100).toFixed(2))};
+}
+function worldClimateBiomePreset(rng,metrics,mix='varied',centerY=.5){
+  const specialChance={natural:.025,varied:.18,fantastic:.36}[mix]??.18;
+  if(mix!=='natural'&&rng()<specialChance){const special=WORLD_BIOME_PRESETS.filter(p=>p.family!=='natural'&&p.id!=='subterranean-runic-domain');return special[Math.floor(rng()*special.length)];}
+  let pool;
+  const code=String(metrics?.climate_class||'');
+  if(code==='H')pool=['alpine-mountains','glacial-fields','tundra'];
+  else if(code.startsWith('A'))pool=code==='Aw'?['savanna','tropical-forest','grassland']:['tropical-forest','wetlands','coastal-biome'];
+  else if(code.startsWith('B'))pool=code==='BS'?['grassland','savanna','arid-desert']:['arid-desert','grassland'];
+  else if(code.startsWith('C'))pool=code==='Csa'?['grassland','arid-desert','temperate-forest']:['temperate-forest','grassland','wetlands','coastal-biome'];
+  else if(code.startsWith('D'))pool=['boreal-taiga','tundra','temperate-forest','alpine-mountains'];
+  else if(code==='ET'||code==='EF')pool=['tundra','glacial-fields','alpine-mountains'];
+  else if(centerY<.18||centerY>.82)pool=['tundra','glacial-fields','boreal-taiga','alpine-mountains'];
+  else pool=['tropical-forest','temperate-forest','grassland','savanna','wetlands'];
+  const id=pool[Math.floor(rng()*pool.length)];
+  return WORLD_BIOME_PRESET_MAP.get(id)||WORLD_BIOME_PRESETS[0];
+}
+
 function worldV8ClimateBiome(seed,polygon,physical){
   const presetFor=(temp,wet,alt)=>{if(alt>.72)return 'alpine-mountains';if(temp<.18)return 'glacial-fields';if(temp<.33)return wet>.48?'tundra':'glacial-fields';if(wet<.2)return 'arid-desert';if(wet<.34)return temp>.62?'savanna':'grassland';if(wet>.72&&temp>.58)return 'tropical-forest';if(wet>.68)return 'wetlands';if(temp<.48)return 'boreal-taiga';return 'temperate-forest';};
   const rng=worldSeedRandom(`${seed}:climate-biome:${polygon.length}`),w=physical?.width||1,h=physical?.height||1,decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(w*h);}},t=decode(physical.temperature),m=decode(physical.moisture),e=decode(physical.elevation),biomeRaster=physical?.biomeRaster?decode(physical.biomeRaster):null;const xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);let temp=0,wet=0,alt=0,count=0;
@@ -727,7 +776,7 @@ function generateHylexWorld(input={}) {
   const usedNames=new Set(),makeName=()=>{let candidate='',attempts=0;do{candidate=`${syllablesA[Math.floor(rng()*syllablesA.length)]}${syllablesB[Math.floor(rng()*syllablesB.length)]}`;attempts++;}while(usedNames.has(candidate)&&attempts<100);if(usedNames.has(candidate))candidate+=`-${usedNames.size+1}`;usedNames.add(candidate);return candidate;};
   const colorSet=['#668c74','#8f9a62','#a17a55','#657fa1','#8b719e','#b18b58','#4e8c8b','#9a6e69','#7791a8','#8a8659'];
   const world=input.precomputedWorld?worldV8ValidatePreparedWorld(input.precomputedWorld,seed,density,geography):worldV8GeneratePhysical(seed,density,geography),physical=world.physical;physical.biomeMix=biomeMix;
-  const makeLand=(polygon,index,kind='continent',area=0,cells=[])=>{const name=kind==='continent'?`${makeName()}`:`Arquipélago de ${makeName()}`,xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),center={x:xs.reduce((a,b)=>a+b,0)/xs.length,y:ys.reduce((a,b)=>a+b,0)/ys.length};const count=kind==='continent'?Math.max(3,({compact:3,standard:5,vast:7}[density]||5)):Math.max(1,Math.min(3,Math.floor(area/35)));const partitions=kind==='continent'?worldV8PartitionTerritories(cells,world.width,world.height,count,`${seed}:${name}:countries`,polygon):[];const territories=partitions.map((part,i)=>({id:`${seed}:${name}:country:${i}`,name:`País de ${makeName()}`,polygon:part.polygon,color:colorSet[(index+i)%colorSet.length],center:part.center,cellCount:part.cells}));for(const territory of territories){territory.geographicRegions=worldV8GenerateGeographicRegions(territory,`${seed}:${name}:${territory.id}`,planetDiameterKm,token=>{const localRng=worldSeedRandom(token);return `${['Vale','Bosque','Serra','Baixada','Costa','Chapada','Pântano','Campina','Passagem','Terras'][Math.floor(localRng()*10)]} de ${makeName()}`;},'region');for(const region of territory.geographicRegions){region.localAreas=worldV8GenerateGeographicRegions(region,`${seed}:${region.id}`,planetDiameterKm,token=>{const localRng=worldSeedRandom(token);return `${['Recanto','Enseada','Bosque','Vale','Lago','Colina','Clareira','Cânion'][Math.floor(localRng()*8)]} de ${makeName()}`;},'local');}}const baseBiome=worldV8ClimateBiome(seed,polygon,physical);const makeBiome=(region,regionName,idx)=>{let selected=worldV8ClimateBiome(`${seed}:${idx}`,region,physical);if(!selected)selected=worldPickBiomePreset(worldSeedRandom(`${seed}:${idx}:special`),center.y,biomeMix);if(biomeMix==='natural'&&selected.family!=='natural')selected=worldBiomePresetForInput('temperate-forest');return{name:`${selected.label} de ${regionName}`,family:selected.family,subtype:selected.id,climate:selected.climate,ecology_scale:selected.ecologyScale,vegetation_scale:selected.vegetationScale,fauna_scale:selected.faunaScale,magic_intensity:selected.magicIntensity,danger_level:selected.dangerLevel,fertility:selected.fertility,visibility:selected.visibility||'public',color:selected.color,polygon:region,traits:selected.traits,flora:selected.flora,fauna:selected.fauna,resources:selected.resources,player_description:selected.description,discovery_hint:selected.hint,master_notes:selected.masterNotes,is_primary:1};};
+  const makeLand=(polygon,index,kind='continent',area=0,cells=[])=>{const name=kind==='continent'?`${makeName()}`:`Arquipélago de ${makeName()}`,xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),center={x:xs.reduce((a,b)=>a+b,0)/xs.length,y:ys.reduce((a,b)=>a+b,0)/ys.length};const count=kind==='continent'?Math.max(3,({compact:3,standard:5,vast:7}[density]||5)):Math.max(1,Math.min(3,Math.floor(area/35)));const partitions=kind==='continent'?worldV8PartitionTerritories(cells,world.width,world.height,count,`${seed}:${name}:countries`,polygon):[];const territories=partitions.map((part,i)=>({id:`${seed}:${name}:country:${i}`,name:`País de ${makeName()}`,polygon:part.polygon,color:colorSet[(index+i)%colorSet.length],center:part.center,cellCount:part.cells}));for(const territory of territories){territory.geographicRegions=worldV8GenerateGeographicRegions(territory,`${seed}:${name}:${territory.id}`,planetDiameterKm,token=>{const localRng=worldSeedRandom(token);return `${['Vale','Bosque','Serra','Baixada','Costa','Chapada','Pântano','Campina','Passagem','Terras'][Math.floor(localRng()*10)]} de ${makeName()}`;},'region');for(const region of territory.geographicRegions){region.localAreas=worldV8GenerateGeographicRegions(region,`${seed}:${region.id}`,planetDiameterKm,token=>{const localRng=worldSeedRandom(token);return `${['Recanto','Enseada','Bosque','Vale','Lago','Colina','Clareira','Cânion'][Math.floor(localRng()*8)]} de ${makeName()}`;},'local');}}const baseBiome=worldV8ClimateBiome(seed,polygon,physical);const makeBiome=(region,regionName,idx)=>{const climate=worldClimateMetricsForPolygon(seed+':'+idx,region,physical);let selected=worldV8ClimateBiome(seed+':'+idx,region,physical);if(!selected)selected=worldClimateBiomePreset(worldSeedRandom(seed+':'+idx+':special'),climate,biomeMix,center.y);if(biomeMix==='natural'&&selected.family!=='natural')selected=worldBiomePresetForInput('temperate-forest');return{name:`${selected.label} de ${regionName}`,family:selected.family,subtype:selected.id,climate:climate.sample_count?`${climate.climate_class} · ${climate.climate_label}`:selected.climate,climate_class:climate.climate_class,mean_temperature:climate.mean_temperature,annual_precipitation:climate.annual_precipitation,moisture_index:climate.moisture_index,altitude_index:climate.altitude_index,seasonal_variability:climate.seasonal_variability,transition_index:climate.transition_index,ecology_scale:selected.ecologyScale,vegetation_scale:selected.vegetationScale,fauna_scale:selected.faunaScale,magic_intensity:selected.magicIntensity,danger_level:selected.dangerLevel,fertility:selected.fertility,visibility:selected.visibility||'public',color:selected.color,polygon:region,traits:selected.traits,flora:selected.flora,fauna:selected.fauna,resources:selected.resources,player_description:selected.description,discovery_hint:selected.hint,master_notes:selected.masterNotes,is_primary:1};};
     const biomes=[makeBiome(polygon,name,`macro:${index}`)];for(let i=0;i<territories.length;i++){territories[i].biomes=[makeBiome(territories[i].polygon,territories[i].name,`territory:${index}:${i}`)];territories[i].anchorPoint=worldV8FindSettlementAnchor(territories[i].polygon,physical,seed);}
     return{name,type:kind==='continent'?'continente':'ilha',kind,polygon,color:colorSet[index%colorSet.length],boundary:polygon,territories,biomes,areaCells:area};};
   const landmasses=world.continents.map((p,i)=>makeLand(p,i,'continent',world.continentAreas[i]||0,world.continentCells[i]||[]));
@@ -1259,9 +1308,19 @@ function worldLoreInsertStatements(env,lore,createdBy){
   return out;
 }
 
+async function worldMapPhysicalForBiome(env,map){
+  let current=map,depth=0;
+  while(current&&depth++<12){
+    try{const meta=JSON.parse(current.region_data_json||'{}');if(meta?.physical?.temperature&&meta?.physical?.width&&meta?.physical?.height)return meta.physical;}catch{}
+    if(!current.parent_id)break;
+    current=await env.DB.prepare('SELECT id,parent_id,region_data_json FROM world_maps WHERE id=?').bind(current.parent_id).first();
+  }
+  return null;
+}
+
 function buildWorldBiomeInsert(env,id,mapId,regionId,biome,createdBy){
-  return env.DB.prepare(`INSERT INTO world_map_biomes(id,map_id,region_id,name,family,subtype,climate,ecology_scale,vegetation_scale,fauna_scale,magic_intensity,danger_level,fertility,visibility,color,polygon_json,traits_json,flora_json,fauna_json,resources_json,player_description,discovery_hint,master_notes,is_primary,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .bind(id,mapId,regionId,safeText(biome.name,120)||'Bioma sem nome',safeText(biome.family,40)||'natural',safeText(biome.subtype,80)||'temperate-forest',safeText(biome.climate,100),safeText(biome.ecology_scale,40)||'normal',safeText(biome.vegetation_scale,40)||'normal',safeText(biome.fauna_scale,40)||'normal',clamp(asInt(biome.magic_intensity),0,100),clamp(asInt(biome.danger_level,1),1,5),clamp(asInt(biome.fertility),0,100),['public','hinted','hidden','secret'].includes(biome.visibility)?biome.visibility:'public',/^#[0-9a-f]{6}$/i.test(biome.color||'')?biome.color:'#5b8065',JSON.stringify(Array.isArray(biome.polygon)?biome.polygon:[]),JSON.stringify(Array.isArray(biome.traits)?biome.traits:[]),JSON.stringify(Array.isArray(biome.flora)?biome.flora:[]),JSON.stringify(Array.isArray(biome.fauna)?biome.fauna:[]),JSON.stringify(Array.isArray(biome.resources)?biome.resources:[]),safeText(biome.player_description,1600),safeText(biome.discovery_hint,1000),safeText(biome.master_notes,3000),biome.is_primary?1:0,createdBy);
+  return env.DB.prepare(`INSERT INTO world_map_biomes(id,map_id,region_id,name,family,subtype,climate,climate_class,mean_temperature,annual_precipitation,moisture_index,altitude_index,seasonal_variability,transition_index,ecology_scale,vegetation_scale,fauna_scale,magic_intensity,danger_level,fertility,visibility,color,polygon_json,traits_json,flora_json,fauna_json,resources_json,player_description,discovery_hint,master_notes,is_primary,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .bind(id,mapId,regionId,safeText(biome.name,120)||'Bioma sem nome',safeText(biome.family,40)||'natural',safeText(biome.subtype,80)||'temperate-forest',safeText(biome.climate,100),safeText(biome.climate_class,12)||'unknown',Number.isFinite(Number(biome.mean_temperature))?Number(biome.mean_temperature):null,Number.isFinite(Number(biome.annual_precipitation))?Number(biome.annual_precipitation):null,Number.isFinite(Number(biome.moisture_index))?Number(biome.moisture_index):null,Number.isFinite(Number(biome.altitude_index))?Number(biome.altitude_index):null,Number.isFinite(Number(biome.seasonal_variability))?Number(biome.seasonal_variability):null,clamp(asInt(biome.transition_index),0,100),safeText(biome.ecology_scale,40)||'normal',safeText(biome.vegetation_scale,40)||'normal',safeText(biome.fauna_scale,40)||'normal',clamp(asInt(biome.magic_intensity),0,100),clamp(asInt(biome.danger_level,1),1,5),clamp(asInt(biome.fertility),0,100),['public','hinted','hidden','secret'].includes(biome.visibility)?biome.visibility:'public',/^#[0-9a-f]{6}$/i.test(biome.color||'')?biome.color:'#5b8065',JSON.stringify(Array.isArray(biome.polygon)?biome.polygon:[]),JSON.stringify(Array.isArray(biome.traits)?biome.traits:[]),JSON.stringify(Array.isArray(biome.flora)?biome.flora:[]),JSON.stringify(Array.isArray(biome.fauna)?biome.fauna:[]),JSON.stringify(Array.isArray(biome.resources)?biome.resources:[]),safeText(biome.player_description,1600),safeText(biome.discovery_hint,1000),safeText(biome.master_notes,3000),biome.is_primary?1:0,createdBy);
 }
 
 function worldSimulationStatDefaults(civilization){
@@ -2436,7 +2495,7 @@ async function api(request, env) {
         env.DB.prepare('SELECT * FROM world_rewards WHERE map_id=? AND active=1 ORDER BY name').bind(selected).all(),
         env.DB.prepare('SELECT h.*,e.name AS entity_name FROM world_ecology_history h JOIN world_entities e ON e.id=h.entity_id WHERE h.map_id=? ORDER BY h.created_at DESC LIMIT 100').bind(selected).all()
       ]);
-      biomes=(biomeRows.results||[]).filter(b=>user.role==='master'||['public','hinted'].includes(b.visibility)).map(b=>user.role==='master'?b:(b.visibility==='hinted'?{id:b.id,map_id:b.map_id,region_id:b.region_id,name:'Sinais de ecossistema incomum',family:'unknown',subtype:'unidentified',ecology_scale:'unknown',visibility:'hinted',color:'#7b8791',polygon_json:'[]',player_description:b.discovery_hint||'Há algo incomum nesta área.',danger_level:b.danger_level,magic_intensity:null,fertility:null}:{id:b.id,map_id:b.map_id,region_id:b.region_id,name:b.name,family:b.family,subtype:b.subtype,climate:b.climate,ecology_scale:b.ecology_scale,vegetation_scale:b.vegetation_scale,fauna_scale:b.fauna_scale,magic_intensity:b.magic_intensity,danger_level:b.danger_level,fertility:b.fertility,visibility:b.visibility,color:b.color,polygon_json:b.polygon_json,traits_json:b.traits_json,flora_json:b.flora_json,fauna_json:b.fauna_json,resources_json:b.resources_json,player_description:b.player_description,master_notes:''}));
+      biomes=(biomeRows.results||[]).filter(b=>user.role==='master'||['public','hinted'].includes(b.visibility)).map(b=>user.role==='master'?b:(b.visibility==='hinted'?{id:b.id,map_id:b.map_id,region_id:b.region_id,name:'Sinais de ecossistema incomum',family:'unknown',subtype:'unidentified',ecology_scale:'unknown',visibility:'hinted',color:'#7b8791',polygon_json:'[]',player_description:b.discovery_hint||'Há algo incomum nesta área.',danger_level:b.danger_level,magic_intensity:null,fertility:null}:{id:b.id,map_id:b.map_id,region_id:b.region_id,name:b.name,family:b.family,subtype:b.subtype,climate:b.climate,climate_class:b.climate_class,mean_temperature:b.mean_temperature,annual_precipitation:b.annual_precipitation,moisture_index:b.moisture_index,altitude_index:b.altitude_index,seasonal_variability:b.seasonal_variability,transition_index:b.transition_index,ecology_scale:b.ecology_scale,vegetation_scale:b.vegetation_scale,fauna_scale:b.fauna_scale,magic_intensity:b.magic_intensity,danger_level:b.danger_level,fertility:b.fertility,visibility:b.visibility,color:b.color,polygon_json:b.polygon_json,traits_json:b.traits_json,flora_json:b.flora_json,fauna_json:b.fauna_json,resources_json:b.resources_json,player_description:b.player_description,master_notes:''}));
       if(user.role==='master'){
         civilizations=civRows.results||[];culturalRegions=cultureRows.results||[];specialRegions=specialRows.results||[];populationRegions=populationRows.results||[];settlements=settlementRows.results||[];runeNetworks=networkRows.results||[];runeNodes=nodeRows.results||[];entities=entityRows.results||[];discoveries=discoveryRows.results||[];
         worldEconomy=economyRows.results||[];worldResources=resourceRows.results||[];ecologyProfiles=ecologyRows.results||[];worldEncounters=encounterRows.results||[];worldRewards=rewardRows.results||[];ecologyHistory=ecologyHistoryRows.results||[];
@@ -2631,6 +2690,7 @@ async function api(request, env) {
     const map=await env.DB.prepare('SELECT id,name,level,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();
     if(!map)return fail('Mapa não encontrado.',404);
     let meta={};try{meta=JSON.parse(map.region_data_json||'{}')||{};}catch{meta={};}
+    const physical=await worldMapPhysicalForBiome(env,map);
     const seed=safeText(meta.generator?.seed,80)||`HYLEX-MAP-${mapId}`;
     const density=['compact','standard','vast'].includes(meta.generator?.density)?meta.generator.density:'standard';
     const mix=['natural','varied','fantastic'].includes(d.biome_mix)?d.biome_mix:(['natural','varied','fantastic'].includes(meta.generator?.biome_mix)?meta.generator.biome_mix:'varied');
@@ -2642,7 +2702,7 @@ async function api(request, env) {
       if(existing.has(region.id)){skipped++;continue;}
       let boundary=[];try{boundary=JSON.parse(region.polygon_json||'[]')}catch{}
       if(!Array.isArray(boundary)||boundary.length<3){skipped++;continue;}
-      const patches=worldGenerateBiomePatches(seed,boundary,region.name,density,mix,map.level==='world'?'macro':'regional');
+      const patches=worldGenerateBiomePatches(seed,boundary,region.name,density,mix,map.level==='world'?'macro':'regional',physical);
       for(const biome of patches){statements.push(buildWorldBiomeInsert(env,uid(),mapId,region.id,biome,user.id));created++;}
     }
     for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
@@ -2659,12 +2719,14 @@ async function api(request, env) {
     if(!region)return fail('O território selecionado não pertence a este mapa.',404);
     let boundary=[];try{boundary=JSON.parse(region.polygon_json||'[]')}catch{}
     if(!Array.isArray(boundary)||boundary.length<3)return fail('O território não possui uma geometria válida.');
+    const map=await env.DB.prepare('SELECT id,parent_id,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();const physical=await worldMapPhysicalForBiome(env,map);
     const id=uid(),rng=worldSeedRandom(`${id}:${regionId}:manual-biome`),xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
     let center=null;for(let i=0;i<2500&&!center;i++){const p={x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY)};if(worldPointInPolygon(p,boundary))center=p;}
     if(!center)center={x:boundary.reduce((a,p)=>a+p.x,0)/boundary.length,y:boundary.reduce((a,p)=>a+p.y,0)/boundary.length};
     let polygon=worldMakeLandmass(rng,center.x,center.y,Math.max(.005,(maxX-minX)*(.2+rng()*.25)),Math.max(.005,(maxY-minY)*(.2+rng()*.25)),10,.22);
     polygon=worldClipConvex(polygon,boundary);if(polygon.length<3)polygon=boundary;
-    const biome={...preset,name:safeText(d.name,120)||`${preset.label} de ${region.name}`,polygon,visibility:preset.visibility==='secret'?'secret':(['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:(preset.visibility||'public')),ecology_scale:['microscópica','minúscula','normal','grande','gigantesca','colossal','titânica','variável'].includes(d.ecology_scale)?d.ecology_scale:preset.ecologyScale,danger_level:clamp(asInt(d.danger_level,preset.dangerLevel),1,5),magic_intensity:clamp(asInt(d.magic_intensity,preset.magicIntensity),0,100),fertility:clamp(asInt(d.fertility,preset.fertility),0,100),player_description:safeText(d.player_description,1600)||preset.description,discovery_hint:preset.hint,master_notes:safeText(d.master_notes,3000)||preset.masterNotes,is_primary:0};
+    const climate=worldClimateMetricsForPolygon(`${mapId}:${id}`,polygon,physical);
+    const biome={...preset,...climate,name:safeText(d.name,120)||`${preset.label} de ${region.name}`,climate:climate.sample_count?`${climate.climate_class} · ${climate.climate_label}`:preset.climate,polygon,visibility:preset.visibility==='secret'?'secret':(['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:(preset.visibility||'public')),ecology_scale:['microscópica','minúscula','normal','grande','gigantesca','colossal','titânica','variável'].includes(d.ecology_scale)?d.ecology_scale:preset.ecologyScale,danger_level:clamp(asInt(d.danger_level,preset.dangerLevel),1,5),magic_intensity:clamp(asInt(d.magic_intensity,preset.magicIntensity),0,100),fertility:clamp(asInt(d.fertility,preset.fertility),0,100),player_description:safeText(d.player_description,1600)||preset.description,discovery_hint:preset.hint,master_notes:safeText(d.master_notes,3000)||preset.masterNotes,is_primary:0};
     await buildWorldBiomeInsert(env,id,mapId,regionId,biome,user.id).run();
     await audit(env,user,'world_biome',id,'world_biome_created',{mapId,regionId,subtype:biome.id,visibility:biome.visibility});
     return json({ok:true,id},201);
