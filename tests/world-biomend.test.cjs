@@ -14,6 +14,7 @@ assert.equal(helpers.worldBioMendClimateFit('tropical-forest','natural','Af'),10
 assert.equal(helpers.worldBioMendClimateFit('arid-desert','natural','BWh'),100);
 assert.equal(helpers.worldBioMendClimateFit('tropical-forest','natural','EF'),30);
 assert.equal(helpers.worldBioMendClimateFit('enchanted-forest','fantastic','EF'),82);
+assert.equal(helpers.worldBioMendClimateFit('glacial-fields','extreme','EF'),100);
 assert.equal(helpers.worldBioMendSeverity(82),'stable');
 assert.equal(helpers.worldBioMendSeverity(20),'critical');
 assert(helpers.worldBioMendHabitatScore({fertility:100,climateFit:100,resourceScore:100,biodiversity:100,danger:1})>80);
