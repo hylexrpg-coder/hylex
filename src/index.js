@@ -2311,6 +2311,7 @@ async function api(request, env) {
   // Hylex World — all map editing is restricted to the Master.
   if(path==='/api/world/generator/preview'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;
+    await env.DB.prepare("UPDATE world_generation_previews SET status='expired',updated_at=datetime('now') WHERE status='pending' AND expires_at<=datetime('now')").run();
     const d=await bodyJson(request)||{};
     if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador antes da validação. Abra o gerador atualizado e tente novamente.',400);
     const generationHash=await sha256(stableAdminJson(d.precomputedGeneration));
