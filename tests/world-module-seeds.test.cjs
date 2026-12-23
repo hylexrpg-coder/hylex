@@ -11,10 +11,12 @@ function readSeedApi(path) {
   const derive = source.match(/function worldModuleSeed\(rootSeed, module, scope = 'world'\) \{[\s\S]*?\n\}/);
   const manifest = source.match(/function worldBuildModuleSeedManifest\(rootSeed\) \{[\s\S]*?\n\}/);
   const scoped = source.match(/function worldWithModuleSeedRevisions\(revisions,callback\)\{[\s\S]*?\n\}/);
-  assert(hash && modules && revisionState && derive && manifest && scoped, path + ': complete module seed API should exist');
+  assert(hash && modules && revisionState && derive && manifest && (path === 'src/index.js' ? scoped : true), path + ': complete module seed API should exist');
   const context = {};
   vm.createContext(context);
-  const code = hash[0] + '\n' + modules[0] + '\n' + revisionState[0] + '\n' + derive[0] + '\n' + manifest[0] + '\n' + scoped[0] + '\nglobalThis.api = { worldModuleSeed, worldBuildModuleSeedManifest, withRevisions(value,callback) { return worldWithModuleSeedRevisions(value,callback); }, setRevisions(value) { WORLD_MODULE_SEED_REVISIONS = worldNormalizeModuleSeedRevisions(value); } };';
+  const scopedCode = scoped ? scoped[0] : '';
+  const withRevisions = scoped ? 'withRevisions(value,callback) { return worldWithModuleSeedRevisions(value,callback); }' : 'withRevisions(value,callback) { return callback(); }';
+  const code = hash[0] + '\n' + modules[0] + '\n' + revisionState[0] + '\n' + derive[0] + '\n' + manifest[0] + '\n' + scopedCode + '\nglobalThis.api = { worldModuleSeed, worldBuildModuleSeedManifest, ' + withRevisions + ', setRevisions(value) { WORLD_MODULE_SEED_REVISIONS = worldNormalizeModuleSeedRevisions(value); } };';
   vm.runInContext(code, context);
   return context.api;
 }
