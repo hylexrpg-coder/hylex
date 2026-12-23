@@ -54,6 +54,9 @@ for (const density of ['compact', 'standard', 'vast']) {
   const workerPayloadBytes = Buffer.byteLength(JSON.stringify(result));
 
   const expected = server.generateHylexWorld(payload);
+  assert.equal(result.moduleSeeds?.version, 1, `${density}: worker returns the module seed manifest`);
+  assert.equal(result.moduleSeeds?.root_seed, payload.seed, `${density}: manifest preserves the root seed`);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.moduleSeeds)), JSON.parse(JSON.stringify(expected.moduleSeeds)), `${density}: server and worker module seed manifests match`);
   for (const land of result.landmasses) {
     assert((land.biomes || []).every(biome => !biome.polygon), `${density}: worker should omit duplicated continent biome geometry`);
     for (const territory of land.territories || []) assert((territory.biomes || []).every(biome => !biome.polygon), `${density}: worker should omit duplicated territory biome geometry`);
