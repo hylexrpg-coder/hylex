@@ -1,4 +1,4 @@
-# Validação — Etapa 6 (v0.21.0)
+# Validação — Etapa 6 (v0.21.2)
 
 ## Inspeções estáticas
 - Rota de criação de submapas aceita contorno manual apenas para o nível continente e o armazena em `generator.boundary`.
@@ -20,7 +20,7 @@
 - O modo 3D não captura cliques para desenho; o editor alterna para a visualização 2D antes de iniciar.
 
 - Vértices existentes podem ser arrastados e o vértice selecionado pode ser removido no editor.
-- Cache dos assets atualizado para v0.21.1.
+- Cache dos assets atualizado para v0.21.2.
 
 - Contornos dos continentes filhos são carregados no mapa-pai, renderizados em 2D e na textura-base do globo; edição direta de um filho persiste pelo PATCH do mapa correspondente.
 
