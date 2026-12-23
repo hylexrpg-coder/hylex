@@ -27,7 +27,7 @@ assert.equal(serverManifest.root_seed, root, 'module derivation must not replace
 assert.equal(serverManifest.version, 1, 'seed manifest version');
 assert.equal(serverManifest.algorithm, 'fnv1a32x2-scoped-v1', 'seed derivation algorithm');
 const moduleKeys = Object.keys(serverManifest.modules);
-assert.equal(moduleKeys.length, 13, 'all planned world modules must have a seed');
+assert.equal(moduleKeys.length, 14, 'all planned world modules must have a seed');
 assert.equal(new Set(moduleKeys.map(key => serverManifest.modules[key].seed)).size, moduleKeys.length, 'module seeds must be independent');
 for (const [key, entry] of Object.entries(serverManifest.modules)) {
   assert.match(entry.seed, /^HV1-[A-F0-9]{16}$/, key + ': stable seed format');
@@ -39,6 +39,8 @@ assert.notEqual(server.worldModuleSeed(root, 'peoples'), server.worldModuleSeed(
 assert.notEqual(server.worldModuleSeed(root, 'cultures'), server.worldModuleSeed(root, 'civilizations'), 'cultures and civilizations must have independent seeds');
 assert.deepEqual(serverManifest.modules.peoples.dependencies, ['territories','biomes'], 'peoples depend on geography and biomes');
 assert.deepEqual(serverManifest.modules.cultures.dependencies, ['civilizations','settlements','peoples'], 'cultures can use civilization, settlement and people context');
+assert.deepEqual(serverManifest.modules.special_regions.dependencies, ['geographic_regions','biomes','climate','peoples','cultures'], 'special regions depend on geography, environment and lore layers');
+
 assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed(root, 'geology', 'continent:alpha'), 'scoped modules must receive independent seeds');
 assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed('ANOTHER-ROOT', 'geology'), 'different root seeds must yield different module seeds');
 const baseClimateSeed = server.worldModuleSeed(root, 'climate');
@@ -71,5 +73,8 @@ for (const [key,label] of [['peoples','Povos e raças'],['civilizations','Civili
 assert(appSource.includes("peoples:['territories','biomes']"), 'UI dependencies must match the peoples seed manifest');
 assert(appSource.includes("civilizations:['territories','settlements','peoples']"), 'UI civilization regeneration must include peoples');
 assert(appSource.includes("cultures:['civilizations','settlements','peoples']"), 'UI culture regeneration must include peoples');
+assert(appSource.includes("['special_regions','Regiões especiais']"), 'preview must expose special-region regeneration');
+assert(appSource.includes("special_regions:['geographic_regions','biomes','climate','peoples','cultures']"), 'UI special-region dependencies must match the seed manifest');
+
 
 console.log('Module seed contract: all assertions passed.');
