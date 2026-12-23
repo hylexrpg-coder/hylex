@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.25.5 — Reversão integral de mapas
+- Corrige a comparação dos snapshots de reversão para incluir `region_data_json`.
+- Restaura o contorno e os metadados geográficos ao reverter uma edição de mapa.
+- Adiciona teste estático para proteger o contrato de snapshot e restauração.
+
+
 ## v0.25.4 — Locks administrativos abrangentes do Hylex Maps
 - Aplica automaticamente o lock `world_map` às mutações administrativas de camadas subordinadas, resolvendo o mapa pelo payload ou pelo registro alterado.
 - Abrange biomas, populações, culturas, regiões especiais, civilizações, assentamentos, redes rúnicas, entidades, descobertas, territórios, economia/ecologia, BioMend, política, guerras, recursos, recompensas, encontros e marcadores.
