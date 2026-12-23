@@ -3942,7 +3942,8 @@ async function api(request, env) {
   if(path==='/api/admin/edit-locks'&&method==='GET'){
     const authError=requireRole(user,'master');if(authError)return authError;
     await env.DB.prepare("DELETE FROM hv_admin_edit_locks WHERE expires_at<=datetime('now')").run();
-    const rows=await env.DB.prepare(`SELECT l.*,u.display_name AS holder_name,u.username AS holder_username
+    const rows=await env.DB.prepare(`SELECT l.id,l.target_type,l.target_id,l.holder_user_id,l.expires_at,l.created_at,l.updated_at,
+      u.display_name AS holder_name,u.username AS holder_username
       FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id WHERE l.expires_at>datetime('now')
       ORDER BY l.target_type,l.target_id`).all();
     return json({locks:rows.results||[]});
@@ -3961,7 +3962,8 @@ async function api(request, env) {
         expires_at=excluded.expires_at,updated_at=datetime('now')
       WHERE hv_admin_edit_locks.expires_at<=datetime('now') OR hv_admin_edit_locks.holder_user_id=excluded.holder_user_id`)
       .bind(id,targetType,targetId,user.id,token).run();
-    const lock=await env.DB.prepare(`SELECT l.*,u.display_name AS holder_name FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id WHERE l.target_type=? AND l.target_id=?`).bind(targetType,targetId).first();
+    const lock=await env.DB.prepare(`SELECT l.id,l.target_type,l.target_id,l.holder_user_id,l.expires_at,l.created_at,l.updated_at,u.display_name AS holder_name
+      FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id WHERE l.target_type=? AND l.target_id=?`).bind(targetType,targetId).first();
     if(!lock||lock.holder_user_id!==user.id)return fail(`Registro reservado por ${lock?.holder_name||'outro Mestre'}.`,423);
     await audit(env,user,'admin_lock',id,'admin_edit_lock_acquired',{targetType,targetId,expiresAt:lock.expires_at});
     return json({ok:true,lock});
