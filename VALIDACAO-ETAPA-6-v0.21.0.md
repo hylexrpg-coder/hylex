@@ -1,0 +1,15 @@
+# Validação — Etapa 6 (v0.21.0)
+
+## Inspeções estáticas
+- Rota de criação de submapas aceita contorno manual apenas para o nível continente e o armazena em `generator.boundary`.
+- Rota de criação de territórios valida quantidade e intervalo de vértices antes da persistência.
+- Rota PATCH valida novamente o polígono, restringe a atualização ao par ID/mapa e preserva o identificador territorial.
+- Edição respeita a reserva administrativa do mapa e registra auditoria.
+- Interface carrega o contorno existente para edição e envia coordenadas normalizadas.
+- A convenção espacial existente continua compatível com o renderizador.
+
+## Não executado
+- Não foi executada a suíte Node.
+- Não houve gravação real no D1 nem teste ponta a ponta.
+- Não houve validação visual do editor ou renderização no globo.
+- Não foram criadas migrations.
