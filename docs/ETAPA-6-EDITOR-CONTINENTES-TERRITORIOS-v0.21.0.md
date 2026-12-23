@@ -24,3 +24,12 @@
 - A edição de geometria é por lista de vértices; um modo de desenho direto com o ponteiro sobre o mapa e ferramentas avançadas de topologia/recorte continuam pendentes para refinamento posterior.
 - Testes runtime e inspeção visual do renderizador ficam para o encerramento integrado do roadmap.
 - Não requer migration.
+
+## Desenho direto no mapa
+- O botão "Editar contornos" abre o painel do editor no próprio Hylex Maps.
+- No modo 2D, o Mestre escolhe novo território, novo continente, um território existente ou o contorno do continente aberto.
+- Cada clique adiciona um vértice na posição geográfica real, convertida pela transformação atual de zoom e deslocamento do mapa.
+- O editor permite desfazer o último ponto, limpar o desenho, continuar desenhando e aplicar o polígono ao formulário correspondente.
+- O formulário permanece responsável pela confirmação final e persistência; o desenho não salva silenciosamente.
+- O modo de desenho fica separado da navegação por arraste para evitar movimentação acidental do mapa.
+- A edição do contorno de continente é persistida pelo PATCH do mapa em `region_data_json.generator.boundary`.
