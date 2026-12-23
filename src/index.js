@@ -96,8 +96,7 @@ function worldPolygonContainedBy(polygon,boundary){
   if(!Array.isArray(boundary)||boundary.length<3)return true;
   if(!worldPolygonIsSimple(polygon)||!worldPolygonIsSimple(boundary))return false;
   for(let i=0;i<polygon.length;i++){const a=polygon[i],b=polygon[(i+1)%polygon.length];for(let step=0;step<=8;step++){const t=step/8,point={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};if(!worldPointInPolygon(point,boundary))return false;}}
-  const center=polygon.reduce((p,v)=>({x:p.x+v.x/polygon.length,y:p.y+v.y/polygon.length}),{x:0,y:0});
-  return worldPointInPolygon(center,boundary);
+  return true;
 }
 function worldClipHalfPlane(poly,nx,ny,c) {
   if(!poly.length)return [];
