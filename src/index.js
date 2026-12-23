@@ -2341,11 +2341,14 @@ async function api(request, env) {
     if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador antes do salvamento. Abra o gerador atualizado e tente novamente.',400);
     const previewId=safeText(d.preview_id,80);
     if(!previewId)return fail('Gere e aprove uma prévia antes de criar o mundo.',409);
-    const pending=await env.DB.prepare("SELECT id,generation_hash,status,expires_at FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
+    const pending=await env.DB.prepare("SELECT id,generation_hash,config_json,status,expires_at FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
     if(!pending||pending.status!=='pending')return fail('A prévia expirou, foi descartada ou já foi utilizada. Gere uma nova prévia.',409);
     const submittedHash=await sha256(stableAdminJson(d.precomputedGeneration));
     if(submittedHash!==pending.generation_hash)return fail('Os dados preparados não correspondem à prévia aprovada. Gere a prévia novamente antes de salvar.',409);
     const generated=generateHylexWorld(d);
+    const approvalConfig={name:safeText(d.name,100),seed:generated.seed,scale:generated.scale,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,extent_value:d.extent_value??'',extent_unit:d.extent_unit||'',module_seed_revisions:worldNormalizeModuleSeedRevisions(d.module_seed_revisions)};
+    let storedConfig={};try{storedConfig=JSON.parse(pending.config_json||'{}');}catch{}
+    if(stableAdminJson(approvalConfig)!==stableAdminJson(storedConfig))return fail('As opções da geração mudaram depois da prévia. Gere uma nova prévia antes de aprovar.',409);
     const claim=await env.DB.prepare("UPDATE world_generation_previews SET status='processing',updated_at=datetime('now') WHERE id=? AND created_by=? AND status='pending' AND expires_at>datetime('now')").bind(previewId,user.id).run();
     if(!(claim.meta?.changes>0))return fail('Esta prévia acabou de ser utilizada ou expirou. Gere outra prévia.',409);
     const worldId=uid();
