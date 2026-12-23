@@ -22,6 +22,15 @@ assert(previewBlock.includes('worldBuildGenerationLorePreview'), 'preview must g
 assert(previewBlock.includes('preview.lorePreview='), 'preview response must carry the generated lore layers');
 assert(previewBlock.includes('lore_hash:loreHash'), 'preview must bind its lore output to the approval record');
 assert(server.includes('function worldGenerationLoreFingerprint(lore={})'), 'preview/approval lore fingerprint must be deterministic and explicit');
+const fingerprintSource=server.match(/function worldGenerationLoreFingerprint\(lore=\{\}\)\{[\s\S]*?\n\}/);
+assert(fingerprintSource, 'lore fingerprint function source');
+const fingerprint=new Function('stableAdminJson',fingerprintSource[0]+';return worldGenerationLoreFingerprint;')(value=>JSON.stringify(value));
+const loreBase={entities:[{name:'Fênix',species:'Fênix',lifecycle_json:{return_in_days:30},egg_available_at:'2026-12-23T12:00:00.000Z'}]};
+const loreLater={entities:[{name:'Fênix',species:'Fênix',lifecycle_json:{return_in_days:30},egg_available_at:'2026-12-23T12:30:00.000Z'}]};
+assert.deepEqual(fingerprint(loreBase),fingerprint(loreLater),'wall-clock cycle timestamps must not invalidate an otherwise identical preview');
+loreLater.entities[0].name='Fênix Ancestral';
+assert.notDeepEqual(fingerprint(loreBase),fingerprint(loreLater),'actual lore changes must invalidate the preview fingerprint');
+
 
 
 
