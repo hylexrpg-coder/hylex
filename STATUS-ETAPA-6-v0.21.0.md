@@ -1,9 +1,9 @@
 # Status — Etapa 6: Editor de Continentes e Territórios (v0.21.0)
 
-**Implementação remota: concluída tecnicamente.**
+**Implementação remota: concluída tecnicamente (v0.21.1).**
 
 ## Entregue
-- Editor interativo sobre o mapa 2D, com desenho por cliques, desfazer, limpar e aplicação ao formulário.
+- Editor interativo sobre o mapa 2D, com desenho por cliques, arraste de vértices existentes, remoção de vértices, desfazer, limpar e aplicação ao formulário.
 - Edição de contornos de continentes existentes, além da criação inicial.
 - Criação manual de continentes com contorno opcional salvo em `world_maps.region_data_json.generator.boundary`.
 - Criação de territórios com contorno fornecido pelo Mestre ou geometria procedural inicial.
