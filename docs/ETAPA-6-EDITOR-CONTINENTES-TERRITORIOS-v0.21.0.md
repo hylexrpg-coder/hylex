@@ -37,3 +37,5 @@
 - O formulário de edição de um continente carrega seu limite atual, permitindo revisão manual ou substituição pelo desenho direto no mapa.
 
 - Em contornos já carregados, o Mestre pode arrastar vértices existentes para reposicioná-los e remover o vértice selecionado; isso permite corrigir a forma sem redesenhar o polígono inteiro.
+
+- O mapa-pai também exibe os contornos dos submapas do tipo continente; o Mestre pode selecionar um desses continentes no editor e alterar seu limite diretamente sobre o mapa-pai, salvando a alteração no registro do submapa.
