@@ -33,3 +33,5 @@
 - O formulário permanece responsável pela confirmação final e persistência; o desenho não salva silenciosamente.
 - O modo de desenho fica separado da navegação por arraste para evitar movimentação acidental do mapa.
 - A edição do contorno de continente é persistida pelo PATCH do mapa em `region_data_json.generator.boundary`.
+
+- O formulário de edição de um continente carrega seu limite atual, permitindo revisão manual ou substituição pelo desenho direto no mapa.
