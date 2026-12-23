@@ -1452,7 +1452,7 @@ function worldGenerationLoreFingerprint(lore={}){
     settlements:project(lore.settlements,['name','settlement_type','surface_status','concealment','x','y','population_estimate','infrastructure','prosperity','visibility','player_name','player_description','access_conditions','master_notes']),
     networks:project(lore.networks,['name','network_type','activation_requirement','access_rule','visibility','master_notes']),
     nodes:project(lore.nodes,['name','pair_key','x','y','status','activation_hint','master_notes']),
-    entities:project(lore.entities,['name','species','entity_kind','classification','threat_level','x','y','temperament','personality_json','behavior_json','lifecycle_json','cycle_state','egg_available_at','reward_json','visibility','player_name','player_description','master_notes']),
+    entities:project(lore.entities,['name','species','entity_kind','classification','threat_level','x','y','temperament','personality_json','behavior_json','lifecycle_json','cycle_state','reward_json','visibility','player_name','player_description','master_notes']),
     discoveries:project(lore.discoveries,['title','discovery_type','status','visibility','point','observation_dc','investigation_dc','magic_dc','conditions_json','reward_json','player_hint','master_notes']),
     specialRegions:project(lore.specialRegions,['name','special_type','effect_scope','intensity','danger_level','polygon_json','rules_json','effects_json','entry_conditions','visibility','player_description','master_notes'])
   };
