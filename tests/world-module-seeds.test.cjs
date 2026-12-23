@@ -41,10 +41,12 @@ for (const path of files) {
   const source = fs.readFileSync(path, 'utf8');
   assert(source.includes("worldModuleSeed(seed,'geology')"), path + ': geology must use its module seed');
   assert(source.includes("worldModuleSeed(seed,'climate')"), path + ': climate must use its module seed');
+  assert(source.includes("worldModuleSeed(seed,'hydrology','drainage-v1')"), path + ': hydrology must use its module seed');
   assert(source.includes("worldModuleSeed(seed,'biomes','raster-v1')"), path + ': biome raster must use its module seed');
   assert(source.includes('moduleSeeds:worldBuildModuleSeedManifest(seed)'), path + ': generated payload must expose the module seed manifest');
 }
 const serverSource = fs.readFileSync('src/index.js', 'utf8');
+assert(serverSource.includes("worldModuleSeed(seed,'civilizations',territory.name)"), 'initial civilization and lore generation must use its module seed');
 assert(serverSource.includes('module_seeds:generated.moduleSeeds.modules'), 'persisted world metadata must retain module seeds');
 assert(serverSource.includes('HYLEX-WORLD-ENGINE-12-MODULE-SEEDS'), 'new worlds must identify the module-seed generator version');
 console.log('Module seed contract: all assertions passed.');
