@@ -2,7 +2,7 @@
 
 **Versão:** v0.25.0  
 **Branch:** `feat/etapa-9-races-civilizations`  
-**Estado:** em implementação; validação integrada/visual pendente na Etapa 10.
+**Estado:** implementação concluída; validação integrada/visual pendente na Etapa 10.
 
 - [x] Seed independente para distribuição de povos.
 - [x] Seed independente para áreas culturais e tradições.
