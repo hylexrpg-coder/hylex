@@ -53,3 +53,8 @@ assert(app.includes('<select data-world-geometry-target>${geometryTargetOptions}
 
 assert(app.includes('continentBoundary:boundary||[]'), 'explorer must carry the selected continent boundary separately from fallback land polygons');
 assert(app.includes("target==='edit-continent')return worldMapNormalizePolygon(config.continentBoundary||[])") , 'continent editor must preload only its own saved boundary');
+
+assert(app.includes('childContinents:(childMaps||[]).filter(m=>m.level===\'continent\')'), 'parent atlas must load child continent outlines');
+assert(app.includes("target.startsWith('continent:')"), 'existing child continents must be selectable for direct editing');
+assert(app.includes("await api('/api/world/maps/'+encodeURIComponent(id),{method:'PATCH'"), 'drawing an existing child continent must persist through the map update route');
+assert(app.includes('for(const continent of config.childContinents||[])'), 'child continent outlines must render on the parent map');
