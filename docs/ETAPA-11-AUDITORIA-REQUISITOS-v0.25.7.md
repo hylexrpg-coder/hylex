@@ -1,0 +1,84 @@
+# Etapa 11 — Auditoria integral de requisitos versus código
+**Estado:** EM ANDAMENTO — primeira passada documental e estrutural  
+**Versão inspecionada:** 0.25.7  
+**Branch:** `feat/etapa-9-races-civilizations`  
+**Commit de referência no início desta execução:** `bbd066eca0ebd898e38e1f34b7e1add2750cbaf8`
+
+## Método e limites
+Esta primeira passada compara requisitos já recuperados das conversas do projeto com arquivos, funções e testes existentes na branch. Foram inspecionados o frontend principal, o Worker de geração, trechos do backend, contratos de renderização, documentação de clima/geografia/povos/regiões especiais e os testes de regressão listados em `package.json`.
+
+Classificações:
+- **Conforme:** evidência direta suficiente no código e/ou teste estático.
+- **Parcial:** existe implementação, mas não cobre toda a exigência.
+- **Ausente:** não foi localizada implementação.
+- **Divergente:** documentação ou comportamento contradiz o requisito/estado real.
+- **Não comprovado:** depende de execução nativa, D1, navegador ou inspeção visual.
+
+Esta entrega não declara a auditoria completa. Não foram executados Node nativo, D1, Worker real, E2E ou navegador. Nenhuma migration foi aplicada.
+
+## Achados confirmados nesta passada
+
+| Requisito/área | Evidência encontrada | Classificação | Observação |
+|---|---|---|---|
+| BioMend: mapa sem biomas não pode ficar preso em fila | `src/index.js:3332-3335`; `tests/world-biomend.test.cjs` | Conforme no código; runtime não comprovado | O job vazio inicia como `completed`, grava `completed_at`, e há reutilização concorrente do job ativo. A divergência relatada numa inspeção anterior já está corrigida nesta versão. |
+| BioMend: processamento limitado, retomável e idempotente | `src/index.js:3345-3398`; `tests/world-biomend.test.cjs`; migration 0031 | Conforme estaticamente | Lotes limitados, cursor/progresso persistidos e findings com inserção idempotente. Concorrência D1 real fica para Etapa 12. |
+| Clima sazonal e campos físicos | `docs/HYLEX-PLANETARY-CLIMATE-V1.md`; testes climáticos e Worker | Conforme documentalmente; runtime não comprovado | Documentação descreve quatro planos sazonais, inclinação axial, hemisférios, umidade, precipitação, ventos e correntes. |
+| Renderizador 2D e globo Three.js/WebGL | `docs/HYLEX-MAP-RENDERER-CONTRACT-V1.md`; `public/app.js`; Worker | Parcial | Existem 2D e globo 3D, mas o contrato registra malha fixa 256×160 e texturas 2048×1024 sem LOD/streaming adaptativo no globo. |
+| Progressão de zoom e detalhe | `docs/HYLEX-MAP-RENDERER-CONTRACT-V1.md` | Parcial | O mapa 2D possui oito estágios de frequência/textura e sete níveis de detalhe. Parte das localidades, ruas e construções é procedural/transitória no navegador, não geografia canônica persistida. |
+| Povos transfronteiriços e independentes de soberania | `src/index.js:1406-1446`; `tests/world-cross-border-populations.test.cjs`; `tests/world-cultural-cross-border.test.cjs` | Conforme estaticamente | Há geração separada para povos e culturas transregionais; os registros não exigem um país/civilização. |
+| Privacidade de camadas com visibilidade hinted | `src/index.js:23-37,2787-2809`; `tests/world-visibility-contract.test.cjs` | Conforme para serializers/camadas testadas; cobertura global pendente | Serializadores ocultam dados sensíveis de pistas hinted. A auditoria ainda precisa percorrer todos os endpoints e payloads. |
+| Regiões especiais e seed independente | `src/index.js:306-320,1448-1488,1518-1520,2728-2736`; `tests/world-special-regions.test.cjs` | Conforme estaticamente | O módulo `special_regions` já está registrado e é usado na prévia/aprovação. |
+| Documentação de regiões especiais | `docs/HYLEX-SPECIAL-REGIONS-V1.md` | Divergente — corrigido nesta entrega | O documento dizia que a Etapa 11 ainda adicionaria o módulo de seed. Foi atualizado para refletir a implementação existente. |
+
+## Correção aplicada nesta entrega
+- Atualizado `docs/HYLEX-SPECIAL-REGIONS-V1.md`: agora identifica geração, seed independente, dependências, uso em prévia/aprovação, geração em continentes/ilhas e limitações mecânicas como estado já implementado.
+- Nenhuma lógica de produção ou migration foi alterada nesta passada.
+
+## Matriz da auditoria integral — status
+
+| Área obrigatória | Estado |
+|---|---|
+| Experiência cartográfica, fullscreen, toque, pan e zoom | Parcialmente auditada; validação visual pendente |
+| Globo, relevo, texturas, camadas, fallback e limpeza | Parcialmente auditada; execução visual pendente |
+| Escalas físicas e progressão de detalhe | Parcialmente auditada; lacunas de LOD 3D e persistência identificadas |
+| Seeds, módulos, dependências e regeneração | Parcialmente auditada |
+| Prévia, aprovação, descarte, expiração e hash | Pendente de auditoria aprofundada |
+| Geografia, polígonos, hierarquia e sobreposição | Parcialmente auditada |
+| Editor de continentes/territórios, locks e auditoria | Pendente de auditoria aprofundada |
+| Assentamentos e escalas | Pendente de auditoria aprofundada |
+| Clima, biomas e métricas | Parcialmente auditada |
+| Ecossistemas e BioMend | Parcialmente auditada |
+| Povos, raças, culturas e civilizações | Parcialmente auditada |
+| Visibilidade e privacidade de todas as rotas | Parcialmente auditada |
+| Segurança, autorização, concorrência e limites | Pendente de auditoria aprofundada |
+| Persistência, migrations e compatibilidade D1 | Não comprovado sem Etapa 12 |
+| Interface, responsividade e acessibilidade | Não comprovado sem navegador/inspeção na Etapa 12 |
+
+## Próxima passada
+Continuar o exame sistemático de:
+1. Manifestos de seeds, dependências e propagação de revisões para todos os módulos.
+2. Prévia/aprovação: ownership, expiração, hash, uso único, descarte e regeneração.
+3. Geometrias: polígonos simples, contenção, sobreposição, limites e coordenadas.
+4. Editor administrativo: locks, concorrência, auditoria, validação de mapa/território e preservação de IDs.
+5. APIs públicas: autorização, escopo por mapa, filtragem de visibilidade e campos retornados.
+6. Assentamentos, clima, biomas, BioMend, povos e civilizações em suas rotas de CRUD e agregação.
+7. Correspondência entre `npm run test:static` e todos os arquivos de teste; cobertura e falsos positivos dos testes baseados em regex.
+
+## Reserva obrigatória para Etapa 12
+- Node nativo e execução integral de testes.
+- Migrations e D1, incluindo concorrência e integridade transacional reais.
+- Worker real, persistência, jobs e retomada em ambiente Cloudflare.
+- Navegador, E2E, acessibilidade prática e inspeção visual de mapa 2D, globo, zoom, relevo, texturas, gestos, fullscreen e fallback.
+
+**Regra:** nenhuma dessas tarefas será solicitada ao usuário antes da Etapa 12.
+
+
+## Correções subsequentes incorporadas até v0.25.7
+- v0.25.3: sanitização das coordenadas e geometrias de registros `hinted` na API de jogador, mantendo coordenadas de descobertas já realizadas.
+- v0.25.4: verificação centralizada do lock do mapa em mutações administrativas de camadas, com resolução do mapa proprietário e exclusão das ações de jogador de coleta/exploração.
+- v0.25.5: correção da reversão de mapas para comparar e restaurar `region_data_json`.
+- v0.25.6: rotas por ID passaram a resolver a propriedade pelo `map_id` persistido, sem confiar no ID informado pelo cliente.
+- v0.25.7: reversões de snapshots passaram a exigir lock ativo do mesmo alvo pertencente ao Mestre autenticado.
+
+## Limitações de validação
+Os testes de regressão foram adicionados ao `npm run test:static`, mas não foram executados com Node nativo nesta execução. Sintaxe e contratos selecionados foram inspecionados em V8 isolado. D1 real, Worker runtime, concorrência simultânea, expiração de locks, browser, E2E e validação visual continuam reservados à Etapa 12.
