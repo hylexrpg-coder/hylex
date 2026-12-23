@@ -250,22 +250,33 @@ const WORLD_SEED_MODULES = Object.freeze({
   cultures: ['civilizations', 'settlements'],
   discoveries: ['civilizations', 'ecology']
 });
+let WORLD_MODULE_SEED_REVISIONS = Object.create(null);
+function worldNormalizeModuleSeedRevisions(value={}) {
+  const revisions = Object.create(null);
+  if(!value||typeof value!=='object'||Array.isArray(value))return revisions;
+  for(const key of Object.keys(WORLD_SEED_MODULES)){
+    const revision=Number(value[key]||0);
+    if(Number.isInteger(revision)&&revision>=0&&revision<=9999&&revision>0)revisions[key]=revision;
+  }
+  return revisions;
+}
 function worldModuleSeed(rootSeed, module, scope = 'world') {
   const key = String(module || '');
   if (!Object.prototype.hasOwnProperty.call(WORLD_SEED_MODULES, key)) throw new Error('Módulo de seed desconhecido.');
   const root = String(rootSeed || '').trim().slice(0, 80);
   if (!root) throw new Error('A seed principal é obrigatória.');
   const scoped = String(scope || 'world').trim().slice(0, 180) || 'world';
-  const token = `HYLEX|module-seed|v1|${root}|${key}|${scoped}`;
+  const revision=Number(WORLD_MODULE_SEED_REVISIONS[key]||0);
+  const token = 'HYLEX|module-seed|v1|' + root + '|' + key + '|' + scoped + (revision ? '|revision:' + revision : '');
   const first = worldV8HashText(token);
-  const second = worldV8HashText(`${token}|${first}|secondary`);
-  return `HV1-${first.toString(16).padStart(8, '0')}${second.toString(16).padStart(8, '0')}`.toUpperCase();
+  const second = worldV8HashText(token + '|' + first + '|secondary');
+  return 'HV1-' + first.toString(16).padStart(8, '0') + second.toString(16).padStart(8, '0').toUpperCase();
 }
 function worldBuildModuleSeedManifest(rootSeed) {
   const root = String(rootSeed || '').trim().slice(0, 80);
   const modules = {};
   for (const [key, dependencies] of Object.entries(WORLD_SEED_MODULES)) {
-    modules[key] = { seed: worldModuleSeed(root, key), dependencies: [...dependencies] };
+    modules[key] = { seed: worldModuleSeed(root, key), revision:Number(WORLD_MODULE_SEED_REVISIONS[key]||0), dependencies: [...dependencies] };
   }
   return { version: 1, algorithm: 'fnv1a32x2-scoped-v1', root_seed: root, modules };
 }
@@ -687,6 +698,7 @@ function worldV8ValidatePreparedGeneration(prepared,input={}){
   return{name:safeText(input.name,100)||safeText(prepared.name,100)||'Mundo sem nome',seed,moduleSeeds:worldBuildModuleSeedManifest(seed),scale,scaleLabel:scaleLabels[scale],geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures:{rivers:p.rivers,lakes:p.lakes,mountains:p.mountains,forests:p.forests,roads:[]},summary};
 }
 function generateHylexWorld(input={}) {
+  WORLD_MODULE_SEED_REVISIONS=worldNormalizeModuleSeedRevisions(input.module_seed_revisions);
   if(input.precomputedGeneration)return worldV8ValidatePreparedGeneration(input.precomputedGeneration,input);
   const scale=['small-planet','planet','large-planet','small-star','star','giant-star','solar-system'].includes(input.scale)?input.scale:'planet';
   const geography=['islands','balanced','supercontinent','random'].includes(input.geography)?input.geography:'balanced';
