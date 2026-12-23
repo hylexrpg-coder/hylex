@@ -1241,6 +1241,8 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
   const peoplePoint=()=>worldRandomPointInPolygon(peopleRng,polygon);
   const populationTotal=Math.floor(12000+peopleRng()*188000),popCenter=peoplePoint();
   const environmentText=(biomes||[]).map(b=>[b.subtype,b.label,b.climate_class,b.climate?.class,b.family].filter(Boolean).join(' ')).join(' ').toLowerCase()+' '+String(primary.label||'').toLowerCase();
+  const moistureValues=(biomes||[]).map(b=>Number(b.moisture_index)).filter(Number.isFinite),altitudeValues=(biomes||[]).map(b=>Number(b.altitude_index)).filter(Number.isFinite),temperatureValues=(biomes||[]).map(b=>Number(b.mean_temperature)).filter(Number.isFinite);
+  const meanMoisture=moistureValues.length?moistureValues.reduce((a,b)=>a+b,0)/moistureValues.length:null,meanAltitude=altitudeValues.length?altitudeValues.reduce((a,b)=>a+b,0)/altitudeValues.length:null,meanTemperature=temperatureValues.length?temperatureValues.reduce((a,b)=>a+b,0)/temperatureValues.length:null;
   const suitability=race=>{const key=String(race).toLowerCase();let score=.42;
     if(/an[aã]o|dwarf/.test(key)&&/alpine|mountain|subterranean|underground|volcanic|cave/.test(environmentText))score+=.42;
     if(/elf|fae|silvestre/.test(key)&&/forest|rainforest|woodland|temperate|enchanted|grove/.test(environmentText))score+=.34;
@@ -1250,7 +1252,12 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
     if(/orc|goblin/.test(key)&&/steppe|grassland|savanna|arid|badland/.test(environmentText))score+=.24;
     if(/esp[ií]rito|spirit|elemental/.test(key)&&/mystic|arcane|spirit|enchanted|magical|anomal/.test(environmentText))score+=.3;
     if(/dem[oô]nio|demon|celestial|angel/.test(key)&&/infernal|divine|sacred|cursed|volcanic|arcane/.test(environmentText))score+=.25;
-    if(/aqu[aá]tico|merfolk|sereia|trit[aã]o|aquatic/.test(key)&&/coast|ocean|marine|wetland|submerged|reef/.test(environmentText))score+=.42;return score;};
+    if(/aqu[aá]tico|merfolk|sereia|trit[aã]o|aquatic/.test(key)&&(/coast|ocean|marine|wetland|submerged|reef/.test(environmentText)||(meanMoisture!==null&&meanMoisture>=68)))score+=.42;
+    if(/gelo|neve|frost|ice|polar|glacial/.test(key)&&(meanTemperature!==null&&meanTemperature<=35||/tundra|glacial|polar|alpine/.test(environmentText)))score+=.24;
+    if(/fogo|flame|magma|lava|fire|ash/.test(key)&&(meanTemperature!==null&&meanTemperature>=68||/volcanic|caldera|lava|fire/.test(environmentText)))score+=.22;
+    if(/desert|duna|areia|sand|xeric/.test(key)&&meanMoisture!==null&&meanMoisture<=28)score+=.18;
+    if(/a[eé]reo|voador|sky|winged|avi[aá]rio/.test(key)&&meanAltitude!==null&&meanAltitude>=58)score+=.18;
+    return score;};
   const weightedSpecies=speciesPool.map(entry=>({entry,weight:suitability(entry[0])})),weightTotal=weightedSpecies.reduce((sum,item)=>sum+item.weight,0);
   let speciesRoll=peopleRng()*weightTotal,chosen=weightedSpecies[0]?.entry||['Humano','surface'];for(const item of weightedSpecies){speciesRoll-=item.weight;if(speciesRoll<=0){chosen=item.entry;break;}}
   const [species,speciesType]=chosen;
@@ -2831,7 +2838,7 @@ async function api(request, env) {
       let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}
       if(!Array.isArray(polygon)||polygon.length<3){skipped++;continue;}
       const biomeRows=await env.DB.prepare('SELECT * FROM world_map_biomes WHERE map_id=? AND region_id=? ORDER BY is_primary DESC,name').bind(mapId,region.id).all();
-      const biomes=(biomeRows.results||[]).map(b=>({id:b.id,subtype:b.subtype,is_primary:b.is_primary,family:b.family,danger_level:b.danger_level,label:b.name}));
+      const biomes=(biomeRows.results||[]).map(b=>({id:b.id,subtype:b.subtype,is_primary:b.is_primary,family:b.family,danger_level:b.danger_level,label:b.name,climate_class:b.climate_class,mean_temperature:b.mean_temperature,annual_precipitation:b.annual_precipitation,moisture_index:b.moisture_index,altitude_index:b.altitude_index,seasonal_variability:b.seasonal_variability,transition_index:b.transition_index}));
       const lore=worldGenerateTerritoryLore(seed,mapId,region.id,{name:region.name,polygon},biomes,user.id,raceCatalog);
       statements.push(...worldLoreInsertStatements(env,lore,user.id));generated++;
       for(const key of Object.keys(summary))summary[key]+=(lore[{civilizations:'civilizations',settlements:'settlements',runeNetworks:'networks',runeNodes:'nodes',entities:'entities',discoveries:'discoveries',populationGroups:'populations',culturalRegions:'culturalRegions'}[key]]||[]).length;

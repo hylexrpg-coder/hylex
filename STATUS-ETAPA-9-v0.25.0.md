@@ -6,7 +6,7 @@
 
 - [x] Seed independente para distribuição de povos.
 - [x] Seed independente para áreas culturais e tradições.
-- [x] Compatibilidade ambiental considerando múltiplos biomas.
+- [x] Compatibilidade ambiental considerando múltiplos biomas e métricas climáticas/topográficas.
 - [x] Tipos de presença populacional diversificados.
 - [x] Comunidades sem exigência de cidade ou civilização formal.
 - [x] Rótulos nomeados no mapa 2D e globo.

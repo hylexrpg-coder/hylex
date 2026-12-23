@@ -14,6 +14,7 @@ assert.ok(src.includes('const traditionPool='),'culturas geram tradições varia
 assert.ok(src.includes('const culturalScope='),'alcance cultural varia por geração');
 assert.ok(app.includes('Povos vinculados:'),'civilizações exibem seus grupos populacionais associados');
 assert.ok(src.includes('const environmentText=(biomes||[]).map'),'compatibilidade por múltiplos biomas');
+assert.ok(src.includes('moisture_index:b.moisture_index')&&src.includes('altitude_index:b.altitude_index')&&src.includes('mean_temperature:b.mean_temperature'),'compatibilidade usa métricas climáticas e topográficas');
 for(const type of ['indigenous','majority','minority','diaspora','nomadic','seasonal','isolated'])assert.ok(src.includes("'"+type+"'"),'tipo populacional: '+type);
 assert.ok(src.includes('civilization_id:null'),'povos sem civilização obrigatória');
 assert.ok(src.includes('d.civilization_id!==undefined'),'edição permite vincular ou desvincular civilização');
