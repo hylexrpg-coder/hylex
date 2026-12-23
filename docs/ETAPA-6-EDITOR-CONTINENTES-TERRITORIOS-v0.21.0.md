@@ -35,3 +35,5 @@
 - A edição do contorno de continente é persistida pelo PATCH do mapa em `region_data_json.generator.boundary`.
 
 - O formulário de edição de um continente carrega seu limite atual, permitindo revisão manual ou substituição pelo desenho direto no mapa.
+
+- Em contornos já carregados, o Mestre pode arrastar vértices existentes para reposicioná-los e remover o vértice selecionado; isso permite corrigir a forma sem redesenhar o polígono inteiro.
