@@ -1121,7 +1121,7 @@ function initWorldMapExplorer(root=document){
   config.biomes=(Array.isArray(config.biomes)?config.biomes:[]).map(b=>({...b,polygon:worldMapNormalizePolygon(b?.polygon)})).filter(b=>b.polygon.length>=3);
   config.specialRegions=(Array.isArray(config.specialRegions)?config.specialRegions:[]).map(r=>({...r,polygon:worldMapNormalizePolygon(r?.polygon)})).filter(r=>r.polygon.length>=3);
   config.markers=(Array.isArray(config.markers)?config.markers:[]).filter(m=>m&&Number.isFinite(Number(m.x))&&Number.isFinite(Number(m.y))).map(m=>({...m,x:Number(m.x),y:Number(m.y)}));
-  config.populationRegions=(Array.isArray(config.populationRegions)?config.populationRegions:[]).filter(p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))).map(p=>({...p,x:Number(p.x),y:Number(p.y),radius:Math.max(0,Math.min(1,Number(p.radius)||.08))}));
+  config.populationRegions=(Array.isArray(config.populationRegions)?config.populationRegions:[]).filter(p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))).map(p=>({...p,x:Number(p.x),y:Number(p.y),type:p.distribution_type||p.type||'minority',radius:Math.max(0,Math.min(1,Number(p.influence_radius??p.radius)||.08))}));
   const canvas=explorer.querySelector('#world-map-canvas'),ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;
   const detailLabel=explorer.querySelector('#world-detail-state'),progressLabel=explorer.querySelector('#world-map-detail-progress'),zoomLabel=explorer.querySelector('#world-zoom-label');
   const features=worldMapGenerateFeatures(config),geo=worldMapFeatureGeo(config),coasts=(config.landPolygons||[]).map((p,i)=>worldMapCoast(p,worldSeedNumber(config.seed)+i*91));
