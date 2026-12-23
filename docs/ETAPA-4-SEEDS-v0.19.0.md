@@ -6,7 +6,7 @@ Estabelecer uma identidade determinística para cada subsistema do mundo, sem al
 ## Contrato v1
 - A seed principal permanece como identidade do mundo.
 - Cada módulo recebe uma seed derivada da combinação da seed principal, identificador do módulo e escopo.
-- A derivação é estável e igual no servidor e no Worker.
+- A derivação usa o algoritmo `fnv1a32x2-scoped-v1`, é estável e igual no servidor e no Worker.
 - Seeds de módulos diferentes e escopos diferentes são independentes.
 - O manifesto declara versão, algoritmo, seed raiz, seeds e dependências.
 - O servidor recalcula o manifesto ao validar a prévia; não confia em seeds de módulo enviadas pelo cliente.
@@ -29,7 +29,7 @@ Estabelecer uma identidade determinística para cada subsistema do mundo, sem al
 | Descobertas | Civilizações, ecologia |
 
 ## Integração nesta etapa
-- Geologia, clima, biomas, nomes continentais, partição territorial, regiões geográficas, âncoras de assentamentos e geração inicial de lore já consultam streams derivados por módulo.
+- Geologia, hidrologia, clima, biomas, nomes continentais, partição territorial, regiões geográficas, âncoras de assentamentos e geração inicial de lore já consultam streams derivados por módulo.
 - O payload preparado inclui `moduleSeeds`.
 - A validação do servidor reconstrói o manifesto a partir da seed raiz.
 - O mapa salvo registra `module_seed_version`, `module_seed_algorithm` e `module_seeds`.
