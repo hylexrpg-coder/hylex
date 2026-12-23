@@ -1,5 +1,14 @@
 # Changelog — Hylex Verse RPG Manager
 
+## v0.18.3 — Etapa 3: integridade do motor climático (implementação concluída)
+- Reforçada a identidade do modelo climático: versões desconhecidas são rejeitadas e rasters exclusivos do v2 não podem ser aceitos com identificador removido ou alterado.
+- Mantida a compatibilidade com payloads físicos v8 legados que não possuem os campos exclusivos do modelo v2.
+- Direção e intensidade dos ventos agora são geradas em toda a malha, incluindo oceanos.
+- Acrescentados testes de regressão para downgrade de identidade, compatibilidade legada e cobertura global dos ventos.
+- Documentação técnica, status da etapa e roteiro de validação atualizados.
+- A suíte automatizada está preparada, mas sua execução e a validação visual/integrada ficam para o fechamento do roadmap.
+- Nenhuma migration D1; sem merge, deploy ou publicação.
+
 ## v0.18.2 — Etapa 3: correções de direção e persistência climática (em validação)
 - Corrigida a compactação dos quatro setores de direção dos ventos; os quatro rumos agora permanecem distintos no raster consumido pelo mapa.
 - Corrigida a validação da prévia no servidor: os quatro rasters sazonais são conferidos com tamanho 4N e preservados no payload físico final.
