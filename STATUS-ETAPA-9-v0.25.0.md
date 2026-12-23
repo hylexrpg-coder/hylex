@@ -14,5 +14,5 @@
 - [x] Cultura procedural com tradições variadas e alcance cultural próprio.
 - [x] Cartões de civilização exibem os povos vinculados.
 - [x] Teste de contrato estático adicionado.
-- [ ] Revisão adicional da interface administrativa e dos vínculos raça/sub-raça/civilização.
+- [x] Interface administrativa permite associação opcional entre povos e civilizações, com validação no servidor.
 - [ ] Suíte Node, D1/API e inspeção visual (Etapa 10).

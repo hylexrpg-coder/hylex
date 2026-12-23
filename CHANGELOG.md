@@ -2,10 +2,12 @@
 
 ## v0.25.0 — Etapa 9: Raças, Povos e Civilizações
 - Distribuição populacional e áreas culturais recebem módulos de seed independentes de civilizações e assentamentos.
-- Geração considera múltiplos biomas e compatibilidade ambiental heurística.
+- Geração considera múltiplos biomas e métricas climáticas/topográficas, com compatibilidade ambiental heurística.
+- Idiomas, crenças e tradições culturais têm seed própria e combinações variadas, sempre revisáveis pelo Mestre.
 - Amplia perfis de presença: povos originários, maiorias, minorias, diásporas, grupos nômades, sazonais e núcleos isolados.
 - Regiões populacionais são nomeadas e independem de cidades, assentamentos e fronteiras políticas.
 - Rótulos cartográficos exibem nomes próprios no mapa 2D e no globo.
+- Cadastro e edição permitem associar povos a civilizações, com validação de mapa; cartões civilizatórios mostram os povos vinculados sem expor relações ocultas.
 
 ## v0.24.0 — Etapa 8: clima, biomas, ecossistemas e BioMend
 
