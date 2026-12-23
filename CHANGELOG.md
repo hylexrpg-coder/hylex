@@ -1,3 +1,8 @@
+## v0.21.3 — Etapa 6: refinamento da interação móvel
+
+- Modo de desenho captura os gestos de toque para registrar e ajustar vértices sem deslocar a página acidentalmente.
+- Cache dos assets atualizado para v0.21.3.
+
 ## v0.21.2 — Etapa 6: limites de continentes e territórios
 
 - Exibição dos contornos dos continentes filhos no mapa-pai e na textura-base do globo.
