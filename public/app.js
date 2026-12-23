@@ -2149,7 +2149,7 @@ document.addEventListener('click', async event => {
     const target=$('#world-generator-preview'),form=$('#world-generator-form'),select=target?.querySelector('[data-world-module-select]');
     if(!target?.dataset.previewId||!form||!select)return;
     const selected=select.value,revisions=JSON.parse(target.dataset.moduleSeedRevisions||'{}');
-    const dependencies={geology:[],hydrology:['geology','climate'],climate:['geology'],continents:['geology'],territories:['continents'],geographic_regions:['territories'],biomes:['climate','geology'],settlements:['territories','climate','biomes'],peoples:['territories','biomes'],civilizations:['territories','settlements','peoples'],ecology:['biomes','climate'],cultures:['civilizations','settlements','peoples'],discoveries:['civilizations','ecology'],special_regions:['geographic_regions','biomes','climate','peoples','cultures']};
+    const dependencies={geology:[],hydrology:['geology','climate'],climate:['geology'],continents:['geology'],territories:['continents'],geographic_regions:['territories'],biomes:['climate','geology'],settlements:['territories','climate','biomes'],peoples:['territories','biomes'],civilizations:['territories'],ecology:['biomes','climate'],cultures:['civilizations','peoples'],discoveries:['civilizations','ecology'],special_regions:['continents','biomes','climate','peoples','cultures']};
     const affected=new Set([selected]);let changed=true;
     while(changed){changed=false;for(const [module,requires] of Object.entries(dependencies)){if(!affected.has(module)&&requires.some(dep=>affected.has(dep))){affected.add(module);changed=true;}}}
     for(const module of affected)revisions[module]=Math.min(9999,Number(revisions[module]||0)+1);
