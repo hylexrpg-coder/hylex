@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const server=fs.readFileSync('src/index.js','utf8');
+const revertStart=server.indexOf("if(change.action==='world_map_updated'&&change.target_type==='world_map')");
+const revertEnd=server.indexOf("} else if(change.action==='role_updated'",revertStart);
+assert(revertStart>=0&&revertEnd>revertStart,'world map change-set revert branch should exist');
+const branch=server.slice(revertStart,revertEnd);
+assert.match(branch,/SELECT name,description,style,image_url,region_data_json FROM world_maps/,'revert comparison must read the full map snapshot');
+assert.match(branch,/const fields=\['name','description','style','image_url','region_data_json'\]/,'revert comparison must include region_data_json');
+assert.match(branch,/UPDATE world_maps SET name=\?,description=\?,style=\?,image_url=\?,region_data_json=\?,updated_at/,'revert must restore map geometry and metadata');
+assert.match(branch,/before\.region_data_json/,'revert must bind the previous map geometry');
+const updateStart=server.indexOf("const before={name:existing.name,description:existing.description,style:existing.style,image_url:existing.image_url,region_data_json:existing.region_data_json}");
+assert(updateStart>=0,'map update change-set snapshot must preserve prior geometry');
+assert.match(server.slice(updateStart,updateStart+1800),/region_data_json:JSON\.stringify\(regionData\)/,'map update after-snapshot must preserve next geometry');
+console.log('world-admin-change-sets: map geometry snapshots compare and restore completely.');
