@@ -1668,3 +1668,9 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .world-control-select{max-width:174px;min-width:126px;padding-right:24px;color:#e5f0f2;appearance:auto}
 .world-control-select:disabled{opacity:.48;cursor:not-allowed}
 @media(max-width:760px){.world-climate-control{flex:1 1 100%;justify-content:flex-start}.world-control-select{max-width:min(100%,240px);flex:0 1 220px}.world-explorer-control-group{align-items:stretch}}
+
+.world-climate-legend{position:absolute;left:14px;bottom:44px;z-index:4;display:grid;gap:4px;min-width:190px;max-width:min(280px,calc(100% - 28px));padding:9px 11px;border:1px solid rgba(153,196,207,.24);border-radius:9px;background:rgba(4,17,29,.82);backdrop-filter:blur(12px);color:#e4eff0;pointer-events:none}
+.world-climate-legend[hidden]{display:none}
+.world-climate-legend strong{font-size:10px;letter-spacing:.25px}
+.world-climate-legend span{font-size:9px;color:#b8cdd2}
+.world-climate-legend i{display:block;height:7px;border-radius:99px;background:linear-gradient(90deg,#315b97,#4ca4c2,#64b189,#dac26f,#dc7e4b,#b73840)}
