@@ -1720,3 +1720,11 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .world-biomend-recommendations li+li{margin-top:5px}
 .world-biomend-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px}
 .world-biomend-actions .hint{margin:0}
+
+.world-generation-lore-review{display:grid;gap:10px;margin:14px 0;padding:14px;border:1px solid rgba(139,112,180,.3);border-radius:13px;background:rgba(76,54,105,.09)}
+.world-generation-lore-review .panel-head{margin:0}.world-generation-lore-review h3{margin:2px 0 0;font-size:14px}
+.world-generation-lore-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.world-generation-lore-stats>span{display:grid;gap:3px;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.world-generation-lore-stats b{font-size:17px;font-variant-numeric:tabular-nums}.world-generation-lore-stats small{font-size:10px;color:var(--muted)}
+.world-generation-lore-examples{display:grid;gap:5px}.world-generation-lore-examples p{margin:0;font-size:11px;line-height:1.5;color:var(--muted)}.world-generation-lore-examples strong{color:var(--text)}
+@media(max-width:520px){.world-generation-lore-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
