@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.4 — Locks administrativos abrangentes do Hylex Maps
+- Aplica automaticamente o lock `world_map` às mutações administrativas de camadas subordinadas, resolvendo o mapa pelo payload ou pelo registro alterado.
+- Abrange biomas, populações, culturas, regiões especiais, civilizações, assentamentos, redes rúnicas, entidades, descobertas, territórios, economia/ecologia, BioMend, política, guerras, recursos, recompensas, encontros e marcadores.
+- Preserva ações de jogador de coleta e exploração, que não são edição administrativa.
+- Adiciona teste estático de regressão para resolução do mapa e cobertura dos principais tipos de registro.
+
+
 ## v0.25.3 — Privacidade espacial das pistas
 - Remove coordenadas exatas de entidades, povos, assentamentos e descobertas com visibilidade `hinted`.
 - Oculta polígonos de regiões especiais e culturais `hinted` nos payloads dos jogadores.
