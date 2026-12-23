@@ -1318,6 +1318,27 @@ async function worldMapPhysicalForBiome(env,map){
   return null;
 }
 
+function worldBioMendClimateFit(subtype,family,climateClass){
+  const code=String(climateClass||'unknown');
+  if(!code||code==='unknown')return 65;
+  if(family!=='natural')return 82;
+  const rules={
+    'tropical-forest':c=>c.startsWith('A')?100:c.startsWith('C')?65:30,
+    'temperate-forest':c=>c.startsWith('C')?100:c.startsWith('D')?75:45,
+    'boreal-taiga':c=>c.startsWith('D')?100:(c==='ET'||c==='EF')?70:35,
+    'grassland':c=>c.startsWith('B')||c.startsWith('C')||c.startsWith('D')?92:65,
+    'savanna':c=>c==='Aw'||c==='BS'||c.startsWith('A')?96:50,
+    'arid-desert':c=>c.startsWith('B')?100:25,
+    'wetlands':c=>c.startsWith('A')||c.startsWith('C')?96:42,
+    'alpine-mountains':c=>c==='H'||c.startsWith('D')||c==='ET'?100:55,
+    'tundra':c=>c==='ET'||c==='EF'||c.startsWith('D')?100:35,
+    'glacial-fields':c=>c==='EF'||c==='ET'?100:30,
+    'coastal-biome':c=>c.startsWith('A')||c.startsWith('C')?90:60
+  };
+  const score=rules[subtype];
+  return score?score(code):72;
+}
+
 function buildWorldBiomeInsert(env,id,mapId,regionId,biome,createdBy){
   return env.DB.prepare(`INSERT INTO world_map_biomes(id,map_id,region_id,name,family,subtype,climate,climate_class,mean_temperature,annual_precipitation,moisture_index,altitude_index,slope_index,seasonal_variability,transition_index,ecology_scale,vegetation_scale,fauna_scale,magic_intensity,danger_level,fertility,visibility,color,polygon_json,traits_json,flora_json,fauna_json,resources_json,player_description,discovery_hint,master_notes,is_primary,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .bind(id,mapId,regionId,safeText(biome.name,120)||'Bioma sem nome',safeText(biome.family,40)||'natural',safeText(biome.subtype,80)||'temperate-forest',safeText(biome.climate,100),safeText(biome.climate_class,12)||'unknown',biome.mean_temperature!==null&&biome.mean_temperature!==undefined&&Number.isFinite(Number(biome.mean_temperature))?Number(biome.mean_temperature):null,biome.annual_precipitation!==null&&biome.annual_precipitation!==undefined&&Number.isFinite(Number(biome.annual_precipitation))?Number(biome.annual_precipitation):null,biome.moisture_index!==null&&biome.moisture_index!==undefined&&Number.isFinite(Number(biome.moisture_index))?Number(biome.moisture_index):null,biome.altitude_index!==null&&biome.altitude_index!==undefined&&Number.isFinite(Number(biome.altitude_index))?Number(biome.altitude_index):null,biome.slope_index!==null&&biome.slope_index!==undefined&&Number.isFinite(Number(biome.slope_index))?Number(biome.slope_index):null,biome.seasonal_variability!==null&&biome.seasonal_variability!==undefined&&Number.isFinite(Number(biome.seasonal_variability))?Number(biome.seasonal_variability):null,clamp(asInt(biome.transition_index),0,100),safeText(biome.ecology_scale,40)||'normal',safeText(biome.vegetation_scale,40)||'normal',safeText(biome.fauna_scale,40)||'normal',clamp(asInt(biome.magic_intensity),0,100),clamp(asInt(biome.danger_level,1),1,5),clamp(asInt(biome.fertility),0,100),['public','hinted','hidden','secret'].includes(biome.visibility)?biome.visibility:'public',/^#[0-9a-f]{6}$/i.test(biome.color||'')?biome.color:'#5b8065',JSON.stringify(Array.isArray(biome.polygon)?biome.polygon:[]),JSON.stringify(Array.isArray(biome.traits)?biome.traits:[]),JSON.stringify(Array.isArray(biome.flora)?biome.flora:[]),JSON.stringify(Array.isArray(biome.fauna)?biome.fauna:[]),JSON.stringify(Array.isArray(biome.resources)?biome.resources:[]),safeText(biome.player_description,1600),safeText(biome.discovery_hint,1000),safeText(biome.master_notes,3000),biome.is_primary?1:0,createdBy);
@@ -2993,6 +3014,101 @@ async function api(request, env) {
     }
     await audit(env,user,'world_map',mapId,'world_economy_cycle_advanced',{days,regions:(regions.results||[]).length});
     return json({ok:true,days,regions:(regions.results||[]).length});
+  }
+
+
+  if(path==='/api/world/biomend/start'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80);if(!mapId)return fail('Selecione um mapa para iniciar o BioMend.');
+    const map=await env.DB.prepare('SELECT id,parent_id,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();if(!map)return fail('Mapa não encontrado.',404);
+    const active=await env.DB.prepare("SELECT id,status,total,processed FROM world_biomend_jobs WHERE map_id=? AND status IN ('queued','processing') ORDER BY created_at DESC LIMIT 1").bind(mapId).first();
+    if(active)return json({ok:true,job:active,reused:true});
+    const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM world_map_biomes WHERE map_id=?').bind(mapId).first();
+    const total=Math.max(0,Number(count?.total||0)),id=uid();
+    await env.DB.prepare("INSERT INTO world_biomend_jobs(id,map_id,created_by,status,total,summary_json) VALUES(?,?,?,'queued',?,'{}')").bind(id,mapId,user.id,total).run();
+    await audit(env,user,'world_map',mapId,'world_biomend_started',{jobId:id,total});
+    return json({ok:true,job:{id,map_id:mapId,status:total?'queued':'completed',total,processed:0},reused:false},201);
+  }
+  const worldBioMendStepMatch=path.match(/^\/api\/world\/biomend\/([^/]+)\/step$/);
+  if(worldBioMendStepMatch&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const jobId=decodeURIComponent(worldBioMendStepMatch[1]),job=await env.DB.prepare('SELECT * FROM world_biomend_jobs WHERE id=?').bind(jobId).first();
+    if(!job)return fail('Processamento BioMend não encontrado.',404);
+    if(job.status==='completed')return json({ok:true,completed:true,job});
+    if(!['queued','processing'].includes(job.status))return fail('Este processamento não pode ser retomado.',409);
+    const map=await env.DB.prepare('SELECT id,parent_id,region_data_json FROM world_maps WHERE id=?').bind(job.map_id).first();if(!map)return fail('Mapa não encontrado.',404);
+    const physical=await worldMapPhysicalForBiome(env,map),cursor=String(job.cursor_id||'');
+    const biomeRows=await env.DB.prepare("SELECT b.*,COALESCE(NULLIF(b.polygon_json,'[]'),r.polygon_json,'[]') AS effective_polygon_json FROM world_map_biomes b LEFT JOIN world_map_regions r ON r.id=b.region_id WHERE b.map_id=? AND b.id>? ORDER BY b.id LIMIT 12").bind(job.map_id,cursor).all();
+    const rows=biomeRows.results||[];
+    if(!rows.length){
+      await env.DB.prepare("UPDATE world_biomend_jobs SET status='completed',completed_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND cursor_id=? AND status IN ('queued','processing')").bind(jobId,cursor).run();
+      const latest=await env.DB.prepare('SELECT * FROM world_biomend_jobs WHERE id=?').bind(jobId).first();return json({ok:true,completed:true,job:latest});
+    }
+    const [ecologyRows,resourceRows,economyRows]=await Promise.all([
+      env.DB.prepare("SELECT biome_id,region_id,COUNT(*) AS species_count,SUM(population_estimate) AS population_total,SUM(CASE WHEN activity_state='declining' THEN 1 ELSE 0 END) AS declining_count FROM world_ecology_profiles WHERE map_id=? GROUP BY biome_id,region_id").bind(job.map_id).all(),
+      env.DB.prepare("SELECT region_id,COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS cap FROM world_resources WHERE map_id=? AND active=1 AND category IN ('food','herb','water') GROUP BY region_id").bind(job.map_id).all(),
+      env.DB.prepare("SELECT region_id,resource_availability,food_security FROM world_region_economy WHERE map_id=?").bind(job.map_id).all()
+    ]);
+    const ecologyByBiome=new Map((ecologyRows.results||[]).map(x=>[String(x.biome_id||'')+':'+String(x.region_id||''),x]));
+    const resourcesByRegion=new Map((resourceRows.results||[]).map(x=>[x.region_id,x]));
+    const economyByRegion=new Map((economyRows.results||[]).map(x=>[x.region_id,x]));
+    let summary={stable:0,watch:0,stressed:0,critical:0};try{summary={...summary,...JSON.parse(job.summary_json||'{}')};}catch{}
+    const statements=[];
+    for(const biome of rows){
+      let polygon=[];try{polygon=JSON.parse(biome.effective_polygon_json||'[]');}catch{}
+      const climate=worldClimateMetricsForPolygon(job.map_id+':'+biome.id,polygon,physical);
+      const climateClass=climate.sample_count?climate.climate_class:(biome.climate_class||'unknown');
+      const climateFit=worldBioMendClimateFit(biome.subtype,biome.family,climateClass);
+      const ecology=ecologyByBiome.get(String(biome.id)+':'+String(biome.region_id||''))||{species_count:0,declining_count:0};
+      const resource=resourcesByRegion.get(biome.region_id),economy=economyByRegion.get(biome.region_id);
+      const resourceScore=Number(resource?.cap||0)>0?clamp(Math.round(Number(resource.stock||0)/Number(resource.cap)*100),0,100):clamp(asInt(economy?.resource_availability,55),0,100);
+      const speciesCount=Number(ecology.species_count||0),decliningCount=Number(ecology.declining_count||0);
+      const biodiversity=clamp(35+speciesCount*12,0,100),declinePenalty=Math.min(25,decliningCount*10);
+      const fertility=clamp(asInt(biome.fertility,50),0,100),danger=clamp(asInt(biome.danger_level,1),1,5);
+      const health=clamp(Math.round(fertility*.28+climateFit*.25+resourceScore*.18+biodiversity*.17+(100-danger*12)*.12-declinePenalty),0,100);
+      const severity=health>=75?'stable':health>=55?'watch':health>=35?'stressed':'critical';
+      const recommendations=[];
+      if(climateFit<60)recommendations.push('Revisar a compatibilidade climática e preservar micro-habitats adequados ao bioma.');
+      if(fertility<45)recommendations.push('Recuperar fertilidade e cobertura vegetal com espécies nativas deste ambiente.');
+      if(resourceScore<35)recommendations.push('Proteger fontes de água e limitar temporariamente a extração de recursos essenciais.');
+      if(biodiversity<50)recommendations.push('Restabelecer corredores ecológicos e habitats para espécies nativas.');
+      if(decliningCount>0)recommendations.push('Revisar pressões locais e dependências de habitat das populações em declínio.');
+      if(Number(climate.transition_index||0)>50)recommendations.push('Preservar o mosaico ambiental e evitar intervenções uniformes nas zonas de transição.');
+      if(!recommendations.length)recommendations.push('Manter o monitoramento e preservar as condições ecológicas atuais.');
+      const proposedFertility=health<55?Math.min(100,fertility+(health<35?12:6)):fertility;
+      const findingId=uid();
+      statements.push(env.DB.prepare("INSERT OR IGNORE INTO world_biomend_findings(id,job_id,map_id,biome_id,region_id,biome_name,climate_class,health_score,climate_fit,resource_score,biodiversity_score,severity,recommendations_json,proposed_fertility) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(findingId,jobId,job.map_id,biome.id,biome.region_id,biome.name,climateClass,health,climateFit,resourceScore,biodiversity,severity,JSON.stringify(recommendations),proposedFertility));
+      summary[severity]=(summary[severity]||0)+1;
+    }
+    await env.DB.batch(statements);
+    const nextCursor=rows[rows.length-1].id,processed=Math.min(Number(job.total||0),Number(job.processed||0)+rows.length),completed=processed>=Number(job.total||0);
+    const update=await env.DB.prepare("UPDATE world_biomend_jobs SET cursor_id=?,processed=?,findings_count=findings_count+?,summary_json=?,status=?,completed_at=CASE WHEN ?=1 THEN datetime('now') ELSE completed_at END,updated_at=datetime('now') WHERE id=? AND cursor_id=? AND status IN ('queued','processing')").bind(nextCursor,processed,rows.length,JSON.stringify(summary),completed?'completed':'processing',completed?1:0,jobId,cursor).run();
+    if(!(update.meta?.changes>0)){const latest=await env.DB.prepare('SELECT * FROM world_biomend_jobs WHERE id=?').bind(jobId).first();return json({ok:true,concurrent:true,completed:latest?.status==='completed',job:latest});}
+    if(completed)await audit(env,user,'world_map',job.map_id,'world_biomend_completed',{jobId,processed,summary});
+    const latest=await env.DB.prepare('SELECT * FROM world_biomend_jobs WHERE id=?').bind(jobId).first();
+    return json({ok:true,completed,processed,total:job.total,job:latest,summary});
+  }
+  const worldBioMendFindingMatch=path.match(/^\/api\/world\/biomend\/findings\/([^/]+)\/(apply|dismiss)$/);
+  if(worldBioMendFindingMatch&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const findingId=decodeURIComponent(worldBioMendFindingMatch[1]),action=worldBioMendFindingMatch[2];
+    const finding=await env.DB.prepare("SELECT f.*,b.fertility,b.master_notes FROM world_biomend_findings f JOIN world_map_biomes b ON b.id=f.biome_id WHERE f.id=?").bind(findingId).first();
+    if(!finding)return fail('Recomendação BioMend não encontrada.',404);
+    if(finding.status!=='pending')return fail('Esta recomendação já foi processada.',409);
+    if(action==='dismiss'){
+      const result=await env.DB.prepare("UPDATE world_biomend_findings SET status='dismissed',updated_at=datetime('now') WHERE id=? AND status='pending'").bind(findingId).run();
+      if(!(result.meta?.changes>0))return fail('A recomendação foi alterada por outra operação.',409);
+      await audit(env,user,'world_biomend_finding',findingId,'world_biomend_dismissed',{biomeId:finding.biome_id});return json({ok:true,status:'dismissed'});
+    }
+    const fertility=Math.max(clamp(asInt(finding.fertility,50),0,100),clamp(asInt(finding.proposed_fertility,50),0,100));
+    const note=safeText((finding.master_notes||'')+'\\n[BioMend] Recuperação aprovada pelo Mestre em '+nowIso()+'. Fertilidade ajustada de '+finding.fertility+' para '+fertility+'.',3000);
+    const results=await env.DB.batch([
+      env.DB.prepare("UPDATE world_map_biomes SET fertility=?,master_notes=?,updated_at=datetime('now') WHERE id=? AND EXISTS(SELECT 1 FROM world_biomend_findings WHERE id=? AND status='pending')").bind(fertility,note,finding.biome_id,findingId),
+      env.DB.prepare("UPDATE world_biomend_findings SET status='applied',applied_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND status='pending'").bind(findingId)
+    ]);
+    if(!(results?.[0]?.meta?.changes>0))return fail('A recomendação foi aplicada ou alterada em outra operação.',409);
+    await audit(env,user,'world_biomend_finding',findingId,'world_biomend_applied',{biomeId:finding.biome_id,fertilityBefore:finding.fertility,fertilityAfter:fertility});
+    return json({ok:true,status:'applied',fertility});
   }
 
   if(path==='/api/world/ecology/generate'&&method==='POST'){
