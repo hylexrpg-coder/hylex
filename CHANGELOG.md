@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.25.11 — Proteção do token das reservas administrativas
+- As respostas de listagem e aquisição de locks deixam de expor `lock_token`; retornam somente campos necessários à interface.
+- Texto da interface atualizado para refletir que snapshots de mapas restauram também `region_data_json`.
+- Teste estático verifica a ausência de `lock_token` nas respostas de lock.
+
+
 ## v0.25.10 — Proteção de locks em upserts de cargos
 - Rotas de cadastro de cargos e de cargos salariais agora verificam a reserva quando o ID/nome resolve para um cargo existente.
 - Fecha o caminho de `INSERT ... ON CONFLICT DO UPDATE` que poderia editar um cargo sem passar pelo lock usado nas rotas PATCH/PUT.
