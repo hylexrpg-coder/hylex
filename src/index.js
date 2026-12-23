@@ -2327,7 +2327,7 @@ async function api(request, env) {
     }
     return json({preview,preview_id:previewId,expires_in_seconds:1800,module_seed_revisions:revisions});
   }
-  const worldPreviewDeleteMatch=path.match(/^\\/api\\/world\\/generator\\/preview\\/([^/]+)$/);
+  const worldPreviewDeleteMatch=path.match(/^\/api\/world\/generator\/preview\/([^/]+)$/);
   if(worldPreviewDeleteMatch&&method==='DELETE'){
     const authError=requireRole(user,'master');if(authError)return authError;
     const previewId=decodeURIComponent(worldPreviewDeleteMatch[1]);
