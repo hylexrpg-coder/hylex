@@ -1,4 +1,16 @@
-# Hylex Verse RPG Manager — v0.16.0
+# Hylex Verse RPG Manager — v0.17.3
+
+## v0.16.3 — Hylex Maps: audit final, map-tree integrity and honest generation progress (Etapa 1)
+
+- Map deletion now removes the selected map and all descendants instead of orphaning subordinate maps.
+- Active edit locks on any map in the descendant tree block deletion; lock conflicts return HTTP 423.
+- Deletion and its immutable audit record are committed in the same D1 batch.
+- The Master interface now exposes a deliberate map-deletion control with typed-name confirmation.
+- Generation messaging distinguishes local preparation from server validation and persistence; local progress remains monotonic and never claims 100% before the server confirms saving.
+- The current canvas-based sphere is accurately labeled “Globo ortográfico”; it is not represented as an existing 3D engine.
+- Added a renderer data contract for the future 3D engine without changing the existing spatial storage model.
+- Updated cache-busting versions for the app, styles and generator Worker.
+- No new migration is required.
 
 ## v0.16.0 — HYLEX WORLD: Exploration Persistence & Journal (Etapa 9)
 
@@ -16,21 +28,25 @@
 - A etapa não executa viagens automáticas, deslocamento de personagens, fog-of-war por coordenada nem simulação contínua em segundo plano.
 
 
-## v0.15.0 — HYLEX MAPS 3D: Relief Globe (Etapa 8)
+## v0.15.0 — HYLEX MAPS: globo ortográfico com relevo projetado (legado Canvas 2D)
 
-- O globo D3 agora renderiza uma malha esférica de elevação sobre os continentes, com deslocamento radial real dos vértices em função da altitude amostrada.
+- O globo legado usa D3 `geoOrthographic` para projetar a esfera e suas feições no Canvas 2D; o relevo é um efeito visual em coordenadas projetadas, sem deslocamento de vértices 3D.
 - Sombreamento direcional por gradiente de elevação diferencia encostas, planaltos, cadeias montanhosas e áreas altas; as cores acompanham faixas de altitude.
-- Resolução adaptativa (LOD): a malha aumenta a densidade ao aproximar o globo e reduz o custo durante a visão planetária.
-- A malha usa o raster físico salvo do mundo (v7/v8); mundos sem raster compatível usam relevo procedural determinístico como fallback visual.
-- O recorte geográfico mantém o relevo sobre a superfície continental e respeita a curvatura/esfera visível; fronteiras, biomas, culturas, populações e regiões especiais continuam em camadas superiores.
+- A densidade da amostragem visual varia com a escala do globo; isso não constitui LOD de geometria 3D.
+- A aproximação visual amostra o raster físico salvo do mundo (v7/v8); mundos sem raster compatível usam relevo procedural determinístico como fallback visual.
+- O recorte geográfico mantém o relevo desenhado dentro da superfície continental projetada; fronteiras, biomas, culturas, populações e regiões especiais continuam em camadas superiores.
 - Cumes e vegetação permanecem como detalhes cartográficos complementares, não como substitutos do relevo.
 - Nenhuma migration D1 necessária; mundos e rasters existentes são preservados.
 
+### Correção de nomenclatura registrada na auditoria v0.16.3
+
+A implementação v0.15.0 não utiliza uma engine 3D, WebGL, Three.js, malha esférica de GPU ou câmera em perspectiva. O código utiliza Canvas 2D + D3 `geoOrthographic`; o deslocamento de relevo ocorre nas coordenadas 2D já projetadas. Portanto, a designação histórica “3D” e a expressão “malha esférica de elevação” eram imprecisas e ficam corrigidas. A verdadeira engine 3D permanece como a Etapa 2.
+
 ### Limites da Etapa 8
 
-- O deslocamento é uma malha visual de relevo no globo, não uma simulação física de erosão, tectônica ou colisão de placas.
+- O relevo é desenhado em espaço de tela sobre o Canvas 2D; não existe malha geométrica 3D nem simulação física de erosão, tectônica ou colisão de placas.
 - A qualidade depende da resolução do raster físico armazenado; o fallback procedural é determinístico, mas não altera nem persiste a geografia do mundo.
-- O mapa 2D mantém seu próprio motor de textura/LOD; esta etapa aprimora especificamente o globo 3D.
+- O mapa 2D mantém seu próprio motor de textura/LOD; o globo legado também continua sendo Canvas 2D com projeção ortográfica.
 
 ## v0.14.0 — HYLEX WORLD: Special Regions v1 (Etapa 7)
 
@@ -151,7 +167,7 @@
 - Costas detalhadas, relevo com ruído fractal em múltiplas frequências, zonas de umidade, rios que partem de áreas elevadas em direção à costa, lagos, símbolos de montanha, vegetação e estradas entre assentamentos próximos.
 - Marcadores e nomes de assentamentos, entidades, redes rúnicas e descobertas usam os registros já armazenados no Hylex World, respeitando as permissões retornadas pela API.
 - Modo globo com projeção ortográfica D3 Geo, rotação por arraste, zoom, grade geográfica, relevo cartográfico, rios, lagos, vegetação, montanhas e marcadores na face visível.
-- D3 é carregado sob demanda a partir do CDN jsDelivr somente quando o modo Globo 3D é aberto. O mapa 2D não depende dessa biblioteca e permanece disponível sem ela.
+- D3 é carregado sob demanda a partir do CDN jsDelivr somente quando o modo Globo ortográfico é aberto. O mapa 2D não depende dessa biblioteca e permanece disponível sem ela.
 - Sem novas rotas, tabelas ou migrations D1.
 
 ## v0.6.3 — Cartografia procedural ilustrada

@@ -1,5 +1,10 @@
 # Changelog — Hylex Verse RPG Manager
 
+## Nota de correção histórica — v0.16.2
+
+A descrição antiga da v0.15.0 como “globo 3D”, “malha esférica de elevação” e deslocamento radial de vértices não correspondia ao código efetivamente entregue. A implementação era Canvas 2D com D3 `geoOrthographic` e deslocamento visual em coordenadas de tela. O rótulo atual foi corrigido para “Globo ortográfico”; a barra de progresso do Worker agora avança sem regressões e não declara 100% antes da validação/salvamento no servidor; a engine 3D real (geometria de terreno, WebGL e câmera em perspectiva) permanece como objetivo da Etapa 2.
+
+
 ## v0.12.0 — Etapa 5: Peoples & Population Distribution v1
 - Nova tabela `world_population_regions` para distribuição espacial de povos, raças, sub-raças, maiorias, minorias, diásporas e populações nômades/sazonais.
 - Geração procedural usa o catálogo ativo `race_subraces`, compatibilidade heurística com biomas e grupos secundários com centros/raios de influência próprios.
@@ -67,7 +72,7 @@
 - Terreno em cinco níveis de resolução, gerado progressivamente conforme aproximação; ruído fractal multiescala, costas detalhadas, rios costeiros, lagos, montanhas, florestas e caminhos.
 - Globo interativo com projeção ortográfica D3 Geo, rotação, zoom, grade, biomas, relevo estilizado e assentamentos.
 - Marcadores reais reutilizam os dados já disponíveis no Hylex World; nenhum dado persistente novo é criado pelo renderizador.
-- Sem alterações de banco ou migrations. D3 é solicitado ao CDN somente ao abrir o globo 3D.
+- Sem alterações de banco ou migrations. D3 é solicitado ao CDN somente ao abrir o globo ortográfico.
 
 ## v0.6.3 — Cartografia procedural ilustrada
 
@@ -209,12 +214,11 @@ Execute a migration 0018 uma única vez, depois da 0017. Veja `ATUALIZAR-v0.3.4.
 - Limite: regras/efeitos são metadados para uso do Mestre, sem aplicação automática aos personagens nesta etapa.
 
 
-## v0.15.0 — Etapa 8: Hylex Maps 3D Relief Globe
-- Globo D3 com malha esférica de elevação e deslocamento radial dos vértices conforme o raster físico do mundo.
-- Sombreamento de encostas por gradiente de altitude e paleta hipsométrica.
-- LOD adaptativo conforme o zoom, com orçamento de malha limitado para preservar a interação.
-- Fallback procedural determinístico quando não existe raster físico compatível.
-- Camadas políticas, ecológicas, culturais, populacionais e especiais mantidas sobre o relevo.
+## v0.15.0 — Etapa 8: Globo ortográfico com relevo projetado (Canvas 2D)
+- Projeção D3 `geoOrthographic` desenhada em Canvas 2D.
+- Relevo visual sombreado, amostrado do raster físico ou por fallback procedural determinístico.
+- Densidade de amostragem ajustada conforme a escala, sem geometria de terreno 3D.
+- Camadas políticas, ecológicas, culturais, populacionais e especiais projetadas sobre a esfera.
 - Nenhuma migration D1; dados e mundos existentes preservados.
 
 
@@ -224,3 +228,64 @@ Execute a migration 0018 uma única vez, depois da 0017. Veja `ATUALIZAR-v0.3.4.
 - API de mapas entrega diário filtrado por usuário para jogadores e visão consolidada para Mestres.
 - Painel de sistemas do mundo inclui Diário de exploração por personagem e histórico unificado de atividades.
 - Diagnóstico D1 atualizado; sem reset ou regeneração de dados existentes.
+
+## v0.16.1 — Checkpoint de auditoria da Etapa 1
+
+- Registra auditoria inicial do Hylex Maps: renderização Canvas 2D/D3, zoom, relevo, camadas, geração e gerenciamento.
+- Registra pendências de validação e próximos passos da Etapa 1.
+- Nenhuma alteração funcional ou migration nova.
+
+
+## v0.16.2 — Auditoria e fundação do Hylex Maps
+
+- Corrige exclusão de mapas e descendentes, incluindo bloqueio por reservas de edição e auditoria atômica.
+- Expõe exclusão segura na interface do Mestre.
+- Distingue preparação local da geração de validação e salvamento no servidor.
+- Documenta o contrato de dados para o futuro renderizador 3D.
+- Atualiza cache-busting dos recursos estáticos.
+- Nenhuma migration nova.
+
+
+## v0.16.3 — Fechamento da auditoria e correções de integridade
+
+- A exclusão recursiva repete a proteção contra reservas ativas dentro do `DB.batch`, fechando a janela entre a consulta e a exclusão.
+- O log de auditoria só é inserido quando a exclusão efetivamente remove mapas.
+- O teste de regressão valida a guarda transacional, cascatas, locks próprios/expirados e integridade das chaves estrangeiras.
+- O progresso do Worker é monotônico e não chega a 100% antes da validação e persistência no servidor.
+- A interface identifica o renderizador legado como “Globo ortográfico”; a engine 3D real continua sendo a Etapa 2.
+- Nenhuma migration nova.
+
+
+## v0.17.0 — Etapa 2, primeira implementação da Hylex 3D Engine
+
+- Adicionada cena Three.js/WebGL com esfera real, textura cartográfica, iluminação, atmosfera e deslocamento geométrico por elevação.
+- Rotação, inclinação e zoom por distância de câmera.
+- Preservada a visualização 2D; etapa ainda em andamento e sem publicação.
+
+
+## v0.17.2 — estabilidade, relevo e desempenho da Etapa 2
+
+- O relevo da esfera recebeu deslocamento um pouco mais legível e uma paleta de altitude (terras baixas, elevações e picos), sem colorir artificialmente o oceano.
+- O sombreado de vertentes agora compara a normal da malha com a direção radial local, em vez de usar a latitude como aproximação de inclinação.
+- A verificação de continência usa caixas delimitadoras dos polígonos antes do teste ponto-no-polígono, reduzindo trabalho durante a construção dos vértices.
+- Reduzido o limite de pixel ratio em telas compactas para controlar o custo de renderização em celulares.
+- A inicialização 3D agora descarta o renderer/contexto se falhar e mantém o mapa 2D utilizável; também evita concluir uma inicialização depois que o explorador foi fechado.
+- O arrasto manual interrompe a inércia anterior antes de iniciar uma nova órbita.
+- Nenhuma alteração de banco de dados ou migration.
+
+
+## v0.17.1 — refinamentos da Etapa 2
+
+- Adicionado amortecimento de órbita após arrastar o globo, com desaceleração progressiva e limites de inclinação preservados.
+- Adicionada tintura sutil por vértice baseada na elevação, mantendo a textura de biomas como camada principal.
+- Corrigido o descarte de recursos WebGL: materiais, geometria da atmosfera, estrelas, textura e malha do planeta são liberados ao desmontar o explorador.
+- Nenhuma alteração de banco de dados ou migration.
+
+
+## v0.17.3 — correção de altitude por vértice e fullscreen
+
+- Corrigido erro de escopo no cálculo das cores do relevo: cada vértice agora consulta seu próprio valor no array de altitudes, evitando referência a uma variável local de outro loop.
+- Vértices oceânicos ou com altitude inválida mantêm a cor neutra da textura.
+- Tela cheia agora usa fallback consistente quando a Fullscreen API é recusada ou não existe, sem alternar o estado de forma imprevisível.
+- Adicionado fallback CSS `100vh` antes de `100dvh` para navegadores móveis.
+- Nenhuma alteração de banco de dados ou migration.
