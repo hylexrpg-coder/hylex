@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.25.8 — Cobertura das rotas de criação com lock de mapa
+- Amplia os testes de resolução do mapa para rotas administrativas de criação e simulação que recebem `map_id` no corpo.
+- Inclui populações, regiões culturais/especiais, civilizações, assentamentos, redes rúnicas, entidades, descobertas, economia, BioMend, política, controle territorial, simulação, recursos, recompensas, encontros e marcadores.
+
+
 ## v0.25.7 — Reversão exige reserva ativa
 - A reversão de snapshots agora exige uma reserva ativa do mesmo alvo pertencente ao Mestre autenticado.
 - A validação continua bloqueando reservas pertencentes a outro Mestre e impede chamadas diretas de reversão sem adquirir o lock.
