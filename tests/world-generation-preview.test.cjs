@@ -24,6 +24,7 @@ assert(approveBlock.includes('preview_id'), 'world creation must require a previ
 assert(approveBlock.includes('pending.generation_hash'), 'world creation must verify the approved preview hash');
 assert(approveBlock.includes("status='processing'"), 'approval must claim a preview exactly once');
 assert(approveBlock.includes("status='approved'"), 'successful world creation must finalize preview approval');
+assert(approveBlock.includes('approvalConfig') && approveBlock.includes('pending.config_json'), 'approval must bind all generation options to the preview');
 assert(approveBlock.includes("created_by=?"), 'approval must be owner-scoped');
 
 assert(migration.includes('CREATE TABLE IF NOT EXISTS world_generation_previews'), 'preview persistence table');
@@ -39,7 +40,7 @@ assert(app.includes("api('/api/world/generator',{method:'POST'"), 'UI must submi
 assert(app.includes("api('/api/world/generator/preview/'+encodeURIComponent(previewId),{method:'DELETE'})"), 'UI must discard pending previews');
 assert(app.includes("const dependencies={geology:[],hydrology:['geology','climate']"), 'module dependency cascade must be explicit');
 assert(app.includes("revisions[module]=Math.min(9999,Number(revisions[module]||0)+1)"), 'regeneration must increment revisions only for selected module and dependents');
-assert(app.includes("+'|modules:'+JSON.stringify(payload.module_seed_revisions||{})"), 'prepared worker cache key must include module revisions');
+assert(app.includes("+'|modules:'+JSON.stringify(Object.fromEntries(Object.entries(payload.module_seed_revisions||{}).sort"), 'prepared worker cache key must include canonically sorted module revisions');
 
 assert(server.includes("WORLD_MODULE_SEED_REVISIONS=worldNormalizeModuleSeedRevisions(input.module_seed_revisions)"), 'server must apply module revisions before validation');
 assert(worker.includes('WORLD_MODULE_SEED_REVISIONS=worldNormalizeModuleSeedRevisions(payload.module_seed_revisions)'), 'worker must apply the same module revisions');
