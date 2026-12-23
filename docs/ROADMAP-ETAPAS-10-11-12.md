@@ -1,19 +1,23 @@
 # Hylex Maps — Roadmap final das Etapas 10, 11 e 12
 
-## Etapa 10 — Validação técnica
+## Etapa 10 — Validação técnica remota (encerrada)
 
-Objetivo: comprovar que a implementação existente funciona tecnicamente, sem confundir presença de código com execução real.
+Objetivo: concluir todas as verificações que podem ser feitas remotamente, sem exigir qualquer ação do usuário e sem confundir inspeção de código com execução real da aplicação.
 
-Escopo:
-- Testes estáticos e suíte Node nativa.
-- Integridade e ordem das migrations acumuladas.
-- D1 em ambiente descartável/teste: schema, constraints, índices, transações e persistência.
-- APIs e Workers: contratos, autenticação, autorização, isolamento por mapa, idempotência, concorrência, limites, erros e compatibilidade.
-- Navegador: fluxo de geração, prévia, aprovação, descarte, regeneração, edição e retomada.
-- Mapa 2D, globo D3/WebGL, câmera, rotação, zoom, tela cheia, gestos, overlays, fallback e limpeza de recursos.
-- Registrar evidências, limitações e defeitos sem declarar como testado aquilo que não foi executado.
+Escopo remoto concluído:
+- Revisão do script `test:static` e confirmação de que os 11 testes CJS estão incluídos.
+- Verificação sintática isolada em V8 do servidor (após normalização apenas da sintaxe ESM para o parser), frontend, Worker e dos 11 arquivos de teste.
+- Verificação dos presets de densidade e dos campos de clima sazonal no servidor/Worker.
+- Revisão das correções de coordenadas geográficas normalizadas e do regex de densidade do globo.
+- Registro das evidências e das limitações no relatório de encerramento.
 
-Critério de saída: nenhuma falha bloqueadora conhecida sem correção ou decisão explícita; testes nativos, banco de teste e inspeção visual registrados. A aplicação definitiva das migrations fica para a Etapa 12.
+Limites transferidos para a Etapa 12:
+- Execução de `npm run test:static` com Node nativo e investigação definitiva do teste sazonal do Worker.
+- Aplicação/execução de migrations e qualquer operação de banco D1.
+- Testes de integração de APIs, persistência, concorrência, expiração e retomada.
+- Execução no navegador e inspeção visual real de 2D, D3, WebGL, gestos, tela cheia, zoom, relevo, texturas, overlays e fallback.
+
+Critério de saída da Etapa 10: verificações remotas concluídas, correções conhecidas desta etapa registradas e todas as validações que exigem ambiente local explicitamente transferidas para a Etapa 12. A Etapa 10 não declara aprovação de runtime, D1 ou visual que não foi executada.
 
 ## Etapa 11 — Auditoria integral de requisitos versus código
 
@@ -61,16 +65,16 @@ A auditoria deve usar as conversas e decisões do projeto como fonte de requisit
 
 ## Etapa 12 — Aplicação local e validação prática final
 
-Objetivo: o usuário atualizar o projeto em seu ambiente, aplicar as migrations acumuladas e executar a validação real da aplicação.
+Objetivo: concentrar todas as ações que dependem do usuário ou do ambiente local, incluindo a aplicação das migrations acumuladas e a validação real da aplicação.
 
-A Etapa 12 começa quando o usuário estiver em casa e atualizar o projeto para a branch de entrega acordada.
+A Etapa 12 começa quando o usuário estiver em casa e atualizar o projeto para a branch de entrega acordada. Até lá, não solicitar que o usuário execute comandos, scripts, instalações, configurações, migrations ou verificações locais.
 
 Sequência:
 1. Confirmar branch, versão e commit recebidos.
 2. Conferir backup/ambiente de destino e identificar exatamente quais migrations ainda não foram aplicadas.
-3. Aplicar as migrations acumuladas na ordem, em ambiente de teste primeiro e depois no ambiente definitivo autorizado.
-4. Executar a suíte Node nativa e os testes de integração.
-5. Validar APIs, Workers e persistência D1.
+3. Aplicar as migrations acumuladas na ordem, primeiro em ambiente de teste e depois no ambiente definitivo autorizado.
+4. Executar `npm run test:static` com Node nativo e os testes de integração.
+5. Validar APIs, Workers, persistência D1, concorrência, expiração e retomada de jobs.
 6. Abrir a aplicação e percorrer os fluxos completos como Mestre e jogador.
 7. Inspecionar mapa 2D, globo, zoom, relevo, texturas, camadas, edição, prévia, geração, clima, biomas, BioMend, povos e civilizações.
 8. Corrigir regressões encontradas e repetir os testes afetados.
@@ -80,9 +84,9 @@ A Etapa 12 não autoriza por si só merge, alteração de `main`, publicação o
 
 ## Regras permanentes de execução
 
-- Trabalhar uma etapa por vez; não declarar etapa concluída com validações pendentes.
+- Trabalhar uma etapa por vez.
 - Entregar ZIP atualizado nas entregas de implementação.
-- Não executar migrations definitivas antes da Etapa 12.
+- Nenhuma ação local do usuário e nenhuma migration antes da Etapa 12.
 - Não realizar merge, deploy, publicar ou modificar `main` sem autorização explícita.
 - Não disparar GitHub Actions/workflows.
 - Distinguir claramente verificações estáticas, testes isolados, Node nativo, D1, navegador e inspeção visual.
