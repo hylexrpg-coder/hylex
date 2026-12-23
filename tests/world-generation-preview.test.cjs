@@ -19,6 +19,8 @@ assert(previewBlock.includes("status='pending'"), 'preview must be persisted as 
 assert(previewBlock.includes("datetime('now','+30 minutes')"), 'preview must expire');
 assert(previewBlock.includes('created_by=?'), 'preview update must be owner-scoped');
 assert(previewBlock.includes('worldBuildGenerationLorePreview'), 'preview must generate peoples, cultures, civilizations and special regions before approval');
+assert(previewBlock.includes('worldGenerateCrossBorderCulturalRegionsWithRevisions'), 'preview must include cultures that cross political borders');
+
 assert(previewBlock.includes('preview.lorePreview='), 'preview response must carry the generated lore layers');
 assert(previewBlock.includes('lore_hash:loreHash'), 'preview must bind its lore output to the approval record');
 assert(server.includes('function worldGenerationLoreFingerprint(lore={})'), 'preview/approval lore fingerprint must be deterministic and explicit');
@@ -46,6 +48,9 @@ assert(approveBlock.includes("status=CASE WHEN expires_at>datetime('now') THEN '
 assert(approveBlock.includes("status='approved'"), 'successful world creation must finalize preview approval');
 assert(approveBlock.includes('worldGenerateTerritoryLoreWithRevisions'), 'approved lore must use the same module revisions as preview');
 assert(approveBlock.includes('worldGenerateSpecialRegionsWithRevisions'), 'special regions must be generated and persisted during approval');
+assert(approveBlock.includes('worldGenerateCrossBorderCulturalRegionsWithRevisions'), 'approval must persist transregional cultures on the continent map');
+assert(approveBlock.includes("seed_scope:String(land.name)+':'+String(territory.name)"), 'approval must use the same unique territory seed scope as preview');
+
 assert(approveBlock.includes('loreTotals.specialRegions'), 'special-region generation must be included in approval summary');
 
 assert(approveBlock.includes('approvalConfig') && approveBlock.includes('pending.config_json'), 'approval must bind all generation options to the preview');
