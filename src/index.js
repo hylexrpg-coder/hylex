@@ -1318,6 +1318,14 @@ async function worldMapPhysicalForBiome(env,map){
   return null;
 }
 
+function worldBioMendHabitatScore(values={}){
+  const fertility=clamp(asInt(values.fertility,50),0,100),climateFit=clamp(asInt(values.climateFit,65),0,100),resourceScore=clamp(asInt(values.resourceScore,55),0,100),biodiversity=clamp(asInt(values.biodiversity,35),0,100),danger=clamp(asInt(values.danger,1),1,5),declinePenalty=clamp(asInt(values.declinePenalty,0),0,25);
+  return clamp(Math.round(fertility*.28+climateFit*.25+resourceScore*.18+biodiversity*.17+(100-danger*12)*.12-declinePenalty),0,100);
+}
+function worldBioMendSeverity(score){
+  const value=clamp(asInt(score,0),0,100);
+  return value>=75?'stable':value>=55?'watch':value>=35?'stressed':'critical';
+}
 function worldBioMendClimateFit(subtype,family,climateClass){
   const code=String(climateClass||'unknown');
   if(!code||code==='unknown')return 65;
@@ -3066,8 +3074,8 @@ async function api(request, env) {
       const speciesCount=Number(ecology.species_count||0),decliningCount=Number(ecology.declining_count||0);
       const biodiversity=clamp(35+speciesCount*12,0,100),declinePenalty=Math.min(25,decliningCount*10);
       const fertility=clamp(asInt(biome.fertility,50),0,100),danger=clamp(asInt(biome.danger_level,1),1,5);
-      const health=clamp(Math.round(fertility*.28+climateFit*.25+resourceScore*.18+biodiversity*.17+(100-danger*12)*.12-declinePenalty),0,100);
-      const severity=health>=75?'stable':health>=55?'watch':health>=35?'stressed':'critical';
+      const health=worldBioMendHabitatScore({fertility,climateFit,resourceScore,biodiversity,danger,declinePenalty});
+      const severity=worldBioMendSeverity(health);
       const recommendations=[];
       if(climateFit<60)recommendations.push('Revisar a compatibilidade climática e preservar micro-habitats adequados ao bioma.');
       if(fertility<45)recommendations.push('Recuperar fertilidade e cobertura vegetal com espécies nativas deste ambiente.');
