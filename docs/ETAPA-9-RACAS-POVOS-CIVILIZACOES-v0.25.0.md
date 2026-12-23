@@ -11,6 +11,7 @@ Aprofundar a camada de povos sem confundir identidade populacional, cultura, civ
 - Grupos móveis e isolados têm estimativas próprias, sem consumir a participação da população residente.
 - Regiões populacionais não exigem cidades, assentamentos ou civilização formal.
 - Nome próprio das regiões passa a aparecer nos rótulos do mapa 2D e do globo.
+- Cadastro e edição de distribuições populacionais permitem vincular ou desvincular uma civilização, validando que ela pertence ao mesmo mapa.
 - Compatibilidade: catálogo ativo `race_subraces` e catálogo fallback.
 
 ## Limites

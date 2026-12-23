@@ -10,6 +10,7 @@
 - [x] Tipos de presença populacional diversificados.
 - [x] Comunidades sem exigência de cidade ou civilização formal.
 - [x] Rótulos nomeados no mapa 2D e globo.
+- [x] Associação opcional entre grupos populacionais e civilizações na interface e API.
 - [x] Teste de contrato estático adicionado.
 - [ ] Revisão adicional da interface administrativa e dos vínculos raça/sub-raça/civilização.
 - [ ] Suíte Node, D1/API e inspeção visual (Etapa 10).
