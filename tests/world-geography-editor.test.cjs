@@ -58,3 +58,8 @@ assert(app.includes('childContinents:(childMaps||[]).filter(m=>m.level===\'conti
 assert(app.includes("target.startsWith('continent:')"), 'existing child continents must be selectable for direct editing');
 assert(app.includes("await api('/api/world/maps/'+encodeURIComponent(id),{method:'PATCH'"), 'drawing an existing child continent must persist through the map update route');
 assert(app.includes('for(const continent of config.childContinents||[])'), 'child continent outlines must render on the parent map');
+
+assert(server.includes('function worldPolygonIsSimple(polygon)'), 'server must reject self-intersecting or degenerate polygons');
+assert(server.includes('function worldPolygonContainedBy(polygon,boundary)'), 'territory geometry must be contained by a parent continent');
+assert(server.includes('worldPolygonContainedBy(polygon,boundary)'), 'automatic territory generation must respect concave continent boundaries');
+assert(server.includes('O território precisa permanecer dentro do contorno do continente.'), 'manual territory edits must remain inside the continent');
