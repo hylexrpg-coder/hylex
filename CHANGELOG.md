@@ -6,6 +6,7 @@
 - Rasters de direção e intensidade das correntes oceânicas agora são validados e preservados durante a sanitização do payload.
 - Worker e servidor mantêm paridade exata no bloco climático.
 - Adicionados cenários numéricos controlados para inversão sazonal hemisférica, média anual simétrica e faixa válida das correntes.
+- Servidor e Worker agora rejeitam payloads v2 incompletos: todos os rasters climáticos, as quatro temperaturas sazonais e os metadados do modelo são obrigatórios e conferidos antes do uso; versões físicas antigas sem `planetary-climate-v2` continuam no caminho compatível.
 - Adicionado comando `npm run test:static` para executar as verificações estáticas do motor e do globo.
 - Nenhuma migration D1; sem merge, deploy ou publicação.
 
