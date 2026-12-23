@@ -316,7 +316,8 @@ const WORLD_SEED_MODULES = Object.freeze({
   civilizations: ['territories', 'settlements', 'peoples'],
   ecology: ['biomes', 'climate'],
   cultures: ['civilizations', 'settlements', 'peoples'],
-  discoveries: ['civilizations', 'ecology']
+  discoveries: ['civilizations', 'ecology'],
+  special_regions: ['geographic_regions', 'biomes', 'climate', 'peoples', 'cultures']
 });
 let WORLD_MODULE_SEED_REVISIONS = Object.create(null);
 function worldNormalizeModuleSeedRevisions(value={}) {
