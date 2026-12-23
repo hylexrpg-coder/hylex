@@ -43,3 +43,7 @@ assert(server.includes('region_data_json=?,updated_at=datetime'), 'continent geo
 
 assert(app.includes("worldMapNormalizePolygon(worldMapMeta(current).generator?.boundary)"), 'existing continent edit form must preload its saved boundary');
 assert(server.includes("split(/\\s+/).filter(Boolean),boundary=[]"), 'continent PATCH must tokenize whitespace-separated coordinates');
+
+assert(app.includes('geometryEditor.dragVertexIndex!==null'), 'existing vertices must be draggable for direct boundary editing');
+assert(app.includes('data-world-geometry-remove-vertex'), 'editor must allow removing a selected vertex');
+assert(app.includes('geometryEditor.selectedVertexIndex===geometryEditor.points.indexOf(p)'), 'selected vertex must be visually distinguished');
