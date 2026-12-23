@@ -1,0 +1,26 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const server=fs.readFileSync('src/index.js','utf8');
+function route(start,end){const a=server.indexOf(start);assert(a>=0,'route start exists: '+start);const b=server.indexOf(end,a);assert(b>a,'route end exists: '+end);return server.slice(a,b);}
+const scene=route("const adminPlayerSceneMatch","if (path === '/api/admin/players' && method === 'POST')");
+assert.match(scene,/adminEditLockError\(env,user,'user',playerId\)/,'editing a player Scene profile must respect the account lock');
+const reset=route("const temporaryResetMatch","if (path === '/api/scene-characters/profile' && method === 'GET')");
+assert.match(reset,/adminEditLockError\(env,user,'user',playerId\)/,'temporary password reset must respect the account lock');
+const grant=route("if(path==='/api/admin/platform-admins'&&method==='POST')","const platformAdminMatch");
+assert.match(grant,/adminEditLockError\(env,user,'user',targetId\)/,'granting Master access must respect the target account lock');
+const platformChanges=route("const platformAdminMatch","if(path==='/api/admin/edit-locks'&&method==='GET')");
+assert.equal((platformChanges.match(/adminEditLockError\(env,user,'user',target\.user_id\)/g)||[]).length,2,'removing or suspending Master access must respect the target account lock');
+const roleAssign=route("if(path==='/api/admin/role-assignments'&&method==='POST')","const accountRoleDelete");
+assert.match(roleAssign,/adminEditLockError\(env,user,'user',userId\)/,'role assignment must respect the account lock');
+assert.match(roleAssign,/adminEditLockError\(env,user,'role',roleId\)/,'role assignment must respect the role lock');
+const roleUnassign=route("const accountRoleDelete","// HAREX BANK — daily Card payroll");
+assert.match(roleUnassign,/adminEditLockError\(env,user,'user',row\.user_id\)/,'role removal must respect the account lock');
+assert.match(roleUnassign,/adminEditLockError\(env,user,'role',row\.role_id\)/,'role removal must respect the role lock');
+const payrollAssign=route("if(path==='/api/harex/payroll/assignments'&&method==='POST')","const payRoleDelete");
+assert.match(payrollAssign,/adminEditLockError\(env,user,'user',userId\)/,'payroll assignment must respect the account lock');
+assert.match(payrollAssign,/adminEditLockError\(env,user,'role',roleId\)/,'payroll assignment must respect the role lock');
+const payrollRemove=route("const payRoleDelete","if(path==='/api/harex/whatsapp-list'&&method==='GET')");
+assert.match(payrollRemove,/adminEditLockError\(env,user,'user',row\.user_id\)/,'payroll removal must respect the account lock');
+assert.match(payrollRemove,/adminEditLockError\(env,user,'role',row\.role_id\)/,'payroll removal must respect the role lock');
+console.log('admin-edit-lock-coverage: user and role locks cover profile, password, Master access and role assignments.');
