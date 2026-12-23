@@ -1,4 +1,4 @@
-# Atualização — Hylex v0.21.0 · Etapa 6
+# Atualização — Hylex v0.21.2 · Etapa 6
 
 - Nenhuma migration nova nesta etapa.
 - Não executar migrations adicionais por causa da Etapa 6.
