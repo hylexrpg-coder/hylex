@@ -39,3 +39,8 @@
 - Em contornos já carregados, o Mestre pode arrastar vértices existentes para reposicioná-los e remover o vértice selecionado; isso permite corrigir a forma sem redesenhar o polígono inteiro.
 
 - O mapa-pai também exibe os contornos dos submapas do tipo continente; o Mestre pode selecionar um desses continentes no editor e alterar seu limite diretamente sobre o mapa-pai, salvando a alteração no registro do submapa.
+
+## Integridade topológica
+- Polígonos com área degenerada, vértices consecutivos repetidos ou cruzamento entre arestas são rejeitados no servidor.
+- Territórios manuais e editados precisam permanecer dentro do contorno do continente pai, com amostragem ao longo das arestas.
+- Territórios automáticos usam redução progressiva da geometria até caber no continente, evitando recortes por semiplanos inadequados a limites côncavos.
