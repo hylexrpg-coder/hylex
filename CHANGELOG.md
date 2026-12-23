@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.25.12 — Precisão do teste de privacidade de locks
+- Ajusta a regressão para inspecionar somente a consulta retornada ao cliente; o `lock_token` permanece armazenado internamente e usado na inserção, mas não é selecionado nas respostas.
+
+
 ## v0.25.11 — Proteção do token das reservas administrativas
 - As respostas de listagem e aquisição de locks deixam de expor `lock_token`; retornam somente campos necessários à interface.
 - Texto da interface atualizado para refletir que snapshots de mapas restauram também `region_data_json`.
