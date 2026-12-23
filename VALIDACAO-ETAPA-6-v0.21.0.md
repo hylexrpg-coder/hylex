@@ -13,3 +13,8 @@
 - Não houve gravação real no D1 nem teste ponta a ponta.
 - Não houve validação visual do editor ou renderização no globo.
 - Não foram criadas migrations.
+
+## Desenho no mapa
+- O editor usa `screenToMap`, que aplica zoom, escala de ajuste e pan atuais para converter o clique em coordenadas normalizadas.
+- A geometria é aplicada ao formulário e só persiste após o envio normal do formulário.
+- O modo 3D não captura cliques para desenho; o editor alterna para a visualização 2D antes de iniciar.
