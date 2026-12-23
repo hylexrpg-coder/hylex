@@ -3196,7 +3196,7 @@ async function api(request, env) {
       else if(activity==='declining'&&habitatScore>=45&&climateFit>=50)activity='active';
       if(delta>0)increased++;else if(delta<0)decreased++;else unchanged++;
       const note=climateFit<40?'Estresse climático: o bioma apresenta baixa compatibilidade entre clima, habitat e espécie.':seasonalStress>.5?'Pressão sazonal elevada; espécies migratórias recebem maior tolerância.':habitatScore<25?'Estresse ambiental: baixa fertilidade, alimento ou condições do habitat.':habitatScore>72?'Condições favoráveis de habitat e disponibilidade de recursos.':'Condições ambientais relativamente estáveis.';
-      statements.push(env.DB.prepare('UPDATE world_ecology_profiles SET population_estimate=?,population_trend=?,activity_state=?,last_simulated_at=datetime(\\'now\\'),updated_at=datetime(\\'now\\') WHERE id=?').bind(after,trend,activity,profile.id));
+      statements.push(env.DB.prepare("UPDATE world_ecology_profiles SET population_estimate=?,population_trend=?,activity_state=?,last_simulated_at=datetime('now'),updated_at=datetime('now') WHERE id=?").bind(after,trend,activity,profile.id));
       statements.push(env.DB.prepare('INSERT INTO world_ecology_history(id,map_id,profile_id,entity_id,days_advanced,population_before,population_after,population_delta,habitat_score,trend_before,trend_after,simulation_note,advanced_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(uid(),mapId,profile.id,profile.entity_id,days,before,after,delta,habitatScore,profile.population_trend||'stable',trend,note,user.id));
     }
     for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
