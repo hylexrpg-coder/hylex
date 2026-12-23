@@ -9,7 +9,7 @@
 - Seletor de camadas no Hylex Maps: temperatura anual, quatro estações, precipitação, umidade, ventos e correntes oceânicas.
 - Renderização climática no mapa 2D, no globo D3 de fallback e na textura do globo WebGL.
 - Decodificação opcional dos novos rasters para preservar mapas antigos.
-- Cache de raster e CSS responsivo para o seletor.
+- Cache de raster, legenda contextual e CSS responsivo para o seletor.
 - Worker e servidor continuam com o mesmo corpo do gerador climático.
 
 ## Pendências
