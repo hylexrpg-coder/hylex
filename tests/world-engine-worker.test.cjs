@@ -82,8 +82,20 @@ for (const density of ['compact', 'standard', 'vast']) {
   }
   assert(result.physical.rivers.length > 0, `${density}: generated drainage network`);
   assert.equal(result.physical.terrainModel, 'heightfield-geomorphology-v1', `${density}: terrain morphology model`);
-  assert.equal(result.physical.climateModel, 'planetary-climate-v1', `${density}: climate model`);
+  assert.equal(result.physical.climateModel, 'planetary-climate-v2', `${density}: climate model`);
   assert.equal(result.physical.climateParameters.seasons, 4, `${density}: four seasonal phases`);
+  assert.equal(result.physical.climateParameters.oceanCurrentModel, 'wind-driven-coriolis-v1', `${density}: ocean current model`);
+  assert.equal(result.physical.climateParameters.hemisphereSeasonOffset, 'opposite', `${density}: opposite hemispheric seasons`);
+  assert.equal(Buffer.from(result.physical.seasonalTemperature, 'base64').length, result.physical.width * result.physical.height * 4, `${density}: four seasonal temperature rasters`);
+  for (const field of ['oceanCurrentDirection', 'oceanCurrentStrength']) assert.equal(Buffer.from(result.physical[field], 'base64').length, result.physical.width * result.physical.height, `${density}: ${field} raster matches terrain resolution`);
+  const seasonalBytes = Buffer.from(result.physical.seasonalTemperature, 'base64');
+  const annualBytes = Buffer.from(result.physical.temperature, 'base64');
+  for (let i = 0; i < annualBytes.length; i++) {
+    const seasonalMean = (seasonalBytes[i] + seasonalBytes[annualBytes.length + i] + seasonalBytes[annualBytes.length * 2 + i] + seasonalBytes[annualBytes.length * 3 + i]) / 4;
+    assert(Math.abs(seasonalMean - annualBytes[i]) <= 1, `${density}: annual temperature matches four seasonal values`);
+  }
+  assert(Buffer.from(result.physical.oceanCurrentStrength, 'base64').some(value => value > 0), `${density}: ocean currents have nonzero strength`);
+
   for (const field of ['slope', 'landform', 'erosion', 'windClimate', 'seasonalAmplitude', 'biomeRaster']) assert.equal(Buffer.from(result.physical[field], 'base64').length, result.physical.width * result.physical.height, `${density}: ${field} raster matches terrain resolution`);
   assert.equal(result.physical.biomeModel, 'climate-relief-biome-v1', `${density}: biome model identity`);
   assert(result.physical.biomePatches.length > 0, `${density}: biome patches generated`);
@@ -134,6 +146,6 @@ for (const geography of ['islands', 'supercontinent']) {
 console.log('Hylex World Engine Worker tests passed: full-generation parity in 3 resolutions, 8 progress stages, climate/biome rasters and patches, server payload validation, island and supercontinent modes.');
 
 assert(serverSource.includes("if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador"), 'API preview/save must require the prepared browser-worker payload');
-assert(serverSource.includes("algorithm:'HYLEX-WORLD-ENGINE-10'"), 'saved world metadata should identify generator version 10');
+assert(serverSource.includes("algorithm:'HYLEX-WORLD-ENGINE-11'"), 'saved world metadata should identify generator version 11');
 assert(!serverSource.includes('worldMakeOrganicLandmass') && !serverSource.includes('worldGenerateLandLayout'), 'the obsolete radial splash generator must be removed');
 console.log('Hylex World Engine API guard passed: prepared browser payload required and legacy radial generator removed.');
