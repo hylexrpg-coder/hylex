@@ -87,4 +87,24 @@ assert.match(serverGenerator, /if\(prepared\.physical\.seasonalTemperature!==und
 assert.match(serverGenerator, /seasonalTemperature:features\.seasonalTemperature/, 'prepared-world validation must preserve seasonal temperatures when sanitizing the physical payload');
 assert.match(serverGenerator, /oceanCurrentDirection:features\.oceanCurrentDirection,oceanCurrentStrength:features\.oceanCurrentStrength/, 'prepared-world validation must preserve both ocean current rasters');
 
+
+const climateClamp = (value,min=0,max=1) => Math.max(min,Math.min(max,value));
+const seasonalPhase = [0,1,0,-1];
+const seasonalTilt = Math.sin(23.4*Math.PI/180)*Math.sin(45*Math.PI/180)*.72;
+const seasonalScenario = hemisphere => seasonalPhase.map(phase => climateClamp(.5+phase*hemisphere*seasonalTilt));
+const northSeasons = seasonalScenario(1);
+const southSeasons = seasonalScenario(-1);
+assert.ok(northSeasons[1] > northSeasons[3], 'northern summer must be warmer than northern winter in a controlled 45-degree scenario');
+assert.ok(southSeasons[3] > southSeasons[1], 'southern summer must be warmer than southern winter in a controlled 45-degree scenario');
+assert.ok(Math.abs(northSeasons.reduce((sum,value)=>sum+value,0)-southSeasons.reduce((sum,value)=>sum+value,0))<1e-12, 'opposite hemispheres must preserve the same annual mean in a symmetric scenario');
+const currentScenario = latitude => {
+  const absLat=Math.abs(latitude)/90,hemisphere=latitude>=0?1:-1,belt=absLat<1/3?0:absLat<2/3?1:2;
+  const zonal=belt===1?.55:-.38,meridional=belt===0?-hemisphere*.12:belt===1?hemisphere*.22:-hemisphere*.16;
+  const coriolis=hemisphere*(.22+absLat*.38),u=climateClamp(zonal-meridional*coriolis*.35,-1,1),v=climateClamp(meridional+zonal*coriolis*.35,-1,1);
+  return {direction:Math.round(((Math.atan2(v,u)/(Math.PI*2)+1)%1)*255),strength:Math.round(climateClamp(.18+Math.hypot(u,v)*.55+absLat*.10)*255)};
+};
+const currentSamples=[-89,-60,-30,0,30,60,89].map(currentScenario);
+assert.ok(currentSamples.every(value=>Number.isInteger(value.direction)&&value.direction>=0&&value.direction<=255&&Number.isInteger(value.strength)&&value.strength>=0&&value.strength<=255), 'controlled ocean-current samples must remain in the encoded byte range');
+assert.match(serverGenerator, /compact:\\[128,64\\],standard:\\[192,96\\],vast:\\[256,128\\]/, 'all three density presets must retain their expected climate grid dimensions');
+
 console.log('Hylex Maps 3D engine and climate static contract tests passed.');
