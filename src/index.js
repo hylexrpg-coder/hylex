@@ -3079,10 +3079,15 @@ async function api(request, env) {
     const active=await env.DB.prepare("SELECT id,status,total,processed FROM world_biomend_jobs WHERE map_id=? AND status IN ('queued','processing') ORDER BY created_at DESC LIMIT 1").bind(mapId).first();
     if(active)return json({ok:true,job:active,reused:true});
     const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM world_map_biomes WHERE map_id=?').bind(mapId).first();
-    const total=Math.max(0,Number(count?.total||0)),id=uid();
-    await env.DB.prepare("INSERT INTO world_biomend_jobs(id,map_id,created_by,status,total,summary_json) VALUES(?,?,?,'queued',?,'{}')").bind(id,mapId,user.id,total).run();
-    await audit(env,user,'world_map',mapId,'world_biomend_started',{jobId:id,total});
-    return json({ok:true,job:{id,map_id:mapId,status:total?'queued':'completed',total,processed:0},reused:false},201);
+    const total=Math.max(0,Number(count?.total||0)),id=uid(),initialStatus=total?'queued':'completed';
+    const inserted=await env.DB.prepare("INSERT OR IGNORE INTO world_biomend_jobs(id,map_id,created_by,status,total,processed,summary_json,completed_at) VALUES(?,?,?,?,?,0,'{}',CASE WHEN ?='completed' THEN datetime('now') ELSE NULL END)").bind(id,mapId,user.id,initialStatus,total,initialStatus).run();
+    if(!(inserted.meta?.changes>0)){
+      const concurrent=await env.DB.prepare("SELECT id,map_id,status,total,processed FROM world_biomend_jobs WHERE map_id=? AND status IN ('queued','processing') ORDER BY created_at DESC LIMIT 1").bind(mapId).first();
+      if(concurrent)return json({ok:true,job:concurrent,reused:true});
+      return fail('Não foi possível iniciar o diagnóstico BioMend. Tente novamente.',409);
+    }
+    await audit(env,user,'world_map',mapId,'world_biomend_started',{jobId:id,total,status:initialStatus});
+    return json({ok:true,job:{id,map_id:mapId,status:initialStatus,total,processed:0},reused:false},201);
   }
   const worldBioMendStepMatch=path.match(/^\/api\/world\/biomend\/([^/]+)\/step$/);
   if(worldBioMendStepMatch&&method==='POST'){
