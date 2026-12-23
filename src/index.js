@@ -238,8 +238,8 @@ function worldV8HashText(text){let h=2166136261;for(const ch of String(text)){h^
 
 const WORLD_SEED_MODULES = Object.freeze({
   geology: [],
-  hydrology: ['geology'],
-  climate: ['geology', 'hydrology'],
+  hydrology: ['geology', 'climate'],
+  climate: ['geology'],
   continents: ['geology'],
   territories: ['continents'],
   geographic_regions: ['territories'],
