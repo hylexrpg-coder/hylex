@@ -83,7 +83,7 @@ assert.equal(serverGenerator.slice(serverClimateStart, serverClimateEnd), climat
 
 
 assert.match(serverGenerator, /oceanCurrentDirection','oceanCurrentStrength'/, 'prepared-world validation must validate optional ocean current rasters');
-assert.match(serverGenerator, /seasonalTemperature\)!==undefined[\s\S]{0,500}bytes\.length!==N\*4/, 'prepared-world validation must validate four seasonal temperature grids');
+assert.match(serverGenerator, /if\\(prepared\\.physical\\.seasonalTemperature!==undefined\\)\\{[\\s\\S]{0,500}bytes\\.length!==N\\*4/, 'prepared-world validation must validate four seasonal temperature grids');
 assert.match(serverGenerator, /seasonalTemperature:features\.seasonalTemperature/, 'prepared-world validation must preserve seasonal temperatures when sanitizing the physical payload');
 assert.match(serverGenerator, /oceanCurrentDirection:features\.oceanCurrentDirection,oceanCurrentStrength:features\.oceanCurrentStrength/, 'prepared-world validation must preserve both ocean current rasters');
 
