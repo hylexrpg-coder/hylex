@@ -1432,8 +1432,9 @@ function worldGenerateSpecialRegions(seed,mapId,land,biomeMix='varied',createdBy
   const biomes=context.biomes||land.biomes||[],populations=context.populations||[],cultures=context.culturalRegions||[];
   const environment=biomes.map(b=>[b.subtype,b.family,b.label,b.climate_class,b.climate].filter(Boolean).join(' ')).join(' ').toLowerCase();
   const faithSignal=cultures.some(c=>String(c.religion||'').trim());
+  const racialSignal=populations.some(p=>String(p.race||'').trim()||['indigenous','isolated','diaspora'].includes(p.distribution_type));
   const magicSignal=biomes.some(b=>b.family!=='natural'||Number(b.magic_intensity||0)>=35);
-  const chance=clamp((biomeMix==='natural'?.055:biomeMix==='fantastic'?.62:.28)+(magicSignal?.16:0)+(faithSignal?.07:0),.02,.86);
+  const chance=clamp((biomeMix==='natural'?.055:biomeMix==='fantastic'?.62:.28)+(magicSignal?.16:0)+(faithSignal?.07:0)+(racialSignal?.04:0),.02,.88);
   if(rng()>chance)return[];
   const count=biomeMix==='fantastic'&&rng()<.34?2:1;
   const palette=['#8e65b5','#a45c73','#5479a5','#8c8050','#6f8f75','#a46b48'];
@@ -1451,6 +1452,7 @@ function worldGenerateSpecialRegions(seed,mapId,land,biomeMix='varied',createdBy
     let type;
     if(/infernal|demonic|volcanic|magma|lava/.test(environment)&&rng()<.65)type='demonic';
     else if(faithSignal&&rng()<.55)type='sacred';
+    else if(racialSignal&&rng()<.18)type='anomaly';
     else if(/glacial|polar|tundra|temporal/.test(environment)&&rng()<.35)type='temporal';
     else if(magicSignal&&rng()<.5)type=['anomaly','dimensional_overlap','spatial_distortion','physical_law'][Math.floor(rng()*4)];
     else type=types[Math.floor(rng()*types.length)];
@@ -1459,7 +1461,7 @@ function worldGenerateSpecialRegions(seed,mapId,land,biomeMix='varied',createdBy
     const visibilityRoll=rng(),visibility=['cursed','demonic','forbidden','corrupted'].includes(type)&&visibilityRoll<.58?'secret':visibilityRoll<.2?'hidden':visibilityRoll<.48?'hinted':'public';
     const title=labels[type]+' '+names[Math.floor(rng()*names.length)]+' '+(land.name||'do continente');
     const playerDescription=visibility==='public'?'Uma área marcada por '+(type==='sacred'?'uma influência sagrada':type==='temporal'?'alterações no fluxo temporal':type==='demonic'?'uma presença demoníaca':type==='divine'?'uma influência divina':'fenômenos incomuns')+'. Os efeitos variam conforme a região.':visibility==='hinted'?'Há sinais de fenômenos incomuns nesta área, mas sua natureza ainda não foi identificada.':'';
-    out.push({id:uid(),map_id:mapId,region_id:null,name:title,special_type:type,effect_scope:scope,intensity,danger_level:danger,polygon_json:JSON.stringify(cell.polygon),rules_json:{generation:'special-regions-v1',scope,overlaps_allowed:true,territory_independent:true,signals:{biome:magicSignal,faith:faithSignal,population:populations.length>0}},effects_json:{type,intensity,danger_level:danger,environmental_modifier:'procedural-lore',mechanics:'requires-master-definition'},entry_conditions:visibility==='secret'?'Condições de descoberta definidas pelo Mestre.':'Investigar os sinais e compreender a natureza da região.',visibility,player_description:playerDescription,master_notes:'Gerada proceduralmente na camada independente de regiões especiais. Pode atravessar fronteiras políticas e sobrepor biomas, culturas e povos. Sinais ambientais: '+(environment||'não especificados')+'.',created_by:createdBy});
+    out.push({id:uid(),map_id:mapId,region_id:null,name:title,special_type:type,effect_scope:scope,intensity,danger_level:danger,polygon_json:JSON.stringify(cell.polygon),rules_json:{generation:'special-regions-v1',scope,overlaps_allowed:true,territory_independent:true,signals:{biome:magicSignal,climate:biomes.some(b=>!!(b.climate_class||b.climate)),faith:faithSignal,race:racialSignal,population:populations.length>0}},effects_json:{type,intensity,danger_level:danger,environmental_modifier:'procedural-lore',mechanics:'requires-master-definition'},entry_conditions:visibility==='secret'?'Condições de descoberta definidas pelo Mestre.':'Investigar os sinais e compreender a natureza da região.',visibility,player_description:playerDescription,master_notes:'Gerada proceduralmente na camada independente de regiões especiais. Pode atravessar fronteiras políticas e sobrepor biomas, culturas e povos. Sinais ambientais: '+(environment||'não especificados')+'. Grupos populacionais considerados: '+populations.length+'.',created_by:createdBy});
   }
   return out;
 }
