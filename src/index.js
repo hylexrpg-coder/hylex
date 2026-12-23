@@ -1329,7 +1329,7 @@ function worldBioMendSeverity(score){
 function worldBioMendClimateFit(subtype,family,climateClass){
   const code=String(climateClass||'unknown');
   if(!code||code==='unknown')return 65;
-  if(family!=='natural')return 82;
+  if(['fantastic','mystical','anomalous','legendary','habitat'].includes(family))return 82;
   const rules={
     'tropical-forest':c=>c.startsWith('A')?100:c.startsWith('C')?65:30,
     'temperate-forest':c=>c.startsWith('C')?100:c.startsWith('D')?75:45,
@@ -1341,6 +1341,8 @@ function worldBioMendClimateFit(subtype,family,climateClass){
     'alpine-mountains':c=>c==='H'||c.startsWith('D')||c==='ET'?100:55,
     'tundra':c=>c==='ET'||c==='EF'||c.startsWith('D')?100:35,
     'glacial-fields':c=>c==='EF'||c==='ET'?100:30,
+    'volcanic-caldera':c=>c==='H'?92:75,
+    'abyssal-chasm':c=>80,
     'coastal-biome':c=>c.startsWith('A')||c.startsWith('C')?90:60
   };
   const score=rules[subtype];
