@@ -368,16 +368,14 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   if(!heap.length){const lowest=Array.from(elev).reduce((b,v,i)=>v<elev[b]?i:b,0);seen[lowest]=1;filled[lowest]=elev[lowest];heap.push({index:lowest,value:elev[lowest]});}
   while(heap.length){const item=heap.pop(),i=item.index;order.push(i);const x=i%w,y=Math.floor(i/w),ns=[];if(x>0)ns.push(i-1);if(x<w-1)ns.push(i+1);if(y>0)ns.push(i-w);if(y<h-1)ns.push(i+w);for(const n of ns)if(!seen[n]){seen[n]=1;parent[n]=i;filled[n]=Math.max(elev[n],filled[i]);heap.push({index:n,value:filled[n]});}if(order.length%2048===0)onProgress(4,8,`Resolvendo bacias hidrográficas · ${Math.round(order.length/N*100)}%`);}
   onProgress(5,8,'Calculando clima planetário, estações e circulação atmosférica');
-  const temperature=new Uint8Array(N),moisture=new Uint8Array(N),precipitation=new Uint8Array(N),heightBytes=new Uint8Array(N),rain=new Float32Array(N),flow=new Float32Array(N),seasonalAmplitude=new Uint8Array(N),windDirection=new Uint8Array(N),windStrength=new Uint8Array(N),climateZone=new Uint8Array(N);
-  const maxHeight=Math.max(.12,...elev),minHeight=Math.min(-.5,...elev),coastDist=new Int16Array(N);coastDist.fill(32767);const q=new Int32Array(N);let qh=0,qt=0;for(let i=0;i<N;i++)if(!mask[i]){coastDist[i]=0;q[qt++]=i;}while(qh<qt){const i=q[qh++],x=i%w,y=Math.floor(i/w),d=coastDist[i]+1;for(const n of [x>0?i-1:-1,x<w-1?i+1:-1,y>0?i-w:-1,y<h-1?i+w:-1])if(n>=0&&d<coastDist[n]){coastDist[n]=d;q[qt++]=n;}}
-  // Modelo anual com quatro estações: inclinação axial Earth-like (23,4°),
-  // hemisférios opostos, moderação oceânica e resfriamento por altitude.
-  // Circulação zonal em três cinturões: alísios, ventos de oeste e polares.
-  const axialTilt=23.4,windMoisture=new Float32Array(N),orographicLift=new Float32Array(N),seasonalOffsets=[-.5,0,.5,0];
+  const temperature=new Uint8Array(N),seasonalTemperature=new Uint8Array(N*4),moisture=new Uint8Array(N),precipitation=new Uint8Array(N),heightBytes=new Uint8Array(N),rain=new Float32Array(N),flow=new Float32Array(N),seasonalAmplitude=new Uint8Array(N),windDirection=new Uint8Array(N),windStrength=new Uint8Array(N),climateZone=new Uint8Array(N),oceanCurrentDirection=new Uint8Array(N),oceanCurrentStrength=new Uint8Array(N),oceanCurrentThermal=new Float32Array(N);
+  const maxHeight=Math.max(.12,...elev),minHeight=Math.min(-.5,...elev),coastDist=new Int16Array(N),nearestOcean=new Int32Array(N);coastDist.fill(32767);nearestOcean.fill(-1);const q=new Int32Array(N);let qh=0,qt=0;for(let i=0;i<N;i++)if(!mask[i]){coastDist[i]=0;nearestOcean[i]=i;q[qt++]=i;}while(qh<qt){const i=q[qh++],x=i%w,y=Math.floor(i/w),d=coastDist[i]+1;for(const n of [x>0?i-1:-1,x<w-1?i+1:-1,y>0?i-w:-1,y<h-1?i+w:-1])if(n>=0&&d<coastDist[n]){coastDist[n]=d;nearestOcean[n]=nearestOcean[i];q[qt++]=n;}}
+  // Motor climático v2: insolação sazonal, circulação atmosférica,
+  // transporte de vapor, correntes oceânicas e influência térmica costeira.
+  const axialTilt=23.4,windMoisture=new Float32Array(N),orographicLift=new Float32Array(N),seasonPhase=[0,1,0,-1];
   for(let y=0;y<h;y++){
     const lat=90-((y+.5)/h)*180,absLat=Math.abs(lat),belt=absLat<30?0:absLat<60?1:2;
-    const direction=belt===1?1:-1,hemisphere=lat>=0?1:-1;
-    let vapor=.72;
+    const direction=belt===1?1:-1,hemisphere=lat>=0?1:-1;let vapor=.72;
     for(let step=0;step<w;step++){
       const x=direction>0?step:w-1-step,i=y*w+x,previousX=x-direction,previousIndex=previousX>=0&&previousX<w?y*w+previousX:-1;
       if(!mask[i]){vapor=.98;windMoisture[i]=vapor;continue;}
@@ -388,33 +386,44 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
       windStrength[i]=Math.round(clamp((belt===2?.72:belt===1?.58:.48)+absLat/90*.18+lift*.12,0,1)*255);
     }
   }
+  // Correntes superficiais: ventos dominantes desviados pelo efeito de Coriolis.
+  for(let y=0;y<h;y++){
+    const lat=90-((y+.5)/h)*180,absLat=Math.abs(lat)/90,hemisphere=lat>=0?1:-1,belt=absLat<1/3?0:absLat<2/3?1:2;
+    for(let x=0;x<w;x++){
+      const i=y*w+x;if(mask[i])continue;
+      const zonal=belt===1?.55:-.38,meridional=belt===0?-hemisphere*.12:belt===1?hemisphere*.22:-hemisphere*.16;
+      const coriolis=hemisphere*(.22+absLat*.38);
+      const u=clamp(zonal-meridional*coriolis*.35,-1,1),v=clamp(meridional+zonal*coriolis*.35,-1,1);
+      oceanCurrentDirection[i]=Math.round(((Math.atan2(v,u)/(Math.PI*2)+1)%1)*255);
+      oceanCurrentStrength[i]=Math.round(clamp(.18+Math.hypot(u,v)*.55+absLat*.10,0,1)*255);
+      oceanCurrentThermal[i]=clamp(v*hemisphere*.34,-.12,.12);
+    }
+  }
   for(let y=0;y<h;y++){
     const lat=90-((y+.5)/h)*180,latRad=lat*Math.PI/180,absLat=Math.abs(lat)/90,hemisphere=lat>=0?1:-1;
     for(let x=0;x<w;x++){
       const i=y*w+x,nv=worldV8Noise(positions[i],climateWaves),alt=mask[i]?clamp((elev[i]-sea)/Math.max(.12,maxHeight-sea),0,1):0;
       const oceanInfluence=mask[i]?Math.exp(-coastDist[i]/15):1,continentality=mask[i]?1-oceanInfluence:0;
-      const baseSolar=1-Math.pow(absLat,1.32)*.78;
-      const annualBase=clamp(baseSolar-alt*.48-continentality*.055+nv*.035,.015,.99);
-      const seasonalSwing=(.025+Math.pow(absLat,1.35)*.23)*(0.72+continentality*.48);
-      const seasonal=[];
-      for(let s=0;s<4;s++){
-        const orbitalPhase=(s/4)*Math.PI*2+ (hemisphere<0?Math.PI:0);
-        const seasonalSolar=Math.sin(orbitalPhase)*Math.sin(axialTilt*Math.PI/180)*Math.sin(Math.abs(latRad));
-        const value=clamp(annualBase+seasonalSolar*.72-seasonalOffsets[s]*seasonalSwing*.12,0,1);
-        seasonal.push(value);
+      const baseSolar=1-Math.pow(absLat,1.32)*.78,nearest=nearestOcean[i];
+      const coastalCurrent=nearest>=0?oceanCurrentThermal[nearest]*Math.exp(-coastDist[i]/20):0;
+      const currentThermal=mask[i]?coastalCurrent:oceanCurrentThermal[i];
+      const annualBase=clamp(baseSolar-alt*.48-continentality*.055+nv*.035+currentThermal,.015,.99),seasonal=[];
+      for(let season=0;season<4;season++){
+        const seasonalSolar=seasonPhase[season]*hemisphere*Math.sin(axialTilt*Math.PI/180)*Math.sin(Math.abs(latRad));
+        const value=clamp(annualBase+seasonalSolar*.72,0,1);
+        seasonal.push(value);seasonalTemperature[season*N+i]=Math.round(value*255);
       }
-      const temp=seasonal.reduce((a,b)=>a+b,0)/4;seasonalAmplitude[i]=Math.round(clamp(Math.max(...seasonal)-Math.min(...seasonal),0,1)*255);
+      const temp=seasonal.reduce((sum,value)=>sum+value,0)/4;
+      seasonalAmplitude[i]=Math.round(clamp(Math.max(...seasonal)-Math.min(...seasonal),0,1)*255);
       const coast=mask[i]?Math.exp(-coastDist[i]/24):1;
-      const wet=clamp((.035+coast*.13+windMoisture[i]*.58+(nv*.09)+(1-absLat)*.13)*(1-alt*.38),0,1);
+      const wet=clamp((.035+coast*.13+windMoisture[i]*.58+nv*.09+(1-absLat)*.13+currentThermal*.16)*(1-alt*.38),0,1);
       const rainfall=clamp(wet*(.42+temp*.24+orographicLift[i]*.58)*(1+Math.max(0,convergence[i])*.10),0,1);
       temperature[i]=Math.round(temp*255);moisture[i]=Math.round(wet*255);precipitation[i]=Math.round(rainfall*255);
-      heightBytes[i]=Math.round(clamp((elev[i]+.48)/1.15,0,1)*255);
-      rain[i]=mask[i]?.35+rainfall*1.25:0;flow[i]=rain[i];
-      // Köppen-like macro classes: tropical, arid, temperate, continental, polar, alpine.
+      heightBytes[i]=Math.round(clamp((elev[i]+.48)/1.15,0,1)*255);rain[i]=mask[i]?.35+rainfall*1.25:0;flow[i]=rain[i];
       const coldest=Math.min(...seasonal),warmest=Math.max(...seasonal),dry=rainfall<.19;
       climateZone[i]=!mask[i]?0:alt>.70?6:coldest<.18?5:dry?2:warmest>.68?1:temp<.43?4:3;
     }
-    if(y%8===0)onProgress(5,8,`Calculando estações e clima · ${Math.round((y+1)/h*100)}%`);
+    if(y%8===0)onProgress(5,8,`Calculando estações, correntes e clima · ${Math.round((y+1)/h*100)}%`);
   }
 
   for(let k=order.length-1;k>=0;k--){const i=order[k],p=parent[i];if(p>=0)flow[p]+=flow[i];}
@@ -426,7 +435,7 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   onProgress(7,8,'Organizando relevo, vegetação e feições geográficas');
   // Escolhe uma emenda cartográfica em coluna com menor cobertura terrestre; a esfera continua sem parede topológica na geração.
   let seam=0,minLand=Infinity;for(let x=0;x<w;x++){let count=0;for(let y=0;y<h;y++)count+=mask[y*w+x];if(count<minLand){minLand=count;seam=x;}}
-  const rotateMask=new Uint8Array(N),rotateElev=new Float32Array(N),rotateHeight=new Uint8Array(N),rotatePlate=new Uint8Array(N),rotateBoundary=new Uint8Array(N),rotateUplift=new Uint8Array(N),rotateTemp=new Uint8Array(N),rotateMoist=new Uint8Array(N),rotateRain=new Uint8Array(N),rotateFlow=new Float32Array(N),rotateWindClimate=new Uint8Array(N),rotateSeasonalAmplitude=new Uint8Array(N);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const src=y*w+((x+seam)%w),dst=y*w+x;rotateMask[dst]=mask[src];rotateElev[dst]=elev[src];rotateHeight[dst]=heightBytes[src];rotatePlate[dst]=plateAt[src];rotateBoundary[dst]=Math.round(boundaryAt[src]*255);rotateUplift[dst]=Math.round(convergence[src]*255);rotateTemp[dst]=temperature[src];rotateMoist[dst]=moisture[src];rotateRain[dst]=precipitation[src];rotateFlow[dst]=flow[src];rotateWindClimate[dst]=((windDirection[src]>>5)&3)<<6 | (Math.round(windStrength[src]/255*7)<<3) | (climateZone[src]&7);rotateSeasonalAmplitude[dst]=seasonalAmplitude[src];}
+  const rotateMask=new Uint8Array(N),rotateElev=new Float32Array(N),rotateHeight=new Uint8Array(N),rotatePlate=new Uint8Array(N),rotateBoundary=new Uint8Array(N),rotateUplift=new Uint8Array(N),rotateTemp=new Uint8Array(N),rotateMoist=new Uint8Array(N),rotateRain=new Uint8Array(N),rotateFlow=new Float32Array(N),rotateWindClimate=new Uint8Array(N),rotateSeasonalAmplitude=new Uint8Array(N),rotateSeasonalTemperature=new Uint8Array(N*4),rotateOceanCurrentDirection=new Uint8Array(N),rotateOceanCurrentStrength=new Uint8Array(N);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const src=y*w+((x+seam)%w),dst=y*w+x;rotateMask[dst]=mask[src];rotateElev[dst]=elev[src];rotateHeight[dst]=heightBytes[src];rotatePlate[dst]=plateAt[src];rotateBoundary[dst]=Math.round(boundaryAt[src]*255);rotateUplift[dst]=Math.round(convergence[src]*255);rotateTemp[dst]=temperature[src];rotateMoist[dst]=moisture[src];rotateRain[dst]=precipitation[src];rotateFlow[dst]=flow[src];rotateWindClimate[dst]=((windDirection[src]>>5)&3)<<6 | (Math.round(windStrength[src]/255*7)<<3) | (climateZone[src]&7);rotateSeasonalAmplitude[dst]=seasonalAmplitude[src];rotateOceanCurrentDirection[dst]=oceanCurrentDirection[src];rotateOceanCurrentStrength[dst]=oceanCurrentStrength[src];for(let season=0;season<4;season++)rotateSeasonalTemperature[season*N+dst]=seasonalTemperature[season*N+src];}
   // Reserva uma coluna oceânica na costura cartográfica. A esfera não possui
   // parede física, mas o atlas 2D precisa de um meridiano de corte sem terra.
   for(let y=0;y<h;y++){const i=y*w;rotateMask[i]=0;rotateHeight[i]=0;rotateBoundary[i]=0;rotateUplift[i]=0;rotateFlow[i]=0;}
@@ -453,7 +462,7 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
     rotateLandform[i]=landform;
     rotateErosion[i]=Math.round(clamp(slope*.52+Math.log1p(flowValue)/Math.log1p(riverLimit*12)*.48,0,1)*255);
   }
-  const physical={version:8,terrainModel:'heightfield-geomorphology-v1',width:w,height:h,seam,elevation:encode(rotateHeight),slope:encode(rotateSlope),landform:encode(rotateLandform),erosion:encode(rotateErosion),plateMap:encode(rotatePlate),plateBoundaries:encode(rotateBoundary),uplift:encode(rotateUplift),moisture:encode(rotateMoist),temperature:encode(rotateTemp),precipitation:encode(rotateRain),seasonalAmplitude:encode(rotateSeasonalAmplitude),windClimate:encode(rotateWindClimate),climateModel:'planetary-climate-v1',climateParameters:{axialTiltDegrees:23.4,seasons:4,windModel:'three-cell-zonal',temperatureModel:'latitude-altitude-ocean-seasonal'},rivers,lakes,mountains,forests,stats:{plates:plateCount,continentalPlates:plates.filter(p=>p.continental).length,landCells:mask.reduce((n,v)=>n+v,0),oceanCells:N-mask.reduce((n,v)=>n+v,0),riverSegments:rivers.length,watershedCells:flow.reduce((n,v)=>n+(v>=riverLimit?1:0),0),terrainCells:N,landformClasses:6,erosionModel:'slope-flow-proxy'}};
+  const physical={version:8,terrainModel:'heightfield-geomorphology-v1',width:w,height:h,seam,elevation:encode(rotateHeight),slope:encode(rotateSlope),landform:encode(rotateLandform),erosion:encode(rotateErosion),plateMap:encode(rotatePlate),plateBoundaries:encode(rotateBoundary),uplift:encode(rotateUplift),moisture:encode(rotateMoist),temperature:encode(rotateTemp),seasonalTemperature:encode(rotateSeasonalTemperature),precipitation:encode(rotateRain),seasonalAmplitude:encode(rotateSeasonalAmplitude),windClimate:encode(rotateWindClimate),oceanCurrentDirection:encode(rotateOceanCurrentDirection),oceanCurrentStrength:encode(rotateOceanCurrentStrength),climateModel:'planetary-climate-v2',climateParameters:{axialTiltDegrees:23.4,seasons:4,seasonOrder:['spring','summer','autumn','winter'],hemisphereSeasonOffset:'opposite',windModel:'three-cell-zonal-moisture-transport-v2',oceanCurrentModel:'wind-driven-coriolis-v1',temperatureModel:'latitude-altitude-ocean-seasonal-current-v2',precipitationModel:'moisture-orographic-rain-shadow-v2',resolution:'terrain-grid'},rivers,lakes,mountains,forests,stats:{plates:plateCount,continentalPlates:plates.filter(p=>p.continental).length,landCells:mask.reduce((n,v)=>n+v,0),oceanCells:N-mask.reduce((n,v)=>n+v,0),oceanCurrentCells:oceanCurrentStrength.reduce((n,v)=>n+(v>0?1:0),0),riverSegments:rivers.length,watershedCells:flow.reduce((n,v)=>n+(v>=riverLimit?1:0),0),terrainCells:N,landformClasses:6,erosionModel:'slope-flow-proxy'}};
   const biomeEngine=worldV8GenerateBiomeEngine(physical,seed);physical.biomeModel='climate-relief-biome-v1';physical.biomeRaster=biomeEngine.raster;physical.biomePatches=biomeEngine.patches;physical.biomeStats=biomeEngine.stats;physical.stats.biomePatches=biomeEngine.patches.length;physical.stats.biomeClasses=biomeEngine.stats.distribution.length;
   // Ajusta os polígonos de drenagem ao meridiano de costura usado na cartografia.
   for(const collection of [physical.rivers])for(const river of collection)for(const point of river.points)point.x=((point.x-seam/w)+1)%1;
