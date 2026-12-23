@@ -1,0 +1,49 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+const server = fs.readFileSync('src/index.js', 'utf8');
+const app = fs.readFileSync('public/app.js', 'utf8');
+const worker = fs.readFileSync('public/world-generator.worker.js', 'utf8');
+const migration = fs.readFileSync('migrations/0029_world_generation_previews.sql', 'utf8');
+
+const previewRoute = server.indexOf("if(path==='/api/world/generator/preview'&&method==='POST')");
+const discardRoute = server.indexOf("const worldPreviewDeleteMatch=");
+const createRoute = server.indexOf("if(path==='/api/world/generator'&&method==='POST')");
+const createEnd = server.indexOf("if (path === '/api/world/maps' && method === 'GET')", createRoute);
+assert(previewRoute >= 0 && discardRoute > previewRoute && createRoute > discardRoute && createEnd > createRoute, 'preview, discard and approve routes must be registered in order');
+
+const previewBlock = server.slice(previewRoute, discardRoute);
+assert(previewBlock.includes("requireRole(user,'master')"), 'only Masters may create previews');
+assert(previewBlock.indexOf('sha256(stableAdminJson(d.precomputedGeneration))') < previewBlock.indexOf('generateHylexWorld(d)'), 'hash original prepared payload before validator normalization');
+assert(previewBlock.includes("status='pending'"), 'preview must be persisted as pending');
+assert(previewBlock.includes("datetime('now','+30 minutes')"), 'preview must expire');
+assert(previewBlock.includes('created_by=?'), 'preview update must be owner-scoped');
+
+const approveBlock = server.slice(createRoute, createEnd);
+assert(approveBlock.includes('preview_id'), 'world creation must require a preview ID');
+assert(approveBlock.includes('pending.generation_hash'), 'world creation must verify the approved preview hash');
+assert(approveBlock.includes("status='processing'"), 'approval must claim a preview exactly once');
+assert(approveBlock.includes("status='approved'"), 'successful world creation must finalize preview approval');
+assert(approveBlock.includes("created_by=?"), 'approval must be owner-scoped');
+
+assert(migration.includes('CREATE TABLE IF NOT EXISTS world_generation_previews'), 'preview persistence table');
+assert(migration.includes("CHECK(status IN ('pending','processing','approved','discarded','expired'))"), 'preview lifecycle states');
+assert(migration.includes('generation_hash TEXT NOT NULL'), 'prepared generation integrity hash');
+assert(migration.includes('expires_at TEXT NOT NULL'), 'preview expiry');
+
+assert(app.includes('data-world-module-regenerate'), 'preview UI must expose module regeneration');
+assert(app.includes('data-world-preview-discard'), 'preview UI must expose discard');
+assert(app.includes('Aprovar e criar mundo'), 'world creation must be an explicit approval action');
+assert(app.includes("api('/api/world/generator/preview'"), 'UI must persist validated previews');
+assert(app.includes("api('/api/world/generator',{method:'POST'"), 'UI must submit the approved preview');
+assert(app.includes("api('/api/world/generator/preview/'+encodeURIComponent(previewId),{method:'DELETE'})"), 'UI must discard pending previews');
+assert(app.includes("const dependencies={geology:[],hydrology:['geology','climate']"), 'module dependency cascade must be explicit');
+assert(app.includes("revisions[module]=Math.min(9999,Number(revisions[module]||0)+1)"), 'regeneration must increment revisions only for selected module and dependents');
+assert(app.includes("+'|modules:'+JSON.stringify(payload.module_seed_revisions||{})"), 'prepared worker cache key must include module revisions');
+
+assert(server.includes("WORLD_MODULE_SEED_REVISIONS=worldNormalizeModuleSeedRevisions(input.module_seed_revisions)"), 'server must apply module revisions before validation');
+assert(worker.includes('WORLD_MODULE_SEED_REVISIONS=worldNormalizeModuleSeedRevisions(payload.module_seed_revisions)'), 'worker must apply the same module revisions');
+assert(server.includes("revision:Number(WORLD_MODULE_SEED_REVISIONS[key]||0)"), 'seed manifest must persist module revision numbers');
+assert(worker.includes("revision:Number(WORLD_MODULE_SEED_REVISIONS[key]||0)"), 'worker manifest must persist module revision numbers');
+
+console.log('World preview, approval and selective regeneration contract: all assertions passed.');
