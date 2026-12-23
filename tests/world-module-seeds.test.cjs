@@ -82,6 +82,12 @@ assert(serverSource.includes('worldModuleSeedRevisionsFromManifest(meta.generato
 assert(serverSource.includes('module_seeds:generated.moduleSeeds.modules'), 'persisted world metadata must retain module seeds');
 assert(serverSource.includes('HYLEX-WORLD-ENGINE-12-MODULE-SEEDS'), 'new worlds must identify the module-seed generator version');
 const appSource = fs.readFileSync('public/app.js', 'utf8');
+const appDependenciesMatch=appSource.match(/const dependencies=\{([^;]+)\};/);
+assert(appDependenciesMatch,'UI module dependency map must exist');
+const appDependencies=new Function('return ({'+appDependenciesMatch[1]+'})')();
+assert.deepEqual(Object.keys(appDependencies).sort(),moduleKeys.slice().sort(),'UI must expose every server seed module');
+for(const key of moduleKeys)assert.deepEqual(appDependencies[key],serverManifest.modules[key].dependencies,'UI dependencies must match server manifest for '+key);
+
 for (const [key,label] of [['peoples','Povos e raças'],['civilizations','Civilizações'],['ecology','Ecologia'],['cultures','Culturas'],['discoveries','Descobertas']]) {
   assert(appSource.includes("['"+key+"','"+label+"']"), 'preview must expose independent regeneration for '+key);
 }
