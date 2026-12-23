@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.3 — Privacidade espacial das pistas
+- Remove coordenadas exatas de entidades, povos, assentamentos e descobertas com visibilidade `hinted`.
+- Oculta polígonos de regiões especiais e culturais `hinted` nos payloads dos jogadores.
+- Não envia nós rúnicos com localização exata quando a rede é apenas `hinted`.
+- Amplia o contrato de regressão de visibilidade para cobrir essas camadas.
+
+
 ## v0.25.2 — Auditoria da Etapa 11 (em andamento)
 - Corrige trabalhos BioMend vazios e a inicialização concorrente.
 - Sanitiza payloads `hinted` de entidades, perfis ecológicos, recursos, recompensas e descobertas.
