@@ -1662,3 +1662,9 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 
 /* Hylex Maps — Three.js real 3D globe layer */
 .world-map-stage{position:relative;isolation:isolate}.world-map-stage .world-globe-webgl{position:absolute;inset:0;width:100%;height:100%;display:none;z-index:1;outline:none}.world-map-stage #world-map-canvas{position:relative;z-index:2;background:transparent}.world-map-stage #world-map-canvas[style*="opacity: 0"]{background:transparent}
+
+/* Hylex Maps — climate layer controls */
+.world-climate-control{display:inline-flex;align-items:center;gap:5px;color:#a9c7d1;font-size:10px;font-weight:800;letter-spacing:.35px}
+.world-control-select{max-width:174px;min-width:126px;padding-right:24px;color:#e5f0f2;appearance:auto}
+.world-control-select:disabled{opacity:.48;cursor:not-allowed}
+@media(max-width:760px){.world-climate-control{flex:1 1 100%;justify-content:flex-start}.world-control-select{max-width:min(100%,240px);flex:0 1 220px}.world-explorer-control-group{align-items:stretch}}
