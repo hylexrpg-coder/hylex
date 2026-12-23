@@ -11,6 +11,11 @@ const grant=route("if(path==='/api/admin/platform-admins'&&method==='POST')","co
 assert.match(grant,/adminEditLockError\(env,user,'user',targetId\)/,'granting Master access must respect the target account lock');
 const platformChanges=route("const platformAdminMatch","if(path==='/api/admin/edit-locks'&&method==='GET')");
 assert.equal((platformChanges.match(/adminEditLockError\(env,user,'user',target\.user_id\)/g)||[]).length,2,'removing or suspending Master access must respect the target account lock');
+const roleCreate=route("if(path==='/api/admin/roles'&&method==='POST')","const roleHistoryMatch");
+assert.match(roleCreate,/SELECT id FROM hv_roles WHERE id=\?/,'role upsert must detect an existing role');
+assert.match(roleCreate,/adminEditLockError\(env,user,'role',id\)/,'role upsert must respect an existing role lock');
+const payrollRoleCreate=route("if(path==='/api/harex/payroll/roles'&&method==='POST')","if(path==='/api/harex/payroll/assignments'&&method==='POST')");
+assert.match(payrollRoleCreate,/adminEditLockError\(env,user,'role',existingRole\.id\)/,'payroll role upsert must respect an existing role lock');
 const roleAssign=route("if(path==='/api/admin/role-assignments'&&method==='POST')","const accountRoleDelete");
 assert.match(roleAssign,/adminEditLockError\(env,user,'user',userId\)/,'role assignment must respect the account lock');
 assert.match(roleAssign,/adminEditLockError\(env,user,'role',roleId\)/,'role assignment must respect the role lock');
