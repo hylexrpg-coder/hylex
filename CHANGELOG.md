@@ -1,6 +1,8 @@
 ## v0.21.0 — Etapa 6: Editor de continentes e territórios
 
 - Criação manual de continentes com contorno geográfico opcional.
+- Editor visual de contornos diretamente no mapa 2D, com desfazer, limpar e aplicar ao formulário.
+- Edição de limites de continentes já cadastrados.
 - Criação e edição de territórios por vértices normalizados (x,y), sem persistir coordenadas de tela.
 - Validação de 3 a 200 vértices e limites geográficos [0,1].
 - Preservação dos IDs dos territórios durante alterações de geometria, mantendo vínculos com biomas, civilizações, economia e camadas temáticas.
