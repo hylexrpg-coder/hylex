@@ -40,6 +40,7 @@ assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed(
 for (const path of files) {
   const source = fs.readFileSync(path, 'utf8');
   assert(source.includes("worldModuleSeed(seed,'geology')"), path + ': geology must use its module seed');
+  assert(source.includes("worldModuleSeed(seed,'continents','landmask-v1')"), path + ': continent mask must use its module seed');
   assert(source.includes("worldModuleSeed(seed,'climate')"), path + ': climate must use its module seed');
   assert(source.includes("worldModuleSeed(seed,'hydrology','drainage-v1')"), path + ': hydrology must use its module seed');
   assert(source.includes("worldModuleSeed(seed,'biomes','raster-v1')"), path + ': biome raster must use its module seed');
