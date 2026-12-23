@@ -1,0 +1,28 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const server=fs.readFileSync('src/index.js','utf8');
+const match=server.match(/function worldGenerateCrossBorderCulturalRegions\(seed,mapId,land,createdBy='',context=\{\}\)\{[\s\S]*?\n\}/);
+assert(match,'cross-border cultural region generator must exist');
+const stubs=`
+const worldModuleSeed=(seed,module,scope)=>seed+'|'+module+'|'+scope;
+const worldSeedRandom=()=>()=>0.1;
+const worldVoronoiRegions=(rng,boundary,count,palette,nameMaker)=>[{name:nameMaker(0),polygon:[{x:.25,y:.1},{x:.75,y:.1},{x:.75,y:.9},{x:.25,y:.9}],color:palette[0]}];
+const worldPolygonArea=p=>{let a=0;for(let i=0;i<p.length;i++){const x=p[i],y=p[(i+1)%p.length];a+=x.x*y.y-y.x*p.y;}return a/2;};
+const worldPolygonInteriorsOverlap=()=>true;
+const worldPolygonIsSimple=()=>true;
+let uidCounter=0;const uid=()=>String(++uidCounter);
+`;
+const generate=new Function(stubs+match[0]+';return worldGenerateCrossBorderCulturalRegions;')();
+const region=generate('seed','continent',{name:'Asterion',polygon:[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}],territories:[{name:'Norte',polygon:[]},{name:'Sul',polygon:[]}]},'master',{populations:[{race:'Elfo',share_percent:65,distribution_type:'majority'}],culturalRegions:[{religion:'Culto das Estrelas',language:'Aelori'}]})[0];
+assert(region,'continent with multiple territories should produce a cross-border culture for this deterministic seed');
+assert.equal(region.region_id,null,'cross-border culture must not belong to one political territory');
+assert.equal(region.civilization_id,null,'cross-border culture must not require a civilization');
+assert.equal(region.cultural_scope,'transregional');
+assert.equal(region.culture_name,'Tradição Elfo de Asterion');
+assert.equal(region.language,'Aelori');
+assert.equal(region.religion,'Culto das Estrelas');
+const polygon=JSON.parse(region.polygon_json);
+assert(Math.min(...polygon.map(p=>p.x))<.5&&Math.max(...polygon.map(p=>p.x))>.5,'culture polygon must be able to cross a political border');
+assert(server.includes('worldGenerateCrossBorderCulturalRegionsWithRevisions'),'preview and save must apply the cultures module revision');
+console.log('world-cultural-cross-border: transregional culture is independent from sovereignty.');
