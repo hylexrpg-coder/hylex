@@ -64,4 +64,12 @@ const serverSource = fs.readFileSync('src/index.js', 'utf8');
 assert(serverSource.includes("worldModuleSeed(seed,'civilizations',territory.name)"), 'initial civilization and lore generation must use its module seed');
 assert(serverSource.includes('module_seeds:generated.moduleSeeds.modules'), 'persisted world metadata must retain module seeds');
 assert(serverSource.includes('HYLEX-WORLD-ENGINE-12-MODULE-SEEDS'), 'new worlds must identify the module-seed generator version');
+const appSource = fs.readFileSync('public/app.js', 'utf8');
+for (const [key,label] of [['peoples','Povos e raças'],['civilizations','Civilizações'],['ecology','Ecologia'],['cultures','Culturas'],['discoveries','Descobertas']]) {
+  assert(appSource.includes("['"+key+"','"+label+"']"), 'preview must expose independent regeneration for '+key);
+}
+assert(appSource.includes("peoples:['territories','biomes']"), 'UI dependencies must match the peoples seed manifest');
+assert(appSource.includes("civilizations:['territories','settlements','peoples']"), 'UI civilization regeneration must include peoples');
+assert(appSource.includes("cultures:['civilizations','settlements','peoples']"), 'UI culture regeneration must include peoples');
+
 console.log('Module seed contract: all assertions passed.');
