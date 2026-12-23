@@ -1291,7 +1291,7 @@ async function worldDeliverReward(env,reward,character,userId,context={}){
   return {status,message:note,claim_id:claimId};
 }
 function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],createdBy='',raceCatalog=[]){
-  const rng=worldSeedRandom(worldModuleSeed(seed,'civilizations',territory.name)),polygon=territory.polygon||[];
+  const rng=worldSeedRandom(worldModuleSeed(seed,'civilizations',territory.seed_scope||territory.name)),polygon=territory.polygon||[];
   const makeName=()=>{const a=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha'];const b=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','dun','esh'];return a[Math.floor(rng()*a.length)]+b[Math.floor(rng()*b.length)];};
   const point=()=>worldRandomPointInPolygon(rng,polygon),settlementPoint=()=>territory.anchorPoint&&worldPointInPolygon(territory.anchorPoint,polygon)?territory.anchorPoint:point(),primary=[...(biomes||[])].sort((a,b)=>(b.is_primary?1:0)-(a.is_primary?1:0))[0]||{};
   const subtype=primary.subtype||'temperate-forest',danger=Math.max(1,...(biomes||[]).map(b=>Number(b.danger_level||1))),biomeId=primary.id||null;
@@ -1302,7 +1302,7 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
   const subracesFor=race=>(raceCatalog||[]).filter(r=>r.race===race).map(r=>safeText(r.name,100)).filter(Boolean);
 
   // Povos usam uma seed própria, independente da seed de civilizações.
-  const peopleRng=worldSeedRandom(worldModuleSeed(seed,'peoples',territory.name));
+  const peopleRng=worldSeedRandom(worldModuleSeed(seed,'peoples',territory.seed_scope||territory.name));
   const peoplePoint=()=>worldRandomPointInPolygon(peopleRng,polygon);
   const populationTotal=Math.floor(12000+peopleRng()*188000),popCenter=peoplePoint();
   const environmentText=(biomes||[]).map(b=>[b.subtype,b.label,b.climate_class,b.climate?.class,b.family].filter(Boolean).join(' ')).join(' ').toLowerCase()+' '+String(primary.label||'').toLowerCase();
@@ -1388,7 +1388,7 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
     addDiscovery({title:mentor?`O mestre oculto de ${makeName()}`:`Segredo esquecido de ${makeName()}`,discovery_type:mentor?'hidden-mentor':'secret-site',status:'undiscovered',visibility:rng()<.35?'hinted':'hidden',observation_dc:mentor?22:Math.floor(12+rng()*9),investigation_dc:mentor?20:Math.floor(12+rng()*9),magic_dc:mentor?18:Math.floor(rng()*16),conditions_json:mentor?{tests:['observation','investigation'],requirements:['explorar o ponto isolado','demonstrar disciplina ou curiosidade'] }:{tests:['observation','investigation','survival'],requirements:['inspecionar sinais locais','encontrar a entrada ou mecanismo']},reward_json:mentor?{type:'unique-teaching',description:'Aprendizado de uma arte marcial ou técnica singular, sujeito à aprovação do Mestre.'}:{type:'secret-discovery',description:'Local, conhecimento ou recurso incomum.'},player_hint:mentor?'Um ponto aparentemente sem importância parece guardar vestígios de uma presença antiga.':'Há um detalhe discreto na paisagem que não combina com o restante do ambiente.',master_notes:mentor?'Exemplo de descoberta improvável: um mestre isolado no alto de uma elevação modesta ensina uma arte rara. Não revelar sem teste e condição narrativa.':'Segredo gerado proceduralmente; ajustar recompensa e consequências conforme a campanha.'});
   }
   // Culturas também têm seed independente: variar tradições não desloca povos nem civilizações.
-  const cultureRng=worldSeedRandom(worldModuleSeed(seed,'cultures',territory.name));
+  const cultureRng=worldSeedRandom(worldModuleSeed(seed,'cultures',territory.seed_scope||territory.name));
   const cultureName=()=>{const a=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha'];const b=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','dun','esh'];return a[Math.floor(cultureRng()*a.length)]+b[Math.floor(cultureRng()*b.length)];};
   // Cultura e influência cultural não são sinônimos de fronteira política. Cada civilização recebe uma área cultural própria, menor e potencialmente sobreposta a outras.
   for(const civ of civilizations){
@@ -1486,7 +1486,7 @@ function worldBuildGenerationLorePreview(generated,mapId,createdBy,raceCatalog,r
     const context={biomes:[...(land.biomes||[])],populations:[],culturalRegions:[],civilizations:[]};
     for(const territory of land.territories||[]){
       const regionId='preview-region:'+String(land.name)+':'+String(territory.name);
-      const lore=worldGenerateTerritoryLoreWithRevisions(generated.seed,mapId,regionId,territory,territory.biomes||[],createdBy,raceCatalog,revisions);
+      const lore=worldGenerateTerritoryLoreWithRevisions(generated.seed,mapId,regionId,{...territory,seed_scope:String(land.name)+':'+String(territory.name)},territory.biomes||[],createdBy,raceCatalog,revisions);
       for(const key of ['civilizations','culturalRegions','populations','settlements','networks','nodes','entities','discoveries'])preview[key].push(...(lore[key]||[]));
       context.biomes.push(...(territory.biomes||[]));context.populations.push(...(lore.populations||[]));context.culturalRegions.push(...(lore.culturalRegions||[]));context.civilizations.push(...(lore.civilizations||[]));
     }
@@ -2690,7 +2690,7 @@ async function api(request, env) {
           .bind(territoryId,continentId,territory.name,JSON.stringify(territory.polygon),territory.color,'País / reino inicial, gerado proceduralmente. Subdivisões menores são refinadas por nível de zoom.'));
         let primaryBiomeId=null;
         for(const biome of (territory.biomes||[])){const biomeId=uid();if(biome.is_primary)primaryBiomeId=biomeId;statements.push(buildWorldBiomeInsert(env,biomeId,continentId,territoryId,biome,user.id));}
-        const lore=worldGenerateTerritoryLoreWithRevisions(generated.seed,continentId,territoryId,territory,territory.biomes||[],user.id,raceCatalog,approvalConfig.module_seed_revisions);
+        const lore=worldGenerateTerritoryLoreWithRevisions(generated.seed,continentId,territoryId,{...territory,seed_scope:String(land.name)+':'+String(territory.name)},territory.biomes||[],user.id,raceCatalog,approvalConfig.module_seed_revisions);
         for(const collection of ['civilizations','settlements','networks','nodes','entities','discoveries'])for(const entry of (lore[collection]||[]))if(Object.prototype.hasOwnProperty.call(entry,'biome_id'))entry.biome_id=primaryBiomeId;
         loreTotals.civilizations+=lore.civilizations.length;loreTotals.settlements+=lore.settlements.length;loreTotals.runeNetworks+=lore.networks.length;loreTotals.runeNodes+=lore.nodes.length;loreTotals.entities+=lore.entities.length;loreTotals.discoveries+=lore.discoveries.length;loreTotals.populationGroups+=lore.populations.length;loreTotals.culturalRegions+=lore.culturalRegions.length;
         landLoreContext.biomes.push(...(territory.biomes||[]));landLoreContext.populations.push(...lore.populations);landLoreContext.culturalRegions.push(...lore.culturalRegions);landLoreContext.civilizations.push(...lore.civilizations);
@@ -3063,7 +3063,7 @@ async function api(request, env) {
       if(!Array.isArray(polygon)||polygon.length<3){skipped++;continue;}
       const biomeRows=await env.DB.prepare('SELECT * FROM world_map_biomes WHERE map_id=? AND region_id=? ORDER BY is_primary DESC,name').bind(mapId,region.id).all();
       const biomes=(biomeRows.results||[]).map(b=>({id:b.id,subtype:b.subtype,is_primary:b.is_primary,family:b.family,danger_level:b.danger_level,label:b.name,climate_class:b.climate_class,mean_temperature:b.mean_temperature,annual_precipitation:b.annual_precipitation,moisture_index:b.moisture_index,altitude_index:b.altitude_index,seasonal_variability:b.seasonal_variability,transition_index:b.transition_index}));
-      const lore=worldGenerateTerritoryLoreWithRevisions(seed,mapId,region.id,{name:region.name,polygon},biomes,user.id,raceCatalog,worldModuleSeedRevisionsFromManifest(meta.generator?.module_seeds));
+      const lore=worldGenerateTerritoryLoreWithRevisions(seed,mapId,region.id,{name:region.name,polygon,seed_scope:String(map.name)+':'+String(region.name)},biomes,user.id,raceCatalog,worldModuleSeedRevisionsFromManifest(meta.generator?.module_seeds));
       statements.push(...worldLoreInsertStatements(env,lore,user.id));generated++;
       for(const key of Object.keys(summary))summary[key]+=(lore[{civilizations:'civilizations',settlements:'settlements',runeNetworks:'networks',runeNodes:'nodes',entities:'entities',discoveries:'discoveries',populationGroups:'populations',culturalRegions:'culturalRegions'}[key]]||[]).length;
     }
