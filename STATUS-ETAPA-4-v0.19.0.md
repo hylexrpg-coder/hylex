@@ -5,7 +5,7 @@
 ## Entregue
 - Derivação determinística por seed raiz, módulo e escopo.
 - Manifesto v1 com 12 módulos e suas dependências.
-- Streams independentes integrados à geologia, clima, biomas, nomes continentais, territórios, regiões geográficas, âncoras de assentamentos e lore inicial.
+- Streams independentes integrados à geologia, hidrologia, clima, máscara continental, biomas, nomes continentais, territórios, regiões geográficas, âncoras de assentamentos e lore inicial.
 - Paridade da implementação no servidor e no Worker.
 - Validação do servidor recalcula o manifesto com base na seed principal.
 - Persistência do manifesto nos metadados do mapa principal e mapas-filhos.
