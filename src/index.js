@@ -219,7 +219,7 @@ function worldPickBiomePreset(rng,centerY,mix='varied') {
   return WORLD_BIOME_PRESET_MAP.get(id)||WORLD_BIOME_PRESETS[0];
 }
 function worldGenerateBiomePatches(seed,boundary,regionName,density='standard',mix='varied',level='regional') {
-  const rng=worldSeedRandom(`${seed}:biome:${regionName}:${level}`);
+  const rng=worldSeedRandom(worldModuleSeed(seed,'biomes',`${regionName}:${level}:patches`));
   const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),centerY=(Math.min(...ys)+Math.max(...ys))/2;
   const requested=level==='macro'?1:(density==='compact'?2:density==='vast'?3+(rng()<.4?1:0):2+(rng()<.55?1:0));
   const cells=worldBiomeCells(rng,boundary,requested);
