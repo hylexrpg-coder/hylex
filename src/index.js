@@ -1403,6 +1403,46 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
   const primaryCivilization=civilizations[0]||null;if(primaryCivilization){const majority=populations.find(population=>['majority','indigenous'].includes(population.distribution_type)&&(primaryCivilization.civilization_type==='underground'||population.race===primaryCivilization.species));if(majority){majority.civilization_id=primaryCivilization.id;if(primaryCivilization.civilization_type==='underground'){majority.race=primaryCivilization.species;majority.subrace='Anão Subterrâneo';majority.distribution_type='indigenous';}}}
   return {civilizations,settlements,networks,nodes,entities,discoveries,populations,culturalRegions};
 }
+function worldGenerateSpecialRegions(seed,mapId,land,biomeMix='varied',createdBy='',context={}){
+  const boundary=land?.polygon||[];if(boundary.length<3)return[];
+  const rng=worldSeedRandom(worldModuleSeed(seed,'special_regions',land.name||'continent'));
+  const biomes=context.biomes||land.biomes||[],populations=context.populations||[],cultures=context.culturalRegions||[];
+  const environment=biomes.map(b=>[b.subtype,b.family,b.label,b.climate_class,b.climate].filter(Boolean).join(' ')).join(' ').toLowerCase();
+  const faithSignal=cultures.some(c=>String(c.religion||'').trim());
+  const magicSignal=biomes.some(b=>b.family!=='natural'||Number(b.magic_intensity||0)>=35);
+  const chance=clamp((biomeMix==='natural'?.055:biomeMix==='fantastic'?.62:.28)+(magicSignal?.16:0)+(faithSignal?.07:0),.02,.86);
+  if(rng()>chance)return[];
+  const count=biomeMix==='fantastic'&&rng()<.34?2:1;
+  const palette=['#8e65b5','#a45c73','#5479a5','#8c8050','#6f8f75','#a46b48'];
+  const cells=worldVoronoiRegions(rng,boundary,Math.max(7,count*6),palette,i=>'Região incomum '+(i+1));
+  if(!cells.length)return[];
+  const landArea=Math.max(1e-9,Math.abs(worldPolygonArea(boundary)));
+  const candidates=cells.map(cell=>({...cell,area:Math.abs(worldPolygonArea(cell.polygon))})).filter(cell=>cell.polygon?.length>=3&&worldPolygonIsSimple(cell.polygon)).sort((a,b)=>a.area-b.area);
+  if(!candidates.length)return[];
+  const types=['anomaly','cursed','divine','demonic','spatial_distortion','dimensional_overlap','forbidden','temporal','sacred','corrupted','physical_law','other'];
+  const labels={anomaly:'Anomalia de',cursed:'Terras Amaldiçoadas de',divine:'Domínio Divino de',demonic:'Domínio Demoníaco de',spatial_distortion:'Distorção Espacial de',dimensional_overlap:'Sobreposição Dimensional de',forbidden:'Terras Proibidas de',temporal:'Anomalia Temporal de',sacred:'Terras Sagradas de',corrupted:'Terras Corrompidas de',physical_law:'Zona de Leis Alteradas de',other:'Região Singular de'};
+  const names=['A Velha','Eclipse','Véu','Coroa','Silêncio','Cicatriz','Limiar','Abismo','Aurora','Último'];
+  const out=[];
+  for(let i=0;i<count;i++){
+    const pick=Math.min(candidates.length-1,Math.floor((.08+rng()*.72)*candidates.length)),cell=candidates.splice(pick,1)[0]||candidates[0];if(!cell)break;
+    let type;
+    if(/infernal|demonic|volcanic|magma|lava/.test(environment)&&rng()<.65)type='demonic';
+    else if(faithSignal&&rng()<.55)type='sacred';
+    else if(/glacial|polar|tundra|temporal/.test(environment)&&rng()<.35)type='temporal';
+    else if(magicSignal&&rng()<.5)type=['anomaly','dimensional_overlap','spatial_distortion','physical_law'][Math.floor(rng()*4)];
+    else type=types[Math.floor(rng()*types.length)];
+    const ratio=cell.area/landArea,scope=ratio>.24?'continental':ratio>.075?'regional':'local';
+    const intensity=clamp(Math.round(24+rng()*72),0,100),danger=clamp(Math.round((type==='demonic'||type==='cursed'||type==='forbidden'?4:2)+rng()*6),0,10);
+    const visibilityRoll=rng(),visibility=['cursed','demonic','forbidden','corrupted'].includes(type)&&visibilityRoll<.58?'secret':visibilityRoll<.2?'hidden':visibilityRoll<.48?'hinted':'public';
+    const title=labels[type]+' '+names[Math.floor(rng()*names.length)]+' '+(land.name||'do continente');
+    const playerDescription=visibility==='public'?'Uma área marcada por '+(type==='sacred'?'uma influência sagrada':type==='temporal'?'alterações no fluxo temporal':type==='demonic'?'uma presença demoníaca':type==='divine'?'uma influência divina':'fenômenos incomuns')+'. Os efeitos variam conforme a região.':visibility==='hinted'?'Há sinais de fenômenos incomuns nesta área, mas sua natureza ainda não foi identificada.':'';
+    out.push({id:uid(),map_id:mapId,region_id:null,name:title,special_type:type,effect_scope:scope,intensity,danger_level:danger,polygon_json:JSON.stringify(cell.polygon),rules_json:{generation:'special-regions-v1',scope,overlaps_allowed:true,territory_independent:true,signals:{biome:magicSignal,faith:faithSignal,population:populations.length>0}},effects_json:{type,intensity,danger_level:danger,environmental_modifier:'procedural-lore',mechanics:'requires-master-definition'},entry_conditions:visibility==='secret'?'Condições de descoberta definidas pelo Mestre.':'Investigar os sinais e compreender a natureza da região.',visibility,player_description:playerDescription,master_notes:'Gerada proceduralmente na camada independente de regiões especiais. Pode atravessar fronteiras políticas e sobrepor biomas, culturas e povos. Sinais ambientais: '+(environment||'não especificados')+'.',created_by:createdBy});
+  }
+  return out;
+}
+function worldGenerateSpecialRegionsWithRevisions(seed,mapId,land,biomeMix,createdBy,context,revisions={}){
+  return worldWithModuleSeedRevisions(revisions,()=>worldGenerateSpecialRegions(seed,mapId,land,biomeMix,createdBy,context));
+}
 function worldGenerateTerritoryLoreWithRevisions(seed,mapId,regionId,territory,biomes,createdBy,raceCatalog,revisions={}){
   return worldWithModuleSeedRevisions(revisions,()=>worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes,createdBy,raceCatalog));
 }
@@ -1416,6 +1456,7 @@ function worldLoreInsertStatements(env,lore,createdBy){
   for(const n of lore.nodes||[])out.push(env.DB.prepare(`INSERT INTO world_rune_nodes(id,network_id,map_id,settlement_id,name,pair_key,x,y,status,activation_hint,master_notes) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(n.id,n.network_id,n.map_id,n.settlement_id,n.name,n.pair_key,n.x,n.y,n.status,n.activation_hint,n.master_notes));
   for(const e of lore.entities||[])out.push(env.DB.prepare(`INSERT INTO world_entities(id,map_id,region_id,biome_id,name,species,entity_kind,classification,threat_level,x,y,temperament,personality_json,behavior_json,lifecycle_json,cycle_state,next_cycle_at,egg_available_at,reward_json,visibility,player_name,player_description,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(e.id,e.map_id,e.region_id,e.biome_id,e.name,e.species,e.entity_kind,e.classification,e.threat_level,e.x,e.y,e.temperament,JSON.stringify(e.personality_json||{}),JSON.stringify(e.behavior_json||{}),JSON.stringify(e.lifecycle_json||{}),e.cycle_state,e.next_cycle_at||null,e.egg_available_at||null,JSON.stringify(e.reward_json||{}),e.visibility,e.player_name,e.player_description,e.master_notes,createdBy));
   for(const d of lore.discoveries||[])out.push(env.DB.prepare(`INSERT INTO world_discoveries(id,map_id,region_id,biome_id,title,discovery_type,status,visibility,x,y,observation_dc,investigation_dc,magic_dc,conditions_json,reward_json,reveals_json,player_hint,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(d.id,d.map_id,d.region_id,d.biome_id,d.title,d.discovery_type,d.status,d.visibility,d.point.x,d.point.y,d.observation_dc,d.investigation_dc,d.magic_dc,JSON.stringify(d.conditions_json||{}),JSON.stringify(d.reward_json||{}),JSON.stringify(d.reveals_json||{}),d.player_hint,d.master_notes,createdBy));
+  for(const r of lore.specialRegions||[])out.push(env.DB.prepare(`INSERT INTO world_special_regions(id,map_id,region_id,name,special_type,effect_scope,intensity,danger_level,polygon_json,rules_json,effects_json,entry_conditions,visibility,player_description,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(r.id,r.map_id,r.region_id,r.name,r.special_type,r.effect_scope,r.intensity,r.danger_level,r.polygon_json,JSON.stringify(r.rules_json||{}),JSON.stringify(r.effects_json||{}),r.entry_conditions,r.visibility,r.player_description,r.master_notes,createdBy));
   return out;
 }
 
