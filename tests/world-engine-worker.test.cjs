@@ -119,6 +119,21 @@ for (const density of ['compact', 'standard', 'vast']) {
     /opções da geração mudaram/i,
     `${density}: changed seed must be rejected`
   );
+
+  const malformedSeason = JSON.parse(JSON.stringify(result));
+  malformedSeason.physical.seasonalTemperature = 'bad';
+  assert.throws(
+    () => server.generateHylexWorld({ ...payload, precomputedGeneration: malformedSeason }),
+    /Temperaturas sazonais inválidas/i,
+    `${density}: API rejects malformed seasonal climate raster`
+  );
+  const malformedCurrent = JSON.parse(JSON.stringify(result));
+  malformedCurrent.physical.oceanCurrentStrength = 'bad';
+  assert.throws(
+    () => server.generateHylexWorld({ ...payload, precomputedGeneration: malformedCurrent }),
+    /Campo de corrente oceânica inválido/i,
+    `${density}: API rejects malformed ocean-current raster`
+  );
 }
 
 for (const geography of ['islands', 'supercontinent']) {
