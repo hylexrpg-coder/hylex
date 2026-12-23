@@ -541,10 +541,31 @@ function worldV8GenerateBiomeEngine(physical,seed){
   return {raster:worldV8EncodeBase64(biome),patches,stats:{model:'climate-relief-biome-v1',classes:WORLD_BIOME_CLASSES.length-1,landCells:N-counts[0],patches:patches.length,distribution:WORLD_BIOME_CLASSES.map(x=>({code:x.id,key:x.key,cells:counts[x.id]})).filter(x=>x.cells>0)}};
 }
 
+function worldV8ValidateClimateContract(physical,N){
+  if(physical?.climateModel!=='planetary-climate-v2')return;
+  const expectedByteLength=Math.ceil(N/3)*4;
+  const fields=['temperature','moisture','precipitation','seasonalAmplitude','windClimate','oceanCurrentDirection','oceanCurrentStrength'];
+  for(const field of fields){
+    const value=physical[field];
+    const decoded=typeof value==='string'&&value.length===expectedByteLength&&/^[A-Za-z0-9+/]+={0,2}$/.test(value)?atob(value):null;
+    if(!decoded||decoded.length!==N){
+      if(field==='seasonalAmplitude')throw new Error('Amplitude sazonal inválida ou com resolução incorreta.');
+      if(field==='oceanCurrentDirection'||field==='oceanCurrentStrength')throw new Error(`Campo de corrente oceânica inválido: ${field}.`);
+      throw new Error(`Campo climático inválido ou com resolução incorreta: ${field}.`);
+    }
+  }
+  const seasonal=physical.seasonalTemperature,expectedSeasonalLength=Math.ceil((N*4)/3)*4;
+  const seasonalBytes=typeof seasonal==='string'&&seasonal.length===expectedSeasonalLength&&/^[A-Za-z0-9+/]+={0,2}$/.test(seasonal)?atob(seasonal):null;
+  if(!seasonalBytes||seasonalBytes.length!==N*4)throw new Error('Temperaturas sazonais inválidas ou com resolução incorreta.');
+  const parameters=physical.climateParameters;
+  if(!parameters||parameters.seasons!==4||parameters.axialTiltDegrees!==23.4||parameters.hemisphereSeasonOffset!=='opposite'||parameters.windModel!=='three-cell-zonal-moisture-transport-v2'||parameters.oceanCurrentModel!=='wind-driven-coriolis-v1'||parameters.temperatureModel!=='latitude-altitude-ocean-seasonal-current-v2'||parameters.precipitationModel!=='moisture-orographic-rain-shadow-v2'||parameters.resolution!=='terrain-grid'||!Array.isArray(parameters.seasonOrder)||parameters.seasonOrder.join('|')!=='spring|summer|autumn|winter')throw new Error('Parâmetros do modelo climático v2 inválidos.');
+  if(physical.terrainModel!=='heightfield-geomorphology-v1')throw new Error('Modelo de relevo incompatível com o clima planetário v2.');
+}
+
 function worldV8ValidatePreparedWorld(prepared,seed,density,geography){
   if(!prepared||typeof prepared!=='object')throw new Error('Dados geográficos pré-calculados ausentes. Gere novamente a prévia.');
   const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h;
-  if(Number(prepared.width)!==w||Number(prepared.height)!==h||!prepared.physical||prepared.physical.version!==8)throw new Error('A resolução ou versão do mapa pré-calculado não corresponde às opções selecionadas. Gere novamente a prévia.');
+  if(Number(prepared.width)!==w||Number(prepared.height)!==h||!prepared.physical||prepared.physical.version!==8)throw new Error('A resolução ou versão do mapa pré-calculado não corresponde às opções selecionadas. Gere novamente a prévia.');worldV8ValidateClimateContract(prepared.physical,N);
   const b64Fields=['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation'];for(const field of ['slope','landform','erosion','windClimate','biomeRaster'])if(prepared.physical[field]!==undefined)b64Fields.push(field);
   for(const field of b64Fields){const value=prepared.physical[field];if(typeof value!=='string'||value.length>Math.ceil(N*4/3)+8)throw new Error(`Campo geográfico inválido: ${field}.`);let bytes;try{bytes=atob(value);}catch{throw new Error(`Campo geográfico corrompido: ${field}.`);}if(bytes.length!==N)throw new Error(`Resolução inconsistente no campo geográfico: ${field}.`);}if(prepared.physical.seasonalAmplitude!==undefined){let bytes;try{bytes=atob(prepared.physical.seasonalAmplitude);}catch{throw new Error('Campo sazonal corrompido.');}if(bytes.length!==N)throw new Error('Resolução inconsistente na amplitude sazonal.');}
   if(prepared.physical.biomeRaster!==undefined){const biomeBytes=Uint8Array.from(atob(prepared.physical.biomeRaster),c=>c.charCodeAt(0));if(biomeBytes.some(code=>code>20))throw new Error('Código de bioma inválido no raster.');}
@@ -573,7 +594,7 @@ function worldV8ValidatePreparedGeneration(prepared,input={}){
   const biomeMix=['natural','varied','fantastic'].includes(input.biome_mix)?input.biome_mix:'varied';
   const seed=safeText(input.seed,80),dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h;
   if(!seed||prepared.seed!==seed||prepared.geography!==geography||prepared.density!==density||prepared.scale!==scale||prepared.biomeMix!==biomeMix)throw new Error('As opções da geração mudaram. Gere novamente a prévia para continuar.');
-  if(!prepared.physical||prepared.physical.version!==8||prepared.physical.width!==w||prepared.physical.height!==h)throw new Error('A malha geográfica não corresponde à densidade selecionada.');
+  if(!prepared.physical||prepared.physical.version!==8||prepared.physical.width!==w||prepared.physical.height!==h)throw new Error('A malha geográfica não corresponde à densidade selecionada.');worldV8ValidateClimateContract(prepared.physical,N);
   const expectedBase64Length=Math.ceil(N/3)*4;const rasterFields=['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation'];for(const field of ['slope','landform','erosion','windClimate','biomeRaster'])if(prepared.physical[field]!==undefined)rasterFields.push(field);for(const field of rasterFields){const value=prepared.physical[field];if(typeof value!=='string'||value.length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error(`Campo geográfico inválido ou com resolução incorreta: ${field}.`);}if(prepared.physical.seasonalAmplitude!==undefined){const value=prepared.physical.seasonalAmplitude;if(typeof value!=='string'||value.length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error('Amplitude sazonal inválida ou com resolução incorreta.');}
   const validPoint=p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))&&Number(p.x)>=0&&Number(p.x)<=1&&Number(p.y)>=0&&Number(p.y)<=1;
   const validatePolygon=(poly,label)=>{if(!Array.isArray(poly)||poly.length<3||poly.length>Math.min(N*2,10000)||!poly.every(validPoint))throw new Error(`Geometria inválida em ${label}.`);};
