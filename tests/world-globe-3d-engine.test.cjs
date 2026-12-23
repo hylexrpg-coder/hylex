@@ -83,6 +83,12 @@ assert.equal(serverGenerator.slice(serverClimateStart, serverClimateEnd), climat
 
 
 assert.match(serverGenerator, /oceanCurrentDirection','oceanCurrentStrength'/, 'prepared-world validation must validate optional ocean current rasters');
+assert.match(serverGenerator, /function worldV8ValidateClimateContract\\(physical,N\\)/, 'server must enforce a complete v2 climate payload contract');
+assert.match(climateWorker, /function worldV8ValidateClimateContract\\(physical,N\\)/, 'worker must enforce the same complete v2 climate payload contract');
+const climateContract = source => source.slice(source.indexOf('function worldV8ValidateClimateContract('), source.indexOf('function worldV8ValidatePreparedWorld('));
+assert.equal(climateContract(serverGenerator), climateContract(climateWorker), 'server and worker climate payload validation must remain identical');
+assert.match(serverGenerator, /worldV8ValidateClimateContract\\(prepared\\.physical,N\\)/, 'server must validate climate fields before accepting prepared payloads');
+assert.match(climateWorker, /worldV8ValidateClimateContract\\(prepared\\.physical,N\\)/, 'worker must validate climate fields before accepting prepared worlds');
 assert.match(serverGenerator, /if\(prepared\.physical\.seasonalTemperature!==undefined\)\{[\s\S]{0,500}bytes\.length!==N\*4/, 'prepared-world validation must validate four seasonal temperature grids');
 assert.match(serverGenerator, /seasonalTemperature:features\.seasonalTemperature/, 'prepared-world validation must preserve seasonal temperatures when sanitizing the physical payload');
 assert.match(serverGenerator, /oceanCurrentDirection:features\.oceanCurrentDirection,oceanCurrentStrength:features\.oceanCurrentStrength/, 'prepared-world validation must preserve both ocean current rasters');
