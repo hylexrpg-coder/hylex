@@ -2313,9 +2313,9 @@ async function api(request, env) {
     const authError=requireRole(user,'master');if(authError)return authError;
     const d=await bodyJson(request)||{};
     if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador antes da validação. Abra o gerador atualizado e tente novamente.',400);
+    const generationHash=await sha256(stableAdminJson(d.precomputedGeneration));
     const preview=generateHylexWorld(d),seed=preview.seed,revisions=worldNormalizeModuleSeedRevisions(d.module_seed_revisions);
     const config={name:safeText(d.name,100),seed,scale:preview.scale,geography:preview.geography,density:preview.density,biome_mix:preview.biomeMix,extent_value:d.extent_value??'',extent_unit:d.extent_unit||'',module_seed_revisions:revisions};
-    const generationHash=await sha256(stableAdminJson(d.precomputedGeneration));
     let previewId=safeText(d.preview_id,80),existing=null;
     if(previewId){
       existing=await env.DB.prepare("SELECT id,status FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
