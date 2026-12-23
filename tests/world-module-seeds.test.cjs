@@ -44,7 +44,9 @@ assert.notEqual(revisedPeopleScopedSeed,basePeopleScopedSeed,'lore generation mu
 assert.equal(server.worldModuleSeed(root,'peoples','territory:alpha'),basePeopleScopedSeed,'lore module revision scope must be restored after generation');
 
 assert.deepEqual(serverManifest.modules.peoples.dependencies, ['territories','biomes'], 'peoples depend on geography and biomes');
-assert.deepEqual(serverManifest.modules.cultures.dependencies, ['civilizations','peoples'], 'cultures can use civilization, settlement and people context');
+assert.deepEqual(serverManifest.modules.civilizations.dependencies, ['territories'], 'civilizations remain independent of optional people and settlement associations');
+
+assert.deepEqual(serverManifest.modules.cultures.dependencies, ['civilizations','peoples'], 'cultures can use optional civilization and people context');
 assert.deepEqual(serverManifest.modules.special_regions.dependencies, ['continents','biomes','climate','peoples','cultures'], 'special regions depend on geography, environment and lore layers');
 
 assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed(root, 'geology', 'continent:alpha'), 'scoped modules must receive independent seeds');
@@ -92,7 +94,7 @@ for (const [key,label] of [['peoples','Povos e raças'],['civilizations','Civili
   assert(appSource.includes("['"+key+"','"+label+"']"), 'preview must expose independent regeneration for '+key);
 }
 assert(appSource.includes("peoples:['territories','biomes']"), 'UI dependencies must match the peoples seed manifest');
-assert(appSource.includes("civilizations:['territories']"), 'UI civilization regeneration must include peoples');
+assert(appSource.includes("civilizations:['territories']"), 'UI civilization regeneration must remain independent of people revisions');
 assert(appSource.includes("cultures:['civilizations','peoples']"), 'UI culture regeneration must include peoples');
 assert(appSource.includes("['special_regions','Regiões especiais']"), 'preview must expose special-region regeneration');
 assert(appSource.includes("special_regions:['continents','biomes','climate','peoples','cultures']"), 'UI special-region dependencies must match the seed manifest');
