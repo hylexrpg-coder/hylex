@@ -2322,9 +2322,10 @@ async function api(request, env) {
     const config={name:safeText(d.name,100),seed,scale:preview.scale,geography:preview.geography,density:preview.density,biome_mix:preview.biomeMix,extent_value:d.extent_value??'',extent_unit:d.extent_unit||'',module_seed_revisions:revisions};
     let previewId=safeText(d.preview_id,80),existing=null;
     if(previewId){
-      existing=await env.DB.prepare("SELECT id,status FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
+      existing=await env.DB.prepare("SELECT id,status,generation_hash FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
       if(!existing||existing.status!=='pending')return fail('Esta prévia não está mais pendente. Gere uma nova prévia.',409);
-      await env.DB.prepare("UPDATE world_generation_previews SET seed=?,config_json=?,module_seed_revisions_json=?,generation_hash=?,expires_at=datetime('now','+30 minutes'),updated_at=datetime('now') WHERE id=? AND created_by=? AND status='pending'").bind(seed,JSON.stringify(config),JSON.stringify(revisions),generationHash,previewId,user.id).run();
+      const refreshed=await env.DB.prepare("UPDATE world_generation_previews SET seed=?,config_json=?,module_seed_revisions_json=?,generation_hash=?,expires_at=datetime('now','+30 minutes'),updated_at=datetime('now') WHERE id=? AND created_by=? AND status='pending' AND generation_hash=?").bind(seed,JSON.stringify(config),JSON.stringify(revisions),generationHash,previewId,user.id,existing.generation_hash).run();
+      if(!(refreshed.meta?.changes>0))return fail('A prévia foi atualizada em outra solicitação. Gere uma nova prévia antes de continuar.',409);
     }else{
       previewId=uid();
       await env.DB.prepare("INSERT INTO world_generation_previews(id,created_by,seed,config_json,module_seed_revisions_json,generation_hash,expires_at) VALUES(?,?,?,?,?,?,datetime('now','+30 minutes'))").bind(previewId,user.id,seed,JSON.stringify(config),JSON.stringify(revisions),generationHash).run();
