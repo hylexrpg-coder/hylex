@@ -50,3 +50,6 @@ assert(app.includes('geometryEditor.selectedVertexIndex===geometryEditor.points.
 
 assert(app.includes('const geometryTargetOptions=config.canSeeHidden?'), 'editor target choices must be evaluated before rendering the panel');
 assert(app.includes('<select data-world-geometry-target>${geometryTargetOptions}</select>'), 'editor panel must render the computed target choices');
+
+assert(app.includes('continentBoundary:boundary||[]'), 'explorer must carry the selected continent boundary separately from fallback land polygons');
+assert(app.includes("target==='edit-continent')return worldMapNormalizePolygon(config.continentBoundary||[])") , 'continent editor must preload only its own saved boundary');
