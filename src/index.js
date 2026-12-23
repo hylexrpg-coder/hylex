@@ -114,6 +114,44 @@ function worldPolygonContainedBy(polygon,boundary){
   for(let i=0;i<polygon.length;i++){const a=polygon[i],b=polygon[(i+1)%polygon.length];for(let step=0;step<=8;step++){const t=step/8,point={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};if(!worldPointInPolygon(point,boundary))return false;}}
   return true;
 }
+function worldPointOnPolygonBoundary(point,polygon){
+  for(let i=0;i<polygon.length;i++){
+    const a=polygon[i],b=polygon[(i+1)%polygon.length],cross=(b.x-a.x)*(point.y-a.y)-(b.y-a.y)*(point.x-a.x);
+    if(Math.abs(cross)<=1e-9&&point.x>=Math.min(a.x,b.x)-1e-9&&point.x<=Math.max(a.x,b.x)+1e-9&&point.y>=Math.min(a.y,b.y)-1e-9&&point.y<=Math.max(a.y,b.y)+1e-9)return true;
+  }
+  return false;
+}
+function worldPolygonInteriorsOverlap(a,b){
+  if(!Array.isArray(a)||!Array.isArray(b)||a.length<3||b.length<3)return false;
+  let aminX=Infinity,aminY=Infinity,amaxX=-Infinity,amaxY=-Infinity,bminX=Infinity,bminY=Infinity,bmaxX=-Infinity,bmaxY=-Infinity;
+  for(const p of a){aminX=Math.min(aminX,p.x);aminY=Math.min(aminY,p.y);amaxX=Math.max(amaxX,p.x);amaxY=Math.max(amaxY,p.y);}
+  for(const p of b){bminX=Math.min(bminX,p.x);bminY=Math.min(bminY,p.y);bmaxX=Math.max(bmaxX,p.x);bmaxY=Math.max(bmaxY,p.y);}
+  if(amaxX<=bminX+1e-9||bmaxX<=aminX+1e-9||amaxY<=bminY+1e-9||bmaxY<=aminY+1e-9){
+    // Bounding boxes may share an edge; that is an allowed common border.
+    if(amaxX<bminX-1e-9||bmaxX<aminX-1e-9||amaxY<bminY-1e-9||bmaxY<aminY-1e-9)return false;
+  }
+  const orient=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+  for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){
+    const a1=a[i],a2=a[(i+1)%a.length],b1=b[j],b2=b[(j+1)%b.length];
+    const o1=orient(a1,a2,b1),o2=orient(a1,a2,b2),o3=orient(b1,b2,a1),o4=orient(b1,b2,a2);
+    if(((o1>1e-9&&o2< -1e-9)||(o1< -1e-9&&o2>1e-9))&&((o3>1e-9&&o4< -1e-9)||(o3< -1e-9&&o4>1e-9)))return true;
+  }
+  const strictlyInside=(point,polygon)=>!worldPointOnPolygonBoundary(point,polygon)&&worldPointInPolygon(point,polygon);
+  if(a.some(point=>strictlyInside(point,b))||b.some(point=>strictlyInside(point,a)))return true;
+  const centroid=polygon=>({x:polygon.reduce((sum,p)=>sum+p.x,0)/polygon.length,y:polygon.reduce((sum,p)=>sum+p.y,0)/polygon.length});
+  const ca=centroid(a),cb=centroid(b);
+  if(strictlyInside(ca,b)||strictlyInside(cb,a))return true;
+  const sameBoundary=Math.abs(Math.abs(worldPolygonArea(a))-Math.abs(worldPolygonArea(b)))<=1e-8&&a.every(p=>worldPointOnPolygonBoundary(p,b))&&b.every(p=>worldPointOnPolygonBoundary(p,a));
+  return sameBoundary;
+}
+function worldFindOverlappingTerritory(polygon,regions,excludeId=''){
+  for(const region of regions||[]){
+    if(excludeId&&String(region.id)===String(excludeId))continue;
+    let existing=[];try{existing=JSON.parse(region.polygon_json||'[]');}catch{}
+    if(existing.length>=3&&worldPolygonIsSimple(existing)&&worldPolygonInteriorsOverlap(polygon,existing))return region;
+  }
+  return null;
+}
 function worldClipHalfPlane(poly,nx,ny,c) {
   if(!poly.length)return [];
   const out=[];
@@ -2752,11 +2790,28 @@ async function api(request, env) {
     if(!mapId||!name)return fail('Selecione o mapa e informe o nome do território.');
     const mapRow=await env.DB.prepare('SELECT id,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();
     if(!mapRow)return fail('Mapa não encontrado.',404);
+    const createLockError=await adminEditLockError(env,user,'world_map',mapId);if(createLockError)return createLockError;
     let polygon=[];
     if(d.polygon_text){const raw=String(d.polygon_text).trim().split(/\s+/).filter(Boolean);if(raw.length<3||raw.length>200)return fail('O contorno precisa ter entre 3 e 200 vértices.');for(const pair of raw){const parts=pair.split(',');if(parts.length!==2)return fail('Cada vértice deve usar o formato x,y.');const x=Number(parts[0]),y=Number(parts[1]);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas devem estar entre 0 e 1.');polygon.push({x,y});}if(!worldPolygonIsSimple(polygon))return fail('O território precisa ser um polígono simples, sem cruzamentos ou vértices repetidos.');}
     else if(Array.isArray(d.polygon)){polygon=d.polygon.slice(0,200).map(p=>({x:Number(p?.x),y:Number(p?.y)}));if(polygon.length<3||polygon.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1||p.y<0||p.y>1)||!worldPolygonIsSimple(polygon))return fail('A geometria enviada é inválida ou possui cruzamentos.');}
     if(!polygon.length){const shapeRng=worldSeedRandom(mapId+':'+name),meta=(()=>{try{return JSON.parse(mapRow.region_data_json||'{}')}catch{return {}}})();const boundary=meta.generator?.boundary;let cx=.18+shapeRng()*.64,cy=.18+shapeRng()*.64;if(Array.isArray(boundary)&&boundary.length>=3){let tries=0;while(!worldPointInPolygon({x:cx,y:cy},boundary)&&tries<500){cx=.08+shapeRng()*.84;cy=.08+shapeRng()*.84;tries++;}if(tries>=500)return fail('Não foi possível encontrar uma área válida dentro do continente para o território.');}let rx=.075+shapeRng()*.12,ry=.075+shapeRng()*.12;for(let attempt=0;attempt<12;attempt++){polygon=worldMakeLandmass(shapeRng,cx,cy,rx,ry,10,.18);if(!Array.isArray(boundary)||boundary.length<3||worldPolygonContainedBy(polygon,boundary))break;rx*=.72;ry*=.72;}if(Array.isArray(boundary)&&boundary.length>=3&&!worldPolygonContainedBy(polygon,boundary))return fail('Não foi possível gerar um território dentro do contorno do continente. Ajuste o contorno ou desenhe o território manualmente.');}
     if(!worldPolygonIsSimple(polygon))return fail('O território precisa ser um polígono simples, sem cruzamentos ou vértices repetidos.');const parentMeta=(()=>{try{return JSON.parse(mapRow.region_data_json||'{}')}catch{return {}}})();const parentBoundary=parentMeta.generator?.boundary;if(Array.isArray(parentBoundary)&&!worldPolygonContainedBy(polygon,parentBoundary))return fail('O território precisa permanecer dentro do contorno do continente.');
+    const existingRegions=(await env.DB.prepare('SELECT id,name,polygon_json FROM world_map_regions WHERE map_id=?').bind(mapId).all()).results||[];
+    let overlappingRegion=worldFindOverlappingTerritory(polygon,existingRegions);
+    if(overlappingRegion&&!d.polygon_text&&!Array.isArray(d.polygon)){
+      const placementRng=worldSeedRandom(mapId+':'+name+':placement:'+existingRegions.length);let placed=false;
+      for(let attempt=0;attempt<96;attempt++){
+        const radius=.12*Math.pow(.86,Math.floor(attempt/12)),cx=.04+placementRng()*.92,cy=.04+placementRng()*.92;
+        if(Array.isArray(parentBoundary)&&parentBoundary.length>=3&&!worldPointInPolygon({x:cx,y:cy},parentBoundary))continue;
+        const candidate=worldMakeLandmass(placementRng,cx,cy,radius,radius*(.72+placementRng()*.4),10,.18);
+        if(!worldPolygonIsSimple(candidate))continue;
+        if(Array.isArray(parentBoundary)&&parentBoundary.length>=3&&!worldPolygonContainedBy(candidate,parentBoundary))continue;
+        if(worldFindOverlappingTerritory(candidate,existingRegions))continue;
+        polygon=candidate;overlappingRegion=null;placed=true;break;
+      }
+      if(!placed)return fail('Não foi possível encontrar uma área livre para este território. Desenhe um contorno em uma região sem sobreposição.',409);
+    }
+    if(overlappingRegion)return fail('Este território se sobrepõe ou fica dentro de “'+safeText(overlappingRegion.name,100)+'”. Territórios do mesmo mapa podem compartilhar fronteiras, mas não ocupar a mesma área.',409);
     const id=uid();await env.DB.prepare('INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,wealth,security,development,commerce,cost_of_living,crime,resources_text,government,currency,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,mapId,name,JSON.stringify(polygon),/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000)).run();
     await audit(env,user,'world_region',id,'world_region_created',{mapId,name,vertices:polygon.length});return json({ok:true,id},201);
   }
@@ -2767,13 +2822,23 @@ async function api(request, env) {
     const lockError=await adminEditLockError(env,user,'world_map',existing.map_id);if(lockError)return lockError;
     let polygon=null;if(Object.prototype.hasOwnProperty.call(d,'polygon_text')){const raw=String(d.polygon_text||'').trim().split(/\s+/).filter(Boolean);if(raw.length<3||raw.length>200)return fail('O contorno precisa ter entre 3 e 200 vértices.');polygon=[];for(const pair of raw){const parts=pair.split(',');if(parts.length!==2)return fail('Cada vértice deve usar o formato x,y.');const x=Number(parts[0]),y=Number(parts[1]);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas devem estar entre 0 e 1.');polygon.push({x,y});}}
     if(polygon&&!worldPolygonIsSimple(polygon))return fail('O território precisa ser um polígono simples, sem cruzamentos ou vértices repetidos.');const parentMap=await env.DB.prepare('SELECT region_data_json FROM world_maps WHERE id=?').bind(existing.map_id).first();let parentBoundary=null;try{parentBoundary=JSON.parse(parentMap?.region_data_json||'{}').generator?.boundary||null}catch{}if(polygon&&Array.isArray(parentBoundary)&&!worldPolygonContainedBy(polygon,parentBoundary))return fail('O território precisa permanecer dentro do contorno do continente.');
+    if(polygon){const otherRegions=(await env.DB.prepare('SELECT id,name,polygon_json FROM world_map_regions WHERE map_id=? AND id<>?').bind(existing.map_id,id).all()).results||[];const overlap=worldFindOverlappingTerritory(polygon,otherRegions);if(overlap)return fail('Este território se sobrepõe ou fica dentro de “'+safeText(overlap.name,100)+'”. Territórios do mesmo mapa podem compartilhar fronteiras, mas não ocupar a mesma área.',409);}
     const color=/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',geometry=polygon?JSON.stringify(polygon):existing.polygon_json;
     const update=await env.DB.prepare('UPDATE world_map_regions SET name=?,polygon_json=?,color=?,wealth=?,security=?,development=?,commerce=?,cost_of_living=?,crime=?,resources_text=?,government=?,currency=?,notes=? WHERE id=? AND map_id=?').bind(name,geometry,color,clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000),id,existing.map_id).run();
     if(!(update.meta?.changes>0))return fail('O território mudou durante a edição. Atualize o mapa e tente novamente.',409);
     await audit(env,user,'world_region',id,'world_region_updated',{mapId:existing.map_id,before:{name:existing.name,polygon_json:existing.polygon_json},after:{name,polygon_json:geometry},vertices:polygon?.length||null});return json({ok:true,vertices:polygon?.length||null});
   }
   const worldRegionMatch=path.match(/^\/api\/world\/regions\/([^/]+)$/);
-  if(worldRegionMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;await env.DB.prepare('DELETE FROM world_map_regions WHERE id=?').bind(decodeURIComponent(worldRegionMatch[1])).run();return json({ok:true});}
+  if(worldRegionMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const id=decodeURIComponent(worldRegionMatch[1]),existing=await env.DB.prepare('SELECT id,map_id,name FROM world_map_regions WHERE id=?').bind(id).first();
+    if(!existing)return fail('Território não encontrado.',404);
+    const lockError=await adminEditLockError(env,user,'world_map',existing.map_id);if(lockError)return lockError;
+    const deleted=await env.DB.prepare('DELETE FROM world_map_regions WHERE id=? AND map_id=?').bind(id,existing.map_id).run();
+    if(!(deleted.meta?.changes>0))return fail('O território mudou durante a exclusão. Atualize o mapa e tente novamente.',409);
+    await audit(env,user,'world_region',id,'world_region_deleted',{mapId:existing.map_id,name:existing.name});
+    return json({ok:true});
+  }
   if(path==='/api/world/biomes/generate'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;
     const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80);
