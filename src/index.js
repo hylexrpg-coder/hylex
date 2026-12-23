@@ -942,6 +942,14 @@ async function adminEditLockError(env,user,targetType,targetId) {
   return null;
 }
 
+async function adminEditLockOwnedError(env,user,targetType,targetId) {
+  const lock=await env.DB.prepare(`SELECT id FROM hv_admin_edit_locks
+    WHERE target_type=? AND target_id=? AND holder_user_id=? AND expires_at>datetime('now')`)
+    .bind(targetType,targetId,user?.id||'').first();
+  if(!lock)return fail('Adquira a reserva de edição deste registro antes de reverter a alteração. A reserva expira automaticamente.',423);
+  return null;
+}
+
 // Resolve o mapa proprietário de um registro administrativo para aplicar o lock
 // do mapa de forma uniforme, inclusive em rotas que recebem apenas o ID do item.
 async function worldMapIdForAdminMutation(env,path,data={}) {
@@ -3979,6 +3987,7 @@ async function api(request, env) {
     const change=await env.DB.prepare("SELECT * FROM hv_admin_change_sets WHERE id=? AND status='applied' AND reversible=1").bind(id).first();
     if(!change)return fail('Esta alteração não existe, já foi revertida ou não permite reversão automática.',409);
     const lockError=await adminEditLockError(env,user,change.target_type,change.target_id);if(lockError)return lockError;
+    const ownedLockError=await adminEditLockOwnedError(env,user,change.target_type,change.target_id);if(ownedLockError)return ownedLockError;
     let before,after;try{before=JSON.parse(change.before_json);after=JSON.parse(change.after_json);}catch{return fail('Snapshots de reversão inválidos.',409);}
     const statements=[];
     if(change.action==='world_map_updated'&&change.target_type==='world_map'){
