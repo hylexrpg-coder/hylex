@@ -148,6 +148,25 @@ for (const density of ['compact', 'standard', 'vast']) {
     /Parâmetros do modelo climático v2 inválidos/i,
     `${density}: API rejects inconsistent climate-model metadata`
   );
+  const unsupportedClimateVersion = JSON.parse(JSON.stringify(result));
+  unsupportedClimateVersion.physical.climateModel = 'planetary-climate-v3';
+  assert.throws(
+    () => server.generateHylexWorld({ ...payload, precomputedGeneration: unsupportedClimateVersion }),
+    /Identificador do modelo climático incompatível/i,
+    `${density}: API rejects unknown climate model versions`
+  );
+  const missingClimateIdentity = JSON.parse(JSON.stringify(result));
+  delete missingClimateIdentity.physical.climateModel;
+  assert.throws(
+    () => server.generateHylexWorld({ ...payload, precomputedGeneration: missingClimateIdentity }),
+    /Identificador do modelo climático incompatível/i,
+    `${density}: API rejects v2 rasters without their model identity`
+  );
+  const legacyPhysical = JSON.parse(JSON.stringify(result));
+  for (const field of ['climateModel','climateParameters','seasonalTemperature','windClimate','oceanCurrentDirection','oceanCurrentStrength']) delete legacyPhysical.physical[field];
+  const legacyAccepted = server.generateHylexWorld({ ...payload, precomputedGeneration: legacyPhysical });
+  assert.equal(legacyAccepted.physical.version, 8, `${density}: legacy v8 physical payloads without v2-only fields remain compatible`);
+  assert.equal(legacyAccepted.physical.climateModel, undefined, `${density}: legacy v8 payloads are not silently upgraded to v2`);
 }
 
 for (const geography of ['islands', 'supercontinent']) {
