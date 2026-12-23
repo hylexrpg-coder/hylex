@@ -1,3 +1,11 @@
+## v0.24.0 — Etapa 8: clima, biomas, ecossistemas e BioMend
+
+- Biomas recebem métricas climáticas/topográficas determinísticas e classificação inspirada em Köppen; seleção guiada pelos rasters do mundo.
+- Servidor e Worker validam os novos campos; cartões de bioma exibem métricas ambientais aos Mestres.
+- Simulação ecológica integra compatibilidade climática, umidade, sazonalidade e disponibilidade de recursos.
+- BioMend oferece diagnóstico retomável (12 biomas por lote), recomendações e aplicação somente após aprovação explícita do Mestre.
+- Migrations 0030 e 0031; testes de contrato adicionados. Validação Node/D1/visual fica para a Etapa 10.
+
 ## v0.23.0 — Etapa 8 (parte 1): clima e biomas
 
 - Biomas passam a receber métricas climáticas e topográficas amostradas deterministicamente por polígono.
