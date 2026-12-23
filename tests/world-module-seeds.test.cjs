@@ -10,10 +10,11 @@ function readSeedApi(path) {
   const revisionState = source.match(/let WORLD_MODULE_SEED_REVISIONS = Object\.create\(null\);[\s\S]*?\n\}/);
   const derive = source.match(/function worldModuleSeed\(rootSeed, module, scope = 'world'\) \{[\s\S]*?\n\}/);
   const manifest = source.match(/function worldBuildModuleSeedManifest\(rootSeed\) \{[\s\S]*?\n\}/);
-  assert(hash && modules && revisionState && derive && manifest, path + ': complete module seed API should exist');
+  const scoped = source.match(/function worldWithModuleSeedRevisions\(revisions,callback\)\{[\s\S]*?\n\}/);
+  assert(hash && modules && revisionState && derive && manifest && scoped, path + ': complete module seed API should exist');
   const context = {};
   vm.createContext(context);
-  const code = hash[0] + '\n' + modules[0] + '\n' + revisionState[0] + '\n' + derive[0] + '\n' + manifest[0] + '\nglobalThis.api = { worldModuleSeed, worldBuildModuleSeedManifest, setRevisions(value) { WORLD_MODULE_SEED_REVISIONS = worldNormalizeModuleSeedRevisions(value); } };';
+  const code = hash[0] + '\n' + modules[0] + '\n' + revisionState[0] + '\n' + derive[0] + '\n' + manifest[0] + '\n' + scoped[0] + '\nglobalThis.api = { worldModuleSeed, worldBuildModuleSeedManifest, withRevisions(value,callback) { return worldWithModuleSeedRevisions(value,callback); }, setRevisions(value) { WORLD_MODULE_SEED_REVISIONS = worldNormalizeModuleSeedRevisions(value); } };';
   vm.runInContext(code, context);
   return context.api;
 }
@@ -37,6 +38,11 @@ assert.equal(server.worldModuleSeed(root, 'geology'), worker.worldModuleSeed(roo
 assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed(root, 'climate'), 'different modules must not share a seed');
 assert.notEqual(server.worldModuleSeed(root, 'peoples'), server.worldModuleSeed(root, 'civilizations'), 'peoples and civilizations must have independent seeds');
 assert.notEqual(server.worldModuleSeed(root, 'cultures'), server.worldModuleSeed(root, 'civilizations'), 'cultures and civilizations must have independent seeds');
+const basePeopleScopedSeed=server.worldModuleSeed(root,'peoples','territory:alpha');
+const revisedPeopleScopedSeed=server.withRevisions({peoples:1},()=>server.worldModuleSeed(root,'peoples','territory:alpha'));
+assert.notEqual(revisedPeopleScopedSeed,basePeopleScopedSeed,'lore generation must apply module revisions inside its generation scope');
+assert.equal(server.worldModuleSeed(root,'peoples','territory:alpha'),basePeopleScopedSeed,'lore module revision scope must be restored after generation');
+
 assert.deepEqual(serverManifest.modules.peoples.dependencies, ['territories','biomes'], 'peoples depend on geography and biomes');
 assert.deepEqual(serverManifest.modules.cultures.dependencies, ['civilizations','settlements','peoples'], 'cultures can use civilization, settlement and people context');
 assert.deepEqual(serverManifest.modules.special_regions.dependencies, ['geographic_regions','biomes','climate','peoples','cultures'], 'special regions depend on geography, environment and lore layers');
@@ -64,6 +70,9 @@ for (const path of files) {
 }
 const serverSource = fs.readFileSync('src/index.js', 'utf8');
 assert(serverSource.includes("worldModuleSeed(seed,'civilizations',territory.name)"), 'initial civilization and lore generation must use its module seed');
+assert(serverSource.includes('worldGenerateTerritoryLoreWithRevisions'), 'lore generation routes must apply persisted module revisions');
+assert(serverSource.includes('worldModuleSeedRevisionsFromManifest(meta.generator?.module_seeds)'), 'manual lore regeneration must restore the saved module revision manifest');
+
 assert(serverSource.includes('module_seeds:generated.moduleSeeds.modules'), 'persisted world metadata must retain module seeds');
 assert(serverSource.includes('HYLEX-WORLD-ENGINE-12-MODULE-SEEDS'), 'new worlds must identify the module-seed generator version');
 const appSource = fs.readFileSync('public/app.js', 'utf8');
