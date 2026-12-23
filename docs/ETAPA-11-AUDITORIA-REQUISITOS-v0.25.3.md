@@ -63,3 +63,11 @@ Foi ampliado `tests/world-visibility-contract.test.cjs` para proteger esses cont
 - Navegador/E2E e inspeção visual de 2D, globo, zoom, relevo, texturas, camadas, gestos e fullscreen.
 
 **A Etapa 11 permanece em andamento. Não solicitar nenhuma ação local ao usuário antes da Etapa 12.**
+
+## Novo achado — abrangência dos locks administrativos
+
+A função `adminEditLockError` verifica a reserva de um alvo específico. A rota de edição de mapas e as operações de regiões geográficas consultam o lock `world_map`, mas vários CRUDs de camadas subordinadas (biomas, populações, regiões culturais/especiais, civilizações, assentamentos e outras entidades do mapa) não consultam o lock do mapa antes de gravar.
+
+**Classificação: Parcial / Divergente.** O lock de mapa não garante, nesta versão, exclusividade integral de edição do conteúdo subordinado. Um Mestre pode reservar um mapa enquanto outro ainda consegue alterar determinadas camadas desse mapa por rotas próprias.
+
+**Correção pendente:** ampliar a validação de lock para todas as mutações administrativas subordinadas, resolvendo e verificando o `map_id` antes de cada gravação; incluir testes estáticos cobrindo as rotas e preservar operações de jogadores que não sejam edição administrativa. Esta correção permanece dentro da Etapa 11.
