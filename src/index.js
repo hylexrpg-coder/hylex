@@ -267,7 +267,7 @@ function worldBuildModuleSeedManifest(rootSeed) {
   for (const [key, dependencies] of Object.entries(WORLD_SEED_MODULES)) {
     modules[key] = { seed: worldModuleSeed(root, key), dependencies: [...dependencies] };
   }
-  return { version: 1, algorithm: 'fnv1a32-scoped-v1', root_seed: root, modules };
+  return { version: 1, algorithm: 'fnv1a32x2-scoped-v1', root_seed: root, modules };
 }
 function worldV8Vector(rng){const z=rng()*2-1,a=rng()*Math.PI*2,r=Math.sqrt(Math.max(0,1-z*z));return{x:r*Math.cos(a),y:z,z:r*Math.sin(a)};}
 function worldV8Dot(a,b){return a.x*b.x+a.y*b.y+a.z*b.z;}
