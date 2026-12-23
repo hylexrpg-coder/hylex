@@ -229,11 +229,11 @@ const WORLD_SEED_MODULES = Object.freeze({
   biomes: ['climate', 'geology'],
   settlements: ['territories', 'climate', 'biomes'],
   peoples: ['territories', 'biomes'],
-  civilizations: ['territories', 'settlements', 'peoples'],
+  civilizations: ['territories'],
   ecology: ['biomes', 'climate'],
-  cultures: ['civilizations', 'settlements', 'peoples'],
+  cultures: ['civilizations', 'peoples'],
   discoveries: ['civilizations', 'ecology'],
-  special_regions: ['geographic_regions', 'biomes', 'climate', 'peoples', 'cultures']
+  special_regions: ['continents', 'biomes', 'climate', 'peoples', 'cultures']
 });
 let WORLD_MODULE_SEED_REVISIONS = Object.create(null);
 function worldNormalizeModuleSeedRevisions(value={}) {
