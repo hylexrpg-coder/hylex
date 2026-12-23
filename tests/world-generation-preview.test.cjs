@@ -54,6 +54,9 @@ assert(migration.includes('expires_at TEXT NOT NULL'), 'preview expiry');
 
 assert(app.includes('data-world-module-regenerate'), 'preview UI must expose module regeneration');
 assert(app.includes('world-generation-lore-review'), 'preview UI must show the generated lore review before approval');
+assert(app.includes("readOnly:true"), 'procedural preview map must be read-only');
+assert(app.includes('config.canSeeHidden&&!config.readOnly'), 'Master visibility must not expose edit controls in a read-only preview');
+
 assert(app.includes('lore.specialRegions||[]'), 'preview map must display generated special-region overlays');
 assert(app.includes("['special_regions','Regiões especiais']"), 'preview UI must allow independent special-region regeneration');
 
