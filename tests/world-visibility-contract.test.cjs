@@ -42,6 +42,7 @@ assert.ok(server.includes("x:null,y:null,population_estimate:null,visibility:'hi
 assert.ok(server.includes("influence_radius:null,visibility:'hinted'"),'hinted population groups must not expose exact influence radius');
 assert.ok(server.includes("polygon_json:'[]',visibility:'hinted'"),'hinted special and cultural regions must not expose exact polygons');
 assert.ok(server.includes("title:'Descoberta possível',discovery_type:'unknown',status:d.status,visibility:d.visibility,x:null,y:null"),'hinted discoveries must not expose exact coordinates');
+assert.ok(server.includes("status:d.status,visibility:'public',x:d.x,y:d.y"),'discovered locations must remain visible after successful discovery');
 assert.ok(server.includes("allowedNetworks.filter(n=>n.visibility==='public')"),'rune nodes must not expose locations for hinted networks');
 assert.doesNotMatch(server,/visibility:'hinted',x:[a-z]\.x,y:[a-z]\.y/,'no hinted layer may pass through exact x/y coordinates');
 
