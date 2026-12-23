@@ -14,6 +14,19 @@ A geografia é uma estrutura persistente e independente do nível de zoom. O zoo
 
 Regiões geográficas não são sinônimos de estados, províncias, distritos, cidades ou países. Podem ser reconhecidas por relevo, ecossistema, água, cultura, população, história ou outras características em etapas futuras.
 
+## Convenção de coordenadas geográficas
+
+Todos os polígonos e pontos geográficos persistidos usam coordenadas normalizadas, independentes da resolução da imagem, do tamanho do canvas e do zoom:
+
+- `x` representa a posição horizontal e deve ser um número finito no intervalo `[0,1]` (x em `[0,1]`).
+- `y` representa a posição vertical e deve ser um número finito no intervalo `[0,1]` (y em `[0,1]`).
+- `(0,0)` e `(1,1)` são limites válidos; valores fora do intervalo são inválidos.
+- Não persistir pixels, coordenadas CSS, dimensões de tela ou valores dependentes do zoom como geometria canônica.
+- Conversões entre tela e mapa devem passar pela transformação/projeção atual da câmera antes de persistir os vértices.
+- A validação no servidor é a autoridade final para aceitar geometrias normalizadas.
+
+A convenção mantém os mesmos dados válidos em mapas 2D, globo 3D, diferentes densidades de raster e telas de tamanhos distintos.
+
 ## Escala física
 
 A geração estima área a partir da geometria do polígono e da extensão declarada do mundo. O cálculo é heurístico devido à projeção latitude/longitude. O objetivo da v1 é manter uma noção de escala absoluta para que mundos maiores possam comportar mais subdivisões sem multiplicar automaticamente o tamanho dos lugares.

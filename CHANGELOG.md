@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.1 — Correções de validação e preparação das Etapas 10–12
+- Documenta a convenção canônica de coordenadas normalizadas para pontos e polígonos geográficos.
+- Corrige o padrão de teste dos três presets de densidade do globo.
+- Inclui os contratos de geração e geometria física no comando `npm run test:static`.
+- Registra as Etapas 11 (auditoria integral de requisitos versus código) e 12 (aplicação local e validação prática final).
+- Nenhuma migration foi aplicada e nenhuma implantação foi realizada.
+
 ## v0.25.0 — Etapa 9: Raças, Povos e Civilizações
 - Distribuição populacional e áreas culturais recebem módulos de seed independentes de civilizações e assentamentos.
 - Geração considera múltiplos biomas e métricas climáticas/topográficas, com compatibilidade ambiental heurística.

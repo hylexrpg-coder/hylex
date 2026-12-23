@@ -113,6 +113,6 @@ const currentScenario = latitude => {
 };
 const currentSamples=[-89,-60,-30,0,30,60,89].map(currentScenario);
 assert.ok(currentSamples.every(value=>Number.isInteger(value.direction)&&value.direction>=0&&value.direction<=255&&Number.isInteger(value.strength)&&value.strength>=0&&value.strength<=255), 'controlled ocean-current samples must remain in the encoded byte range');
-assert.match(serverGenerator, /compact:\\[128,64\\],standard:\\[192,96\\],vast:\\[256,128\\]/, 'all three density presets must retain their expected climate grid dimensions');
+assert.match(serverGenerator, /compact:\[128,64\],standard:\[192,96\],vast:\[256,128\]/, 'all three density presets must retain their expected climate grid dimensions');
 
 console.log('Hylex Maps 3D engine and climate static contract tests passed.');
