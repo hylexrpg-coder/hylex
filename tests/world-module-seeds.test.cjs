@@ -5,14 +5,15 @@ const vm = require('node:vm');
 const files = ['src/index.js', 'public/world-generator.worker.js'];
 function readSeedApi(path) {
   const source = fs.readFileSync(path, 'utf8');
-  const hash = source.match(/function worldV8HashText\\(text\\)\\{[^\\n]*\\}/);
-  const modules = source.match(/const WORLD_SEED_MODULES = Object\\.freeze\\(\\{[\\s\\S]*?\\n\\}\\);/);
-  const derive = source.match(/function worldModuleSeed\\(rootSeed, module, scope = 'world'\\) \\{[\\s\\S]*?\\n\\}/);
-  const manifest = source.match(/function worldBuildModuleSeedManifest\\(rootSeed\\) \\{[\\s\\S]*?\\n\\}/);
-  assert(hash && modules && derive && manifest, `${path}: complete module seed API should exist`);
+  const hash = source.match(/function worldV8HashText\(text\)\{[^\n]*\}/);
+  const modules = source.match(/const WORLD_SEED_MODULES = Object\.freeze\(\{[\s\S]*?\n\}\);/);
+  const derive = source.match(/function worldModuleSeed\(rootSeed, module, scope = 'world'\) \{[\s\S]*?\n\}/);
+  const manifest = source.match(/function worldBuildModuleSeedManifest\(rootSeed\) \{[\s\S]*?\n\}/);
+  assert(hash && modules && derive && manifest, path + ': complete module seed API should exist');
   const context = {};
   vm.createContext(context);
-  vm.runInContext(`${hash[0]}\\n${modules[0]}\\n${derive[0]}\\n${manifest[0]}\\nglobalThis.api = { worldModuleSeed, worldBuildModuleSeedManifest };`, context);
+  const code = hash[0] + '\n' + modules[0] + '\n' + derive[0] + '\n' + manifest[0] + '\nglobalThis.api = { worldModuleSeed, worldBuildModuleSeedManifest };';
+  vm.runInContext(code, context);
   return context.api;
 }
 
@@ -28,8 +29,8 @@ const moduleKeys = Object.keys(serverManifest.modules);
 assert.equal(moduleKeys.length, 12, 'all planned world modules must have a seed');
 assert.equal(new Set(moduleKeys.map(key => serverManifest.modules[key].seed)).size, moduleKeys.length, 'module seeds must be independent');
 for (const [key, entry] of Object.entries(serverManifest.modules)) {
-  assert.match(entry.seed, /^HV1-[A-F0-9]{16}$/, `${key}: stable seed format`);
-  for (const dependency of entry.dependencies) assert(moduleKeys.includes(dependency), `${key}: dependency ${dependency} must be registered`);
+  assert.match(entry.seed, /^HV1-[A-F0-9]{16}$/, key + ': stable seed format');
+  for (const dependency of entry.dependencies) assert(moduleKeys.includes(dependency), key + ': dependency ' + dependency + ' must be registered');
 }
 assert.equal(server.worldModuleSeed(root, 'geology'), worker.worldModuleSeed(root, 'geology'), 'same inputs must yield same seed in server and worker');
 assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed(root, 'climate'), 'different modules must not share a seed');
@@ -38,10 +39,10 @@ assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed(
 
 for (const path of files) {
   const source = fs.readFileSync(path, 'utf8');
-  assert(source.includes("worldModuleSeed(seed,'geology')"), `${path}: geology must use its module seed`);
-  assert(source.includes("worldModuleSeed(seed,'climate')"), `${path}: climate must use its module seed`);
-  assert(source.includes("worldModuleSeed(seed,'biomes','raster-v1')"), `${path}: biome raster must use its module seed`);
-  assert(source.includes('moduleSeeds:worldBuildModuleSeedManifest(seed)'), `${path}: generated payload must expose the module seed manifest`);
+  assert(source.includes("worldModuleSeed(seed,'geology')"), path + ': geology must use its module seed');
+  assert(source.includes("worldModuleSeed(seed,'climate')"), path + ': climate must use its module seed');
+  assert(source.includes("worldModuleSeed(seed,'biomes','raster-v1')"), path + ': biome raster must use its module seed');
+  assert(source.includes('moduleSeeds:worldBuildModuleSeedManifest(seed)'), path + ': generated payload must expose the module seed manifest');
 }
 const serverSource = fs.readFileSync('src/index.js', 'utf8');
 assert(serverSource.includes('module_seeds:generated.moduleSeeds.modules'), 'persisted world metadata must retain module seeds');
