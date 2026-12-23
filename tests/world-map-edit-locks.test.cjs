@@ -42,6 +42,17 @@ vm.runInContext(server.slice(start,end),context);
     assert.equal(await context.worldMapIdForAdminMutation(context.env,path,{map_id:'wrong-map'}),'map-locked',path+' should resolve its owning map instead of trusting client map_id');
     assert.ok(queries.some(q=>q.sql.includes('FROM '+table)),path+' should query '+table);
   }
+  const creationRoutes=[
+    '/api/world/populations','/api/world/cultural-regions','/api/world/special-regions',
+    '/api/world/civilizations','/api/world/settlements','/api/world/rune-networks',
+    '/api/world/entities','/api/world/discoveries','/api/world/economy/advance-cycle',
+    '/api/world/biomend/start','/api/world/political-relations','/api/world/territory-control',
+    '/api/world/simulation/settings','/api/world/simulation/advance','/api/world/resources',
+    '/api/world/rewards','/api/world/encounters','/api/world/markers'
+  ];
+  for(const path of creationRoutes){
+    assert.equal(await context.worldMapIdForAdminMutation(context.env,path,{map_id:'new-map'}),'new-map',path+' should resolve the map from its creation payload');
+  }
   queries.length=0;
   assert.equal(await context.worldMapIdForAdminMutation(context.env,'/api/world/war-fronts/front-1/resolve',{map_id:'wrong-map'}),'map-locked');
   assert.ok(queries.some(q=>q.sql.includes('JOIN world_wars')));
