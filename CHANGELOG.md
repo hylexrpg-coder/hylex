@@ -1,5 +1,14 @@
 # Changelog — Hylex Verse RPG Manager
 
+## v0.18.0 — Etapa 3: Motor Climático v2 (em andamento)
+- Evoluído o modelo climático planetário para v2, preservando o envelope físico v8 e a compatibilidade com mundos já gerados.
+- Temperaturas anuais acompanhadas por quatro rasters sazonais, com verão/inverno invertidos entre os hemisférios e inclinação axial de 23,4°.
+- Adicionadas direção e intensidade de correntes oceânicas aproximadas pelo padrão de ventos e efeito de Coriolis.
+- A influência térmica das correntes alcança áreas costeiras e participa do cálculo de umidade; transporte de vapor, precipitação orográfica e sombra de chuva foram preservados.
+- Worker e servidor usam o mesmo gerador determinístico; validação do servidor confere resolução e integridade dos novos rasters.
+- Versão do algoritmo planetário elevada para HYLEX-WORLD-ENGINE-11.
+- Sem migrations D1. Visualização cartográfica das novas camadas e validação integrada permanecem como trabalho desta etapa.
+
 ## Nota de correção histórica — v0.16.2
 
 A descrição antiga da v0.15.0 como “globo 3D”, “malha esférica de elevação” e deslocamento radial de vértices não correspondia ao código efetivamente entregue. A implementação era Canvas 2D com D3 `geoOrthographic` e deslocamento visual em coordenadas de tela. O rótulo atual foi corrigido para “Globo ortográfico”; a barra de progresso do Worker agora avança sem regressões e não declara 100% antes da validação/salvamento no servidor; a engine 3D real (geometria de terreno, WebGL e câmera em perspectiva) permanece como objetivo da Etapa 2.
