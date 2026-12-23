@@ -9,7 +9,7 @@
 - Criação manual de continentes com contorno opcional salvo em `world_maps.region_data_json.generator.boundary`.
 - Criação de territórios com contorno fornecido pelo Mestre ou geometria procedural inicial.
 - Edição do contorno e dos dados territoriais existentes sem trocar o ID do território.
-- Validação de 3 a 200 vértices e coordenadas normalizadas entre 0 e 1.
+- Validação de 3 a 200 vértices, coordenadas normalizadas, polígonos simples e contenção territorial no continente pai.
 - Auditoria das mudanças e respeito às reservas administrativas do mapa.
 - A geometria permanece em coordenadas geográficas do mundo, nunca em pixels de tela.
 
