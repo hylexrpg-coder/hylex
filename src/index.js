@@ -2631,7 +2631,7 @@ async function api(request, env) {
     const worldId=uid();
     const meta={generator:{version:12,algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS',seed:generated.seed,module_seed_version:generated.moduleSeeds.version,module_seed_algorithm:generated.moduleSeeds.algorithm,module_seeds:generated.moduleSeeds.modules,scale:generated.scale,scale_label:generated.scaleLabel,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,biome_patches:generated.summary.biomePatches,biome_classes:generated.summary.biomeClasses,continent_count:generated.summary.continents,island_count:generated.summary.islands,plate_count:generated.summary.plates,grid:generated.summary.grid,hierarchy:{planet:'world_maps',continent:'world_maps',country:'world_map_regions',geographic_region:'region_data_json.geographic_hierarchy',local_area:'region_data_json.geographic_hierarchy',province:'future-political-layer',district:'future-political-layer',locality:'world_settlements',street:'procedural',building:'procedural'},geographic_scale:{model:'absolute-area-estimate-v1',planet_diameter_km:worldV8PlanetDiameterKm(generated.extent),regions:generated.summary.geographicRegions,local_areas:generated.summary.localAreas},generated_at:nowIso(),automatic:true},physical:generated.physical};
     const raceCatalogRows=await env.DB.prepare('SELECT race,name FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all();const raceCatalog=raceCatalogRows.results||[];
-    const loreTotals={civilizations:0,culturalRegions:0,settlements:0,runeNetworks:0,runeNodes:0,entities:0,discoveries:0,populationGroups:0};
+    const loreTotals={civilizations:0,culturalRegions:0,settlements:0,runeNetworks:0,runeNodes:0,entities:0,discoveries:0,populationGroups:0,specialRegions:0};
     const statements=[env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by) VALUES(?,NULL,?,'world','vector',?,'',?,?)`)
       .bind(worldId,generated.name,`Mundo gerado automaticamente. Escala: ${generated.scaleLabel}. Distribuição: ${generated.geography}. Semente: ${generated.seed}.`,JSON.stringify(meta),user.id)];
     for(let i=0;i<generated.landmasses.length;i++){
@@ -2643,22 +2643,30 @@ async function api(request, env) {
       const childMeta={generator:{version:12,algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS',seed:generated.seed,module_seed_version:generated.moduleSeeds.version,module_seed_algorithm:generated.moduleSeeds.algorithm,module_seeds:generated.moduleSeeds.modules,scale:generated.scale,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,kind:'continent',land_type:land.kind||'continent',parent_world_id:worldId,boundary:land.boundary,detail_seed:`${generated.seed}:${land.name}`,automatic:true},geographic_hierarchy:{version:1,model:'nested-independent-geographic-regions',territories:land.territories.map(t=>({id:t.id,name:t.name,polygon:t.polygon,regions:t.geographicRegions||[]}))}};
       statements.push(env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by,sort_order) VALUES(?,? ,?,'continent','vector',?,'',?,?,?)`)
         .bind(continentId,worldId,land.name,`${land.type} pertencente a ${generated.name}. Divisões territoriais iniciais geradas automaticamente.`,JSON.stringify(childMeta),user.id,i));
+      const landLoreContext={biomes:[...(land.biomes||[])],populations:[],culturalRegions:[],civilizations:[]};
       for(const territory of land.territories){
         const territoryId=uid();
         statements.push(env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,notes) VALUES(?,?,?,?,?,?)`)
           .bind(territoryId,continentId,territory.name,JSON.stringify(territory.polygon),territory.color,'País / reino inicial, gerado proceduralmente. Subdivisões menores são refinadas por nível de zoom.'));
         let primaryBiomeId=null;
         for(const biome of (territory.biomes||[])){const biomeId=uid();if(biome.is_primary)primaryBiomeId=biomeId;statements.push(buildWorldBiomeInsert(env,biomeId,continentId,territoryId,biome,user.id));}
-        const lore=worldGenerateTerritoryLore(generated.seed,continentId,territoryId,territory,territory.biomes||[],user.id,raceCatalog);
+        const lore=worldGenerateTerritoryLoreWithRevisions(generated.seed,continentId,territoryId,territory,territory.biomes||[],user.id,raceCatalog,approvalConfig.module_seed_revisions);
         for(const collection of ['civilizations','settlements','networks','nodes','entities','discoveries'])for(const entry of (lore[collection]||[]))if(Object.prototype.hasOwnProperty.call(entry,'biome_id'))entry.biome_id=primaryBiomeId;
         loreTotals.civilizations+=lore.civilizations.length;loreTotals.settlements+=lore.settlements.length;loreTotals.runeNetworks+=lore.networks.length;loreTotals.runeNodes+=lore.nodes.length;loreTotals.entities+=lore.entities.length;loreTotals.discoveries+=lore.discoveries.length;loreTotals.populationGroups+=lore.populations.length;loreTotals.culturalRegions+=lore.culturalRegions.length;
+        landLoreContext.biomes.push(...(territory.biomes||[]));landLoreContext.populations.push(...lore.populations);landLoreContext.culturalRegions.push(...lore.culturalRegions);landLoreContext.civilizations.push(...lore.civilizations);
         statements.push(...worldLoreInsertStatements(env,lore,user.id));
       }
+      const generatedSpecialRegions=worldGenerateSpecialRegionsWithRevisions(generated.seed,worldId,land,generated.biomeMix,user.id,landLoreContext,approvalConfig.module_seed_revisions);
+      loreTotals.specialRegions+=generatedSpecialRegions.length;
+      statements.push(...worldLoreInsertStatements(env,{specialRegions:generatedSpecialRegions},user.id));
     }
     for(let i=0;i<(generated.islands||[]).length;i++){
       const island=generated.islands[i];
       statements.push(env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,notes) VALUES(?,?,?,?,?,?)`)
         .bind(uid(),worldId,island.name,JSON.stringify(island.polygon),island.color,`Ilha ou formação insular gerada proceduralmente; grupo ${i+1}.`));
+      const islandSpecialRegions=worldGenerateSpecialRegionsWithRevisions(generated.seed,worldId,island,generated.biomeMix,user.id,{biomes:[],populations:[],culturalRegions:[]},approvalConfig.module_seed_revisions);
+      loreTotals.specialRegions+=islandSpecialRegions.length;
+      statements.push(...worldLoreInsertStatements(env,{specialRegions:islandSpecialRegions},user.id));
     }
     // D1 batches are deliberately chunked so large/vast worlds do not exceed statement limits.
     for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
@@ -3001,7 +3009,7 @@ async function api(request, env) {
       if(!Array.isArray(polygon)||polygon.length<3){skipped++;continue;}
       const biomeRows=await env.DB.prepare('SELECT * FROM world_map_biomes WHERE map_id=? AND region_id=? ORDER BY is_primary DESC,name').bind(mapId,region.id).all();
       const biomes=(biomeRows.results||[]).map(b=>({id:b.id,subtype:b.subtype,is_primary:b.is_primary,family:b.family,danger_level:b.danger_level,label:b.name,climate_class:b.climate_class,mean_temperature:b.mean_temperature,annual_precipitation:b.annual_precipitation,moisture_index:b.moisture_index,altitude_index:b.altitude_index,seasonal_variability:b.seasonal_variability,transition_index:b.transition_index}));
-      const lore=worldGenerateTerritoryLore(seed,mapId,region.id,{name:region.name,polygon},biomes,user.id,raceCatalog);
+      const lore=worldGenerateTerritoryLoreWithRevisions(seed,mapId,region.id,{name:region.name,polygon},biomes,user.id,raceCatalog,worldModuleSeedRevisionsFromManifest(meta.generator?.module_seeds));
       statements.push(...worldLoreInsertStatements(env,lore,user.id));generated++;
       for(const key of Object.keys(summary))summary[key]+=(lore[{civilizations:'civilizations',settlements:'settlements',runeNetworks:'networks',runeNodes:'nodes',entities:'entities',discoveries:'discoveries',populationGroups:'populations',culturalRegions:'culturalRegions'}[key]]||[]).length;
     }
