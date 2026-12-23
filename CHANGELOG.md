@@ -1,11 +1,19 @@
 # Changelog
 
 ## v0.25.2 — Auditoria da Etapa 11 (em andamento)
-- Corrige trabalhos BioMend vazios e concorrência de inicialização.
-- Sanitiza dados de visibilidade hinted para entidades, ecologia, recursos e recompensas.
-- Adiciona teste de regressão de privacidade à suíte estática.
-- Atualiza documentação para refletir a engine Three.js/WebGL e o modelo climático v2.
-- Nenhuma migration aplicada ou implantação realizada.
+- Corrige trabalhos BioMend vazios e a inicialização concorrente.
+- Sanitiza payloads `hinted` de entidades, perfis ecológicos, recursos, recompensas e descobertas.
+- Impede sobreposição/contensão de territórios no mesmo mapa, preservando fronteiras compartilhadas; cria/edita/exclui respeitando locks e auditoria.
+- Impede que a edição de um contorno continental expulse territórios existentes ou sobreponha continentes irmãos.
+- Corrige o escopo de seeds para distinguir territórios com o mesmo nome em continentes diferentes e aplica revisões aos módulos de lore no servidor.
+- Separa seeds efetivos de assentamentos, povos, civilizações, ecologia, culturas e descobertas; alinha dependências da interface com servidor/Worker.
+- Inclui povos transregionais independentes de país/civilização e culturas transregionais que podem atravessar fronteiras.
+- Gera regiões especiais com seed própria, camadas de prévia e persistência; a aprovação verifica fingerprint do lore.
+- A prévia agora apresenta povos, civilizações, culturas, assentamentos, entidades, descobertas e regiões especiais antes da aprovação.
+- Agrega camadas populacionais, culturais e especiais no mapa-múndi e exibe descobertas `hinted` como pistas.
+- Aprovação de mundos prepara o plano antes do claim e remove mundo parcial/reabre prévia se um lote D1 falhar.
+- Adiciona testes de regressão; `npm run test:static` contém 17 arquivos CJS, mas não foi executado com Node nativo nesta sessão.
+- Nenhuma migration aplicada, nenhum merge, deploy ou workflow executado.
 
 ## v0.25.1 — Correções de validação e preparação das Etapas 10–12
 - Documenta a convenção canônica de coordenadas normalizadas para pontos e polígonos geográficos.
