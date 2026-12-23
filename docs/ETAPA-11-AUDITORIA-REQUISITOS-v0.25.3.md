@@ -1,6 +1,6 @@
 # Etapa 11 — Auditoria integral de requisitos versus código
-**Estado:** EM ANDAMENTO — segunda passada, com correção de privacidade  
-**Versão de trabalho:** 0.25.3  
+**Estado:** EM ANDAMENTO — terceira passada, com correções de privacidade e locks  
+**Versão de trabalho:** 0.25.4  
 **Branch:** `feat/etapa-9-races-civilizations`
 
 ## Método e limites
@@ -26,14 +26,14 @@ Nenhuma migration foi aplicada. Nenhum teste nativo, D1, E2E ou visual foi execu
 | Geometria de assentamentos | `src/index.js`, `tests/world-settlement-editor.test.cjs` | Conforme estaticamente | Coordenadas normalizadas e ponto dentro do polígono do território são validados no servidor. |
 | Povos e culturas transregionais | `src/index.js`, testes de populações/culturas transfronteiriças | Conforme estaticamente | Geração separada da soberania política e seeds próprias foram localizadas. |
 | Visibilidade `hinted` — atributos | Serializadores `worldPlayerEntityView`, `worldPlayerResourceView`, `worldPlayerRewardView` e teste de visibilidade | Parcial antes da correção | A primeira sanitização escondia atributos, mas não toda a geometria espacial. |
-| Visibilidade `hinted` — localização | Mapeamentos de populações, assentamentos, regiões culturais/especiais, descobertas, entidades e nós rúnicos em `src/index.js` | Divergente — corrigido em 0.25.3 | Coordenadas, raios, polígonos e posições de nós eram entregues nos payloads mesmo para pistas. |
+| Visibilidade `hinted` — localização | Mapeamentos de populações, assentamentos, regiões culturais/especiais, descobertas, entidades e nós rúnicos em `src/index.js` | Divergente — corrigido em 0.25.4 | Coordenadas, raios, polígonos e posições de nós eram entregues nos payloads mesmo para pistas. |
 | Regiões especiais | `src/index.js`, `tests/world-special-regions.test.cjs`, documentação atualizada | Conforme estaticamente | Seed independente, geração, preview, persistência e camada existem; efeitos mecânicos automáticos não estão comprovados e permanecem metadados configuráveis. |
 | Globo e LOD | `public/app.js`, Worker, contrato do renderizador | Parcial | Há renderização 3D, mas o contrato aponta malha/textura de dimensões fixas e ausência de streaming/LOD geográfico completo no globo. |
 | Zoom e hierarquia detalhada | Contrato do renderizador e geração procedural | Parcial | Parte de ruas/construções/localidades é transitória/procedural no cliente, não uma camada geográfica canônica persistida. |
 | Clima sazonal | documentação climática, Worker, testes climáticos | Conforme no contrato/código; runtime não comprovado | Modelo contempla quatro estações, inclinação axial, hemisférios e métricas físicas. |
 | Privacidade global de todos os payloads | rotas e serializers | Parcial | Camadas principais foram examinadas, mas é necessária varredura completa de todas as rotas e cenários de descoberta. |
 
-### Correção de privacidade aplicada em 0.25.3
+### Correção de privacidade aplicada em 0.25.4
 Para jogadores, registros `hinted` continuam podendo apresentar uma pista textual, mas deixam de revelar a posição exata:
 - entidades: `x/y = null`;
 - populações: `x/y` e `influence_radius = null`;
@@ -49,7 +49,7 @@ Foi ampliado `tests/world-visibility-contract.test.cjs` para proteger esses cont
 ## Auditoria restante — ainda não concluída
 1. Varredura integral de todas as rotas GET/POST/PATCH/DELETE e payloads de visibilidade.
 2. Conferir escopo map_id/region_id em cada CRUD e referências cruzadas.
-3. Verificar locks em todas as mutações, expiração e conflito de edição.
+3. Verificar locks em todas as mutações, expiração e conflito de edição — cobertura administrativa centralizada implementada; concorrência/expiração real permanece para Etapa 12.
 4. Auditar change sets/reversão, incluindo transações e conflitos.
 5. Completar a matriz de clima, biomas, BioMend, ecologia, povos, civilizações, economia, política, exploração e recompensas.
 6. Conferir paridade Worker/servidor, limites de payload, tarefas resumíveis e cleanup de recursos do renderizador.
@@ -66,8 +66,18 @@ Foi ampliado `tests/world-visibility-contract.test.cjs` para proteger esses cont
 
 ## Novo achado — abrangência dos locks administrativos
 
-A função `adminEditLockError` verifica a reserva de um alvo específico. A rota de edição de mapas e as operações de regiões geográficas consultam o lock `world_map`, mas vários CRUDs de camadas subordinadas (biomas, populações, regiões culturais/especiais, civilizações, assentamentos e outras entidades do mapa) não consultam o lock do mapa antes de gravar.
+A função `adminEditLockError` continua sendo a fonte única de validação de reserva. Em 0.25.4, a entrada da API identifica mutações administrativas em `/api/world/*`, resolve o `map_id` pelo payload ou pelo registro proprietário e verifica o lock `world_map` antes de a rota efetuar qualquer gravação. O resolvedor cobre registros por ID (biomas, populações, culturas, regiões especiais, civilizações, assentamentos, redes rúnicas, entidades, descobertas, territórios, recursos, recompensas, encontros, marcadores, guerras, frentes, BioMend e relações políticas) e ações cujo payload já contém `map_id`.
 
-**Classificação: Parcial / Divergente.** O lock de mapa não garante, nesta versão, exclusividade integral de edição do conteúdo subordinado. Um Mestre pode reservar um mapa enquanto outro ainda consegue alterar determinadas camadas desse mapa por rotas próprias.
+**Classificação: Conforme estaticamente / Não comprovado em concorrência real.** A verificação centralizada cobre as rotas administrativas de mutação do Hylex World e falha de forma fechada (HTTP 409) quando não consegue identificar o mapa. As rotas de coleta e tentativa de exploração foram explicitamente excluídas porque são ações de jogador, não edição administrativa. Rotas que já verificavam o lock continuam com a validação redundante, sem alterar o resultado esperado.
 
-**Correção pendente:** ampliar a validação de lock para todas as mutações administrativas subordinadas, resolvendo e verificando o `map_id` antes de cada gravação; incluir testes estáticos cobrindo as rotas e preservar operações de jogadores que não sejam edição administrativa. Esta correção permanece dentro da Etapa 11.
+Foi criado `tests/world-map-edit-locks.test.cjs` para exercitar a resolução do mapa para os principais tipos de registro e verificar as exclusões das ações de jogador. O teste foi incluído em `npm run test:static`, mas não foi executado com Node nativo nesta execução. Expiração, disputa simultânea entre Mestres e resposta 423 em D1 real continuam reservadas à Etapa 12.
+
+**Risco residual:** o lock é uma checagem anterior à gravação e não uma transação/compare-and-swap envolvendo toda a mutação; uma reserva pode mudar entre a checagem e o commit. A Etapa 12 deve testar concorrência real e, se necessário, tornar operações críticas atômicas.
+
+
+## Correção 0.25.4 — cobertura centralizada de locks
+- Adicionado `worldMapIdForAdminMutation`, com tabela explícita de resolução por endpoint e consultas parametrizadas para os IDs dos registros.
+- O guard é aplicado após autenticação e antes dos handlers `/api/world/*`, somente para Mestres e métodos de mutação.
+- Ações de jogadores (`/api/world/exploration/attempt` e `/api/world/resources/:id/harvest`) permanecem fora do guard.
+- Geração de mundo/prévia e criação de mapas são excluídas porque ainda não alteram o conteúdo de um mapa já existente; submapas continuam validando o lock do mapa-pai no handler.
+- Quando uma rota administrativa de mutação não permite resolver o mapa, a requisição é bloqueada com 409 em vez de prosseguir sem proteção.
