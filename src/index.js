@@ -2505,14 +2505,16 @@ async function api(request, env) {
   if(worldMapUpdateMatch&&method==='PATCH'){
     const authError=requireRole(user,'master');if(authError)return authError;
     const id=decodeURIComponent(worldMapUpdateMatch[1]),lockError=await adminEditLockError(env,user,'world_map',id);if(lockError)return lockError;
-    const d=await bodyJson(request)||{},existing=await env.DB.prepare('SELECT id,name,description,style,image_url FROM world_maps WHERE id=?').bind(id).first();
+    const d=await bodyJson(request)||{},existing=await env.DB.prepare('SELECT id,name,description,style,image_url,level,region_data_json FROM world_maps WHERE id=?').bind(id).first();
     if(!existing)return fail('Mapa não encontrado.',404);
     const name=safeText(d.name,100);if(!name)return fail('Informe o nome do mapa.');
-    const before={name:existing.name,description:existing.description,style:existing.style,image_url:existing.image_url};
-    const after={name,description:safeText(d.description,3000),style:d.style==='vector'?'vector':'illustrated',image_url:safeImageUrl(d.image_url||'')};
+    const before={name:existing.name,description:existing.description,style:existing.style,image_url:existing.image_url,region_data_json:existing.region_data_json};
+    let regionData=(()=>{try{return JSON.parse(existing.region_data_json||'{}')}catch{return {}}})();
+    if(Object.prototype.hasOwnProperty.call(d,'polygon_text')){if(existing.level!=='continent')return fail('Somente o contorno de um continente pode ser editado neste formulário.');const raw=String(d.polygon_text||'').trim().split(/\\s+/).filter(Boolean),boundary=[];if(raw.length<3||raw.length>200)return fail('O contorno do continente precisa ter entre 3 e 200 vértices.');for(const pair of raw){const parts=pair.split(',');if(parts.length!==2)return fail('Cada vértice deve usar o formato x,y.');const x=Number(parts[0]),y=Number(parts[1]);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas devem estar entre 0 e 1.');boundary.push({x,y});}regionData={...regionData,generator:{...(regionData.generator||{}),kind:'continent',boundary,manual_geometry:true}};}
+    const after={name,description:safeText(d.description,3000),style:d.style==='vector'?'vector':'illustrated',image_url:safeImageUrl(d.image_url||''),region_data_json:JSON.stringify(regionData)};
     const changeId=uid(),auditId=uid();
     await env.DB.batch([
-      env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,updated_at=datetime('now') WHERE id=?`).bind(after.name,after.description,after.style,after.image_url,id),
+      env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,region_data_json=?,updated_at=datetime('now') WHERE id=?`).bind(after.name,after.description,after.style,after.image_url,after.region_data_json,id),
       env.DB.prepare(`INSERT INTO audit_logs(id,actor_user_id,target_type,target_id,action,details_json) VALUES(?,?,'world_map',?,'world_map_updated',?)`).bind(auditId,user.id,id,JSON.stringify({before,after})),
       env.DB.prepare(`INSERT INTO hv_admin_change_sets(id,actor_user_id,target_type,target_id,action,before_json,after_json,reversible,status) VALUES(?,?,'world_map',?,'world_map_updated',?,?,1,'applied')`).bind(changeId,user.id,id,JSON.stringify(before),JSON.stringify(after))
     ]);
