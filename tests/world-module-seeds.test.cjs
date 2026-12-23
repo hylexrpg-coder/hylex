@@ -43,6 +43,7 @@ for (const path of files) {
   assert(source.includes("worldModuleSeed(seed,'climate')"), path + ': climate must use its module seed');
   assert(source.includes("worldModuleSeed(seed,'hydrology','drainage-v1')"), path + ': hydrology must use its module seed');
   assert(source.includes("worldModuleSeed(seed,'biomes','raster-v1')"), path + ': biome raster must use its module seed');
+  assert(source.includes("worldModuleSeed(seed,'biomes',`${regionName}:${level}:patches`)") || source.includes("worldModuleSeed(seed,'biomes',\`${regionName}:${level}:patches\`)") , path + ': biome patches must use their scoped module seed');
   assert(source.includes('moduleSeeds:worldBuildModuleSeedManifest(seed)'), path + ': generated payload must expose the module seed manifest');
 }
 const serverSource = fs.readFileSync('src/index.js', 'utf8');
