@@ -1,3 +1,11 @@
+## v0.23.0 — Etapa 8 (parte 1): clima e biomas
+
+- Biomas passam a receber métricas climáticas e topográficas amostradas deterministicamente por polígono.
+- Classes climáticas inspiradas em Köppen orientam a seleção de presets nos mapas existentes.
+- Métricas de temperatura relativa, precipitação, umidade, altitude, declive, sazonalidade e heterogeneidade são persistidas e exibidas aos Mestres.
+- Servidor e Worker compartilham a mesma lógica de amostragem; migration 0030 adiciona os campos sem recriar dados.
+- Etapa 8 continua: BioMend e processamento ecológico retomável ainda pendentes.
+
 ## v0.22.0 — Etapa 7: cidades e assentamentos
 
 - Cadastro de assentamentos com coordenadas geográficas normalizadas opcionais.
