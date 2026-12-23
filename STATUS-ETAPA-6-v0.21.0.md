@@ -4,7 +4,8 @@
 
 ## Entregue
 - Editor interativo sobre o mapa 2D, com desenho por cliques, arraste de vértices existentes, remoção de vértices, desfazer, limpar e aplicação ao formulário.
-- Edição de contornos de continentes existentes, além da criação inicial.
+- Edição de contornos de continentes existentes, inclusive diretamente no mapa-pai, além da criação inicial.
+- Exibição dos limites dos continentes filhos no mapa-pai e no globo.
 - Criação manual de continentes com contorno opcional salvo em `world_maps.region_data_json.generator.boundary`.
 - Criação de territórios com contorno fornecido pelo Mestre ou geometria procedural inicial.
 - Edição do contorno e dos dados territoriais existentes sem trocar o ID do território.
