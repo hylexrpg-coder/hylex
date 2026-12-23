@@ -40,3 +40,6 @@ assert(app.includes('geometryTargetForm(geometryEditor.target)'), 'drawn geometr
 assert(app.includes("target==='edit-continent'"), 'existing continent boundaries must be editable from the map');
 assert(server.includes("if(Object.prototype.hasOwnProperty.call(d,'polygon_text')){if(existing.level!=='continent')"), 'map PATCH must accept continent geometry only for continent records');
 assert(server.includes('region_data_json=?,updated_at=datetime'), 'continent geometry must persist in region_data_json');
+
+assert(app.includes("worldMapNormalizePolygon(worldMapMeta(current).generator?.boundary)"), 'existing continent edit form must preload its saved boundary');
+assert(server.includes("split(/\\s+/).filter(Boolean),boundary=[]"), 'continent PATCH must tokenize whitespace-separated coordinates');
