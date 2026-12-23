@@ -1,20 +1,22 @@
-# Validação técnica — Etapa 3 (v0.18.1)
+# Validação técnica — Etapa 3 (v0.18.2)
 
-## Verificações estáticas realizadas
+## Verificações executadas
 
-**Resultado da checagem final desta execução: 12/12 verificações estáticas aprovadas.**
-- Decoder reconhece temperatura sazonal, precipitação, ventos e campos de correntes.
-- Seletor contém temperatura anual, quatro estações, precipitação, umidade, ventos e correntes.
-- Confirmado desenho do raster no mapa 2D.
-- Confirmado desenho na textura do globo WebGL.
-- Confirmada projeção de células climáticas no globo D3 de fallback.
-- Confirmado cache de rasters, legenda contextual e estilo responsivo.
-- Confirmado que a camada climática terrestre é desenhada depois do preenchimento do terreno, evitando ficar encoberta.
-- Gerador físico do servidor e Worker continuam com paridade exata.
+**22/22 verificações estáticas e numéricas controladas aprovadas nesta execução.**
+- Paridade exata do bloco climático entre servidor e Worker.
+- Os quatro setores de vento permanecem distintos depois da compactação; o decoder do mapa lê os dois bits de setor.
+- Validação de direção e intensidade das correntes oceânicas como rasters opcionais de N bytes.
+- Validação do raster sazonal como quatro grades, com exatamente 4N bytes.
+- O objeto físico sanitizado preserva temperatura sazonal, direção de corrente e intensidade de corrente.
+- O endpoint de geração serializa o objeto físico completo nos metadados do mapa.
+- Dimensões verificadas: compact 128×64, standard 192×96 e vast 256×128.
+- Cenário controlado de latitude média confirma verão/inverno invertidos entre hemisférios e média anual simétrica.
+- Cenários controlados de correntes em sete latitudes mantêm direção/intensidade no intervalo 0–255.
+- Interface mantém seletor, legenda, renderização 2D, overlay WebGL e fallback D3.
 
 ## Não executado
-- A suíte Node não foi executada nesta sessão.
-- Nenhum teste visual ou WebGL real foi executado; a revisão visual fica para o encerramento do roadmap.
-- Nenhuma geração real de ponta a ponta em compact, standard e vast nesta sessão.
+- O comando `npm run test:static` foi adicionado, mas a suíte Node não foi executada nesta sessão por falta de checkout local.
+- Nenhuma geração real com gravação e recarga no D1 foi executada nas três densidades.
+- Nenhum teste visual/WebGL real foi executado; revisão visual fica para o encerramento do roadmap.
 
-**Resultado:** integração cartográfica estática verificada; Etapa 3 permanece em andamento.
+**Resultado:** correções de código e verificações controladas aprovadas; encerramento integral da Etapa 3 depende dos testes de execução real acima.
