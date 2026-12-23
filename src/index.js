@@ -3102,7 +3102,7 @@ async function api(request, env) {
       await audit(env,user,'world_biomend_finding',findingId,'world_biomend_dismissed',{biomeId:finding.biome_id});return json({ok:true,status:'dismissed'});
     }
     const fertility=Math.max(clamp(asInt(finding.fertility,50),0,100),clamp(asInt(finding.proposed_fertility,50),0,100));
-    const note=safeText((finding.master_notes||'')+'\\n[BioMend] Recuperação aprovada pelo Mestre em '+nowIso()+'. Fertilidade ajustada de '+finding.fertility+' para '+fertility+'.',3000);
+    const note=safeText(finding.master_notes||'',2400)+'\n[BioMend] Recuperação aprovada pelo Mestre em '+nowIso()+'. Fertilidade ajustada de '+finding.fertility+' para '+fertility+'.';
     const results=await env.DB.batch([
       env.DB.prepare("UPDATE world_map_biomes SET fertility=?,master_notes=?,updated_at=datetime('now') WHERE id=? AND EXISTS(SELECT 1 FROM world_biomend_findings WHERE id=? AND status='pending')").bind(fertility,note,finding.biome_id,findingId),
       env.DB.prepare("UPDATE world_biomend_findings SET status='applied',applied_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND status='pending'").bind(findingId)
