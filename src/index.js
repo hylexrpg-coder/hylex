@@ -698,7 +698,9 @@ function worldV8ValidatePreparedGeneration(prepared,input={}){
   return{name:safeText(input.name,100)||safeText(prepared.name,100)||'Mundo sem nome',seed,moduleSeeds:worldBuildModuleSeedManifest(seed),scale,scaleLabel:scaleLabels[scale],geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures:{rivers:p.rivers,lakes:p.lakes,mountains:p.mountains,forests:p.forests,roads:[]},summary};
 }
 function generateHylexWorld(input={}) {
+  const previousModuleSeedRevisions=WORLD_MODULE_SEED_REVISIONS;
   WORLD_MODULE_SEED_REVISIONS=worldNormalizeModuleSeedRevisions(input.module_seed_revisions);
+  try{
   if(input.precomputedGeneration)return worldV8ValidatePreparedGeneration(input.precomputedGeneration,input);
   const scale=['small-planet','planet','large-planet','small-star','star','giant-star','solar-system'].includes(input.scale)?input.scale:'planet';
   const geography=['islands','balanced','supercontinent','random'].includes(input.geography)?input.geography:'balanced';
@@ -722,6 +724,7 @@ function generateHylexWorld(input={}) {
   const label=({'small-planet':'Planeta Pequeno',planet:'Planeta','large-planet':'Planeta Grande','small-star':'Estrela Pequena',star:'Estrela','giant-star':'Estrela Gigante','solar-system':'Sistema Solar'})[scale];
   const physicalFeatures={rivers:physical.rivers,lakes:physical.lakes,mountains:physical.mountains,forests:physical.forests,roads:[]};
   return{name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,moduleSeeds:worldBuildModuleSeedManifest(seed),scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures,summary:{landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),geographicRegions:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).length,0),0),localAreas:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).reduce((k,r)=>k+(r.localAreas||[]).length,0),0),0),biomes:biomeList.length,biomePatches:physical.biomePatches?.length||0,biomeClasses:physical.biomeStats?.distribution?.length||0,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:physical.stats.plates,continentalPlates:physical.stats.continentalPlates,riverSegments:physical.stats.riverSegments,watershedCells:physical.stats.watershedCells,terrainModel:physical.terrainModel||'legacy-heightfield',landformClasses:Number(physical.stats?.landformClasses)||0,grid:`${physical.width}×${physical.height}`}};
+  }finally{WORLD_MODULE_SEED_REVISIONS=previousModuleSeedRevisions;}
 }
 function worldV8FindSettlementAnchor(polygon,physical,rootSeed='HYLEX-ANCHOR'){
   if(!polygon||polygon.length<3||!physical)return worldRandomPointInPolygon(worldSeedRandom(worldModuleSeed(rootSeed,'settlements','fallback')),polygon);
