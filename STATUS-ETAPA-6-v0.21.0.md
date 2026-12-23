@@ -1,6 +1,6 @@
-# Status — Etapa 6: Editor de Continentes e Territórios (v0.21.0)
+# Status — Etapa 6: Editor de Continentes e Territórios (v0.21.2)
 
-**Implementação remota: concluída tecnicamente (v0.21.1).**
+**Implementação remota: concluída tecnicamente (v0.21.2).**
 
 ## Entregue
 - Editor interativo sobre o mapa 2D, com desenho por cliques, arraste de vértices existentes, remoção de vértices, desfazer, limpar e aplicação ao formulário.
