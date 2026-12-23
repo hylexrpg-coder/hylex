@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.9 — Locks de conta e cargo em todas as operações administrativas
+- Edição do personagem de Cena e redefinição de senha agora respeitam a reserva da conta.
+- Concessão, suspensão e remoção de acesso de Mestre verificam o lock da conta afetada.
+- Atribuições e remoções de cargos, inclusive pela folha HAREX, verificam os locks da conta e do cargo.
+- Adicionado teste estático de cobertura das rotas administrativas de conta/cargo.
+
+
 ## v0.25.8 — Cobertura das rotas de criação com lock de mapa
 - Amplia os testes de resolução do mapa para rotas administrativas de criação e simulação que recebem `map_id` no corpo.
 - Inclui populações, regiões culturais/especiais, civilizações, assentamentos, redes rúnicas, entidades, descobertas, economia, BioMend, política, controle territorial, simulação, recursos, recompensas, encontros e marcadores.
