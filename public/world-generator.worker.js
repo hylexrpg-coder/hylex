@@ -307,7 +307,7 @@ function worldV8GenerateGeographicRegions(parent,seed,diameterKm,nameMaker,level
 function worldV8EncodeBase64(bytes){const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],b=i+1<bytes.length?bytes[i+1]:0,c=i+2<bytes.length?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;out+=chars[(n>>18)&63]+chars[(n>>12)&63]+(i+1<bytes.length?chars[(n>>6)&63]:'=')+(i+2<bytes.length?chars[n&63]:'=');}return out;}
 function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h,rng=worldSeedRandom(`${seed}:world-engine-v8`),plateCount=density==='compact'?13:density==='vast'?21:17,plates=worldV8BuildPlates(rng,plateCount,geography),waves=worldV8Waves(rng),coarseWaves=waves.slice(0,8),climateWaves=waves.slice(0,12),elev=new Float32Array(N),plateAt=new Uint8Array(N),boundaryAt=new Float32Array(N),convergence=new Float32Array(N),positions=new Array(N);
-  onProgress(1,8,'Construindo malha esférica e placas tectônicas');
+  onProgress(1,8,'Projetando grade planetária e placas tectônicas');
   for(let y=0;y<h;y++){const lat=Math.PI/2-((y+.5)/h)*Math.PI,cl=Math.cos(lat),sy=Math.sin(lat);for(let x=0;x<w;x++){const lon=((x+.5)/w)*Math.PI*2,v={x:cl*Math.cos(lon),y:sy,z:cl*Math.sin(lon)},idx=y*w+x;positions[idx]=v;let best=-2,second=-2,bi=0,si=0;for(let p=0;p<plates.length;p++){const score=worldV8Dot(v,plates[p].center);if(score>best){second=best;si=bi;best=score;bi=p;}else if(score>second){second=score;si=p;}}plateAt[idx]=bi;const gap=Math.max(0,best-second),edge=clamp(1-gap*22,0,1),a=plates[bi],b=plates[si],mid=worldV8Normalize({x:b.center.x-a.center.x,y:b.center.y-a.center.y,z:b.center.z-a.center.z}),rel=worldV8Dot({x:a.velocity.x-b.velocity.x,y:a.velocity.y-b.velocity.y,z:a.velocity.z-b.velocity.z},mid),conv=clamp(rel*1.6,0,1),div=clamp(-rel*1.6,0,1);boundaryAt[idx]=edge;convergence[idx]=conv*edge;const noise=worldV8Noise(v,waves);let height=(a.continental?.19:-.255)+noise+(a.continental?.09:-.025)*Math.sin(lat*3.1+worldV8HashText(seed)%97);if(edge>.15){if(a.continental&&b.continental)height+=conv*edge*.25;else if(a.continental&&!b.continental)height+=conv*edge*.16;else if(!a.continental&&!b.continental)height+=conv*edge*(noise>.015?.27:.08);height-=div*edge*.13;}height+=(worldV8Noise(v,coarseWaves))*.17;elev[idx]=height;}if(y%8===0)onProgress(1,8,`Calculando interação das placas · ${Math.round((y+1)/h*100)}%`);}
   onProgress(2,8,'Definindo crosta continental e oceânica');
   // Um limiar de mar determina a cobertura global, mas mantém a estrutura das placas e os arcos vulcânicos.
@@ -459,7 +459,7 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   for(const collection of [physical.rivers])for(const river of collection)for(const point of river.points)point.x=((point.x-seam/w)+1)%1;
   for(const item of [...physical.lakes,...physical.mountains,...physical.forests])item.x=((item.x-seam/w)+1)%1;
   onProgress(8,8,'Finalizando dados geográficos e índices cartográficos');
-  const result={width:w,height:h,physical,continents:continents.map(c=>c.polygon),islands:islands.map(c=>c.polygon),continentAreas:continents.map(c=>c.area),islandAreas:islands.map(c=>c.area),continentCells:continents.map(c=>c.cells),islandCells:islands.map(c=>c.cells)};onProgress(8,8,'Geografia pronta',100);return result;
+  const result={width:w,height:h,physical,continents:continents.map(c=>c.polygon),islands:islands.map(c=>c.polygon),continentAreas:continents.map(c=>c.area),islandAreas:islands.map(c=>c.area),continentCells:continents.map(c=>c.cells),islandCells:islands.map(c=>c.cells)};onProgress(8,8,'Geografia preparada',93);return result;
 }
 function worldV8ClimateBiome(seed,polygon,physical){
   const presetFor=(temp,wet,alt)=>{if(alt>.72)return 'alpine-mountains';if(temp<.18)return 'glacial-fields';if(temp<.33)return wet>.48?'tundra':'glacial-fields';if(wet<.2)return 'arid-desert';if(wet<.34)return temp>.62?'savanna':'grassland';if(wet>.72&&temp>.58)return 'tropical-forest';if(wet>.68)return 'wetlands';if(temp<.48)return 'boreal-taiga';return 'temperate-forest';};
@@ -631,12 +631,12 @@ self.onmessage = (event) => {
   const geography = ['islands','balanced','supercontinent','random'].includes(payload.geography) ? payload.geography : 'balanced';
   try {
     const raw = worldV8GeneratePhysical(payload.seed, density, geography, (stage, total, label, explicitPercent) => {
-      const inner = Number(String(label||'').match(/·\s*(\d+)%/)?.[1] || 82) / 100;
+      const inner = Number(String(label||'').match(/·\s*(\d+)%/)?.[1] ?? 0) / 100;
       const percent = Number.isFinite(explicitPercent) ? explicitPercent : Math.min(94, Math.round((stage - 1 + inner) / total * 94));
       self.postMessage({ type:'progress', stage, total, percent, label:String(label || '') });
     });
     raw.seed = payload.seed; raw.geography = geography;
-    self.postMessage({ type:'progress', stage:8, total:8, percent:96, label:'Montando países, biomas e assentamentos territoriais' });
+    self.postMessage({ type:'progress', stage:8, total:8, percent:94, label:'Montando países, biomas e assentamentos territoriais' });
     const generated = generateHylexWorld({ ...payload, precomputedWorld:raw });
     // Omitimos polígonos redundantes de biomas: a API os reanexa ao território-pai após validar.
     delete generated.physicalFeatures;
@@ -644,7 +644,7 @@ self.onmessage = (event) => {
       for (const biome of land.biomes || []) delete biome.polygon;
       for (const territory of land.territories || []) for (const biome of territory.biomes || []) delete biome.polygon;
     }
-    self.postMessage({ type:'progress', stage:8, total:8, percent:99, label:'Preparando dados para salvar no Hylex World' });
+    self.postMessage({ type:'progress', stage:8, total:8, percent:95, label:'Finalizando a preparação local dos dados' });
     self.postMessage({ type:'done', result:generated });
   } catch (error) { self.postMessage({ type:'error', error:String(error?.message || error || 'Falha na geração geográfica.') }); }
 };

@@ -59,7 +59,13 @@ for (const density of ['compact', 'standard', 'vast']) {
     for (const territory of land.territories || []) assert((territory.biomes || []).every(biome => !biome.polygon), `${density}: worker should omit duplicated territory biome geometry`);
   }
 
-  const stages = new Set(messages.filter(message => message.type === 'progress').map(message => message.stage));
+  const progressMessages = messages.filter(message => message.type === 'progress');
+  const stages = new Set(progressMessages.map(message => message.stage));
+  const progressValues = progressMessages.map(message => Number(message.percent));
+  for (let i = 1; i < progressValues.length; i++) {
+    assert(progressValues[i] >= progressValues[i - 1], `${density}: progress must not move backwards (${progressValues[i - 1]} -> ${progressValues[i]})`);
+  }
+  assert(progressValues.every(value => value < 100), `${density}: local preparation must not report 100% before server validation and persistence`);
   for (let stage = 1; stage <= 8; stage++) assert(stages.has(stage), `${density}: progress should report stage ${stage}`);
   assert(result.landmasses.length > 0, `${density}: at least one continent`);
   assert(result.islands.length > 0, `${density}: generated islands`);

@@ -324,7 +324,7 @@ function worldV8GenerateGeographicRegions(parent,seed,diameterKm,nameMaker,level
 function worldV8EncodeBase64(bytes){const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],b=i+1<bytes.length?bytes[i+1]:0,c=i+2<bytes.length?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;out+=chars[(n>>18)&63]+chars[(n>>12)&63]+(i+1<bytes.length?chars[(n>>6)&63]:'=')+(i+2<bytes.length?chars[n&63]:'=');}return out;}
 function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h,rng=worldSeedRandom(`${seed}:world-engine-v8`),plateCount=density==='compact'?13:density==='vast'?21:17,plates=worldV8BuildPlates(rng,plateCount,geography),waves=worldV8Waves(rng),coarseWaves=waves.slice(0,8),climateWaves=waves.slice(0,12),elev=new Float32Array(N),plateAt=new Uint8Array(N),boundaryAt=new Float32Array(N),convergence=new Float32Array(N),positions=new Array(N);
-  onProgress(1,8,'Construindo malha esférica e placas tectônicas');
+  onProgress(1,8,'Projetando grade planetária e placas tectônicas');
   for(let y=0;y<h;y++){const lat=Math.PI/2-((y+.5)/h)*Math.PI,cl=Math.cos(lat),sy=Math.sin(lat);for(let x=0;x<w;x++){const lon=((x+.5)/w)*Math.PI*2,v={x:cl*Math.cos(lon),y:sy,z:cl*Math.sin(lon)},idx=y*w+x;positions[idx]=v;let best=-2,second=-2,bi=0,si=0;for(let p=0;p<plates.length;p++){const score=worldV8Dot(v,plates[p].center);if(score>best){second=best;si=bi;best=score;bi=p;}else if(score>second){second=score;si=p;}}plateAt[idx]=bi;const gap=Math.max(0,best-second),edge=clamp(1-gap*22,0,1),a=plates[bi],b=plates[si],mid=worldV8Normalize({x:b.center.x-a.center.x,y:b.center.y-a.center.y,z:b.center.z-a.center.z}),rel=worldV8Dot({x:a.velocity.x-b.velocity.x,y:a.velocity.y-b.velocity.y,z:a.velocity.z-b.velocity.z},mid),conv=clamp(rel*1.6,0,1),div=clamp(-rel*1.6,0,1);boundaryAt[idx]=edge;convergence[idx]=conv*edge;const noise=worldV8Noise(v,waves);let height=(a.continental?.19:-.255)+noise+(a.continental?.09:-.025)*Math.sin(lat*3.1+worldV8HashText(seed)%97);if(edge>.15){if(a.continental&&b.continental)height+=conv*edge*.25;else if(a.continental&&!b.continental)height+=conv*edge*.16;else if(!a.continental&&!b.continental)height+=conv*edge*(noise>.015?.27:.08);height-=div*edge*.13;}height+=(worldV8Noise(v,coarseWaves))*.17;elev[idx]=height;}if(y%8===0)onProgress(1,8,`Calculando interação das placas · ${Math.round((y+1)/h*100)}%`);}
   onProgress(2,8,'Definindo crosta continental e oceânica');
   // Um limiar de mar determina a cobertura global, mas mantém a estrutura das placas e os arcos vulcânicos.
@@ -476,7 +476,7 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   for(const collection of [physical.rivers])for(const river of collection)for(const point of river.points)point.x=((point.x-seam/w)+1)%1;
   for(const item of [...physical.lakes,...physical.mountains,...physical.forests])item.x=((item.x-seam/w)+1)%1;
   onProgress(8,8,'Finalizando dados geográficos e índices cartográficos');
-  const result={width:w,height:h,physical,continents:continents.map(c=>c.polygon),islands:islands.map(c=>c.polygon),continentAreas:continents.map(c=>c.area),islandAreas:islands.map(c=>c.area),continentCells:continents.map(c=>c.cells),islandCells:islands.map(c=>c.cells)};onProgress(8,8,'Geografia pronta',100);return result;
+  const result={width:w,height:h,physical,continents:continents.map(c=>c.polygon),islands:islands.map(c=>c.polygon),continentAreas:continents.map(c=>c.area),islandAreas:islands.map(c=>c.area),continentCells:continents.map(c=>c.cells),islandCells:islands.map(c=>c.cells)};onProgress(8,8,'Geografia preparada',93);return result;
 }
 function worldV8ClimateBiome(seed,polygon,physical){
   const presetFor=(temp,wet,alt)=>{if(alt>.72)return 'alpine-mountains';if(temp<.18)return 'glacial-fields';if(temp<.33)return wet>.48?'tundra':'glacial-fields';if(wet<.2)return 'arid-desert';if(wet<.34)return temp>.62?'savanna':'grassland';if(wet>.72&&temp>.58)return 'tropical-forest';if(wet>.68)return 'wetlands';if(temp<.48)return 'boreal-taiga';return 'temperate-forest';};
@@ -2402,8 +2402,67 @@ async function api(request, env) {
   }
   const worldMapMatch=path.match(/^\/api\/world\/maps\/([^/]+)$/);
   if(worldMapMatch&&method==='DELETE'){
-    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldMapMatch[1]);const lockError=await adminEditLockError(env,user,'world_map',id);if(lockError)return lockError;
-    await env.DB.prepare('DELETE FROM world_maps WHERE id=?').bind(id).run();await audit(env,user,'world_map',id,'world_map_deleted',{});return json({ok:true});
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const id=decodeURIComponent(worldMapMatch[1]);
+    const rootMap=await env.DB.prepare('SELECT id,name FROM world_maps WHERE id=?').bind(id).first();
+    if(!rootMap)return fail('Mapa não encontrado.',404);
+    // A exclusão de um nó do atlas deve remover toda a sua ramificação.
+    // UNION (e não UNION ALL) também protege a consulta contra ciclos acidentais.
+    const treeSql=`WITH RECURSIVE descendants(id) AS (
+      SELECT id FROM world_maps WHERE id=?
+      UNION
+      SELECT child.id FROM world_maps child JOIN descendants parent ON child.parent_id=parent.id
+    )`;
+    const treeResult=await env.DB.prepare(`${treeSql} SELECT m.id,m.name,m.parent_id FROM world_maps m JOIN descendants d ON d.id=m.id`).bind(id).all();
+    const treeRows=treeResult.results||[];
+    if(!treeRows.some(row=>row.id===id))return fail('Mapa não encontrado.',404);
+    const locksResult=await env.DB.prepare(`${treeSql}
+      SELECT l.target_id,u.display_name,m.name AS map_name
+      FROM hv_admin_edit_locks l JOIN descendants d ON d.id=l.target_id
+      LEFT JOIN users u ON u.id=l.holder_user_id
+      LEFT JOIN world_maps m ON m.id=l.target_id
+      WHERE l.target_type='world_map' AND l.expires_at>datetime('now') AND l.holder_user_id<>?`)
+      .bind(id,user.id).all();
+    const blockingLock=(locksResult.results||[])[0];
+    if(blockingLock)return fail(`A exclusão foi bloqueada: “${blockingLock.map_name||'um mapa subordinado'}” está reservado para edição por ${blockingLock.display_name||'outro Mestre'}.`,423);
+    const deletedMapNames=treeRows.map(row=>row.name).filter(Boolean);
+    const details={deletedCount:treeRows.length,deletedMapIds:deletedMapIds.slice(0,100),deletedMapNames:deletedMapNames.slice(0,50),includesSubmaps:treeRows.length>1};
+    const blockerGuard=`NOT EXISTS (
+      SELECT 1 FROM hv_admin_edit_locks blocker
+      WHERE blocker.target_type='world_map'
+        AND blocker.target_id IN (SELECT id FROM descendants)
+        AND blocker.expires_at>datetime('now')
+        AND blocker.holder_user_id<>?
+    )`;
+    // A checagem também é repetida dentro do batch para fechar a janela de corrida
+    // entre a consulta prévia e a transação de exclusão.
+    const clearLocksStatement=env.DB.prepare(`${treeSql}
+      DELETE FROM hv_admin_edit_locks
+      WHERE target_type='world_map'
+        AND target_id IN (SELECT id FROM descendants)
+        AND ${blockerGuard}`).bind(id,user.id);
+    const deleteStatement=env.DB.prepare(`${treeSql}
+      DELETE FROM world_maps
+      WHERE id IN (SELECT id FROM descendants)
+        AND ${blockerGuard}`).bind(id,user.id);
+    const auditStatement=env.DB.prepare(`INSERT INTO audit_logs(id,actor_user_id,target_type,target_id,action,details_json)
+      SELECT ?,?,'world_map',?,'world_map_tree_deleted',?
+      WHERE changes()>0`).bind(uid(),user.id,id,JSON.stringify(details));
+    // D1 batch: limpa reservas, remove a árvore e grava a auditoria de forma atômica.
+    const deletionResults=await env.DB.batch([clearLocksStatement,deleteStatement,auditStatement]);
+    const deletedCount=Number(deletionResults?.[1]?.meta?.changes)||0;
+    if(!deletedCount){
+      const latestLock=await env.DB.prepare(`${treeSql}
+        SELECT l.target_id,u.display_name,m.name AS map_name
+        FROM hv_admin_edit_locks l JOIN descendants d ON d.id=l.target_id
+        LEFT JOIN users u ON u.id=l.holder_user_id
+        LEFT JOIN world_maps m ON m.id=l.target_id
+        WHERE l.target_type='world_map' AND l.expires_at>datetime('now') AND l.holder_user_id<>?
+        LIMIT 1`).bind(id,user.id).first();
+      if(latestLock)return fail(`A exclusão foi bloqueada: “${latestLock.map_name||'um mapa subordinado'}” está reservado para edição por ${latestLock.display_name||'outro Mestre'}.`,423);
+      return fail('A árvore do mapa mudou durante a exclusão. Atualize o atlas e tente novamente.',409);
+    }
+    return json({ok:true,deletedCount,deletedMaps:deletedMapNames.slice(0,50)});
   }
   if(path==='/api/world/regions'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const mapId=safeText(d.map_id,80),name=safeText(d.name,100);if(!mapId||!name)return fail('Selecione o mapa e informe o nome da região.');
