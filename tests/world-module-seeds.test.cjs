@@ -7,6 +7,7 @@ function readSeedApi(path) {
   const source = fs.readFileSync(path, 'utf8');
   const hash = source.match(/function worldV8HashText\(text\)\{[^\n]*\}/);
   const modules = source.match(/const WORLD_SEED_MODULES = Object\.freeze\(\{[\s\S]*?\n\}\);/);
+  const revisionState = source.match(/let WORLD_MODULE_SEED_REVISIONS = Object\.create\(null\);[\s\S]*?\n\}/);
   const derive = source.match(/function worldModuleSeed\(rootSeed, module, scope = 'world'\) \{[\s\S]*?\n\}/);
   const manifest = source.match(/function worldBuildModuleSeedManifest\(rootSeed\) \{[\s\S]*?\n\}/);
   assert(hash && modules && revisionState && derive && manifest, path + ': complete module seed API should exist');
