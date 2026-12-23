@@ -1,5 +1,14 @@
 # Changelog — Hylex Verse RPG Manager
 
+## v0.18.1 — Etapa 3: Camadas climáticas no Hylex Maps (em andamento)
+- Adicionado seletor de camadas climáticas ao explorador cartográfico.
+- Disponíveis temperatura anual, primavera, verão, outono, inverno, precipitação, umidade, ventos e correntes oceânicas.
+- Rasters climáticos são decodificados de forma opcional, mantendo compatibilidade com mapas antigos sem os novos campos.
+- Camadas renderizadas no mapa 2D, no globo D3 de fallback e na textura transparente do globo WebGL.
+- Adicionado cache de raster e estilos responsivos para o controle de clima.
+- Testes estáticos de contrato ampliados; suíte Node não executada nesta sessão.
+- Nenhuma migration D1.
+
 ## v0.18.0 — Etapa 3: Motor Climático v2 (em andamento)
 - Evoluído o modelo climático planetário para v2, preservando o envelope físico v8 e a compatibilidade com mundos já gerados.
 - Temperaturas anuais acompanhadas por quatro rasters sazonais, com verão/inverno invertidos entre os hemisférios e inclinação axial de 23,4°.
