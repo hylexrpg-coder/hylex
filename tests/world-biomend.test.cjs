@@ -18,6 +18,10 @@ assert.equal(helpers.worldBioMendClimateFit('glacial-fields','extreme','EF'),100
 assert.equal(helpers.worldBioMendSeverity(82),'stable');
 assert.equal(helpers.worldBioMendSeverity(20),'critical');
 assert(helpers.worldBioMendHabitatScore({fertility:100,climateFit:100,resourceScore:100,biodiversity:100,danger:1})>80);
+assert.match(server,/initialStatus=total\?'queued':'completed'/,'empty maps must create completed jobs, not leave an active queued job');
+assert.match(server,/INSERT OR IGNORE INTO world_biomend_jobs\(id,map_id,created_by,status,total,processed,summary_json,completed_at\)/,'concurrent starts must not create duplicate active jobs');
+assert.match(server,/CASE WHEN \?='completed' THEN datetime\('now'\) ELSE NULL END/,'empty diagnostic jobs must persist their completion timestamp');
+assert.match(server,/SELECT id,map_id,status,total,processed FROM world_biomend_jobs WHERE map_id=\? AND status IN \('queued','processing'\)/,'a concurrent start should reuse the active job');
 assert.match(server,/LIMIT 12/,'BioMend must process bounded resumable batches');
 assert.match(server,/cursor_id=\?,processed=\?/,'BioMend must persist its cursor and progress');
 assert.match(server,/INSERT OR IGNORE INTO world_biomend_findings/,'repeated batches must not duplicate findings');
