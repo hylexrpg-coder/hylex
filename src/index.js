@@ -2701,7 +2701,7 @@ async function api(request, env) {
       const crossBorderCultures=worldGenerateCrossBorderCulturalRegionsWithRevisions(generated.seed,continentId,land,user.id,landLoreContext,approvalConfig.module_seed_revisions);
       loreTotals.culturalRegions+=crossBorderCultures.length;landLoreContext.culturalRegions.push(...crossBorderCultures);
       statements.push(...worldLoreInsertStatements(env,{culturalRegions:crossBorderCultures},user.id));
-      const generatedSpecialRegions=worldGenerateSpecialRegionsWithRevisions(generated.seed,worldId,land,generated.biomeMix,user.id,landLoreContext,approvalConfig.module_seed_revisions);
+      const generatedSpecialRegions=worldGenerateSpecialRegionsWithRevisions(generated.seed,continentId,land,generated.biomeMix,user.id,landLoreContext,approvalConfig.module_seed_revisions);
       loreTotals.specialRegions+=generatedSpecialRegions.length;
       statements.push(...worldLoreInsertStatements(env,{specialRegions:generatedSpecialRegions},user.id));
     }
