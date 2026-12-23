@@ -1704,7 +1704,7 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .world-geometry-editor-actions{display:flex;flex-wrap:wrap;gap:6px}
 .world-geometry-editor small{display:block;margin-top:9px;color:#d8c99f;font-size:.72rem}
 .world-geometry-close{border:0;background:transparent;color:#e8dfce;font-size:1.35rem;cursor:pointer}
-#world-map-canvas.is-geometry-drawing{cursor:crosshair;touch-action:pan-y}
+#world-map-canvas.is-geometry-drawing{cursor:crosshair;touch-action:none}
 .world-map-stage:has(.world-geometry-editor:not([hidden])) .world-map-hint{display:none}
 @media(max-width:640px){.world-geometry-editor{left:8px;bottom:8px;width:calc(100% - 16px);padding:11px}.world-geometry-editor-actions .btn{font-size:.72rem;padding:7px 9px}}
 
