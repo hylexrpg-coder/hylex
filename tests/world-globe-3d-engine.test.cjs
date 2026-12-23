@@ -42,4 +42,22 @@ assert.match(app, /else\{globeModeRequest\+\+;stopOrbitInertia\(\)/, 'returning 
 const globeInit = app.slice(app.indexOf('function ensureGlobe3D(){'), app.indexOf('function resizeGlobe3D(){'));
 assert.ok(globeInit.length > 0, '3D initialization function must be present');
 assert.doesNotMatch(globeInit, /canvas\.style\.opacity='0'/, '3D initialization must not hide the 2D canvas before the user confirms the 3D mode transition');
+
+assert.match(app, /function worldMapDecodePhysical\(physical\)/, 'physical decoder must expose optional climate rasters');
+assert.match(app, /seasonalTemperature:worldMapDecodeByteGrid\(physical\.seasonalTemperature\)/, 'seasonal temperature raster must be decoded');
+assert.match(app, /oceanCurrentDirection:worldMapDecodeByteGrid\(physical\.oceanCurrentDirection\)/, 'ocean current direction raster must be decoded');
+assert.match(app, /function worldMapBuildClimateRaster\(grid,layer\)/, 'climate rasters must be converted into reusable image overlays');
+assert.match(app, /data-world-climate-layer/, 'map toolbar must expose climate layer selection');
+assert.match(app, /option value="spring"/, 'spring climate view must be selectable');
+assert.match(app, /option value="summer"/, 'summer climate view must be selectable');
+assert.match(app, /option value="autumn"/, 'autumn climate view must be selectable');
+assert.match(app, /option value="winter"/, 'winter climate view must be selectable');
+assert.match(app, /option value="precipitation"/, 'precipitation view must be selectable');
+assert.match(app, /option value="currents"/, 'ocean current view must be selectable');
+assert.match(app, /ctx\.drawImage\(climate,0,0,1000,560\)/, '2D map must render the selected climate raster');
+assert.match(app, /overlayContext\.drawImage\(climate,0,0,2048,1024\)/, '3D globe texture must render the selected climate raster');
+assert.match(app, /function drawGlobeClimate\(/, 'D3 globe fallback must project climate cells onto the sphere');
+assert.match(app, /climateRasterCache=new Map\(\)/, 'climate rasters must be cached between renders');
+assert.match(css, /\.world-climate-control/, 'climate selector must have responsive styles');
+
 console.log('Hylex Maps 3D engine static contract tests passed.');
