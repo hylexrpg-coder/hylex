@@ -47,3 +47,6 @@ assert(server.includes("split(/\\s+/).filter(Boolean),boundary=[]"), 'continent 
 assert(app.includes('geometryEditor.dragVertexIndex!==null'), 'existing vertices must be draggable for direct boundary editing');
 assert(app.includes('data-world-geometry-remove-vertex'), 'editor must allow removing a selected vertex');
 assert(app.includes('geometryEditor.selectedVertexIndex===geometryEditor.points.indexOf(p)'), 'selected vertex must be visually distinguished');
+
+assert(app.includes('const geometryTargetOptions=config.canSeeHidden?'), 'editor target choices must be evaluated before rendering the panel');
+assert(app.includes('<select data-world-geometry-target>${geometryTargetOptions}</select>'), 'editor panel must render the computed target choices');
