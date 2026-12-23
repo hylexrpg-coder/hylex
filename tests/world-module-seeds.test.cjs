@@ -70,6 +70,11 @@ for (const path of files) {
 }
 const serverSource = fs.readFileSync('src/index.js', 'utf8');
 assert(serverSource.includes("worldModuleSeed(seed,'civilizations',territory.seed_scope||territory.name)"), 'initial civilization and lore generation must use a continent-scoped module seed');
+assert(serverSource.includes("worldModuleSeed(seed,'settlements',scope)"), 'settlements must use their own independent seed');
+assert(serverSource.includes("worldModuleSeed(seed,'ecology',scope)"), 'ecology entities must use their own independent seed');
+assert(serverSource.includes("worldModuleSeed(seed,'discoveries',scope)"), 'discoveries must use their own independent seed');
+assert(serverSource.includes("worldModuleSeed(seed,'civilizations',scope+':runes')"), 'rune networks must remain stable when settlements or ecology are regenerated');
+
 assert(serverSource.includes("seed_scope:String(land.name)+':'+String(territory.name)"), 'same-named territories on different continents must not share lore seeds');
 assert(serverSource.includes('worldGenerateTerritoryLoreWithRevisions'), 'lore generation routes must apply persisted module revisions');
 assert(serverSource.includes('worldModuleSeedRevisionsFromManifest(meta.generator?.module_seeds)'), 'manual lore regeneration must restore the saved module revision manifest');
