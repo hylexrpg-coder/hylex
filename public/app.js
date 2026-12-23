@@ -1453,7 +1453,7 @@ function worldGeneratorEnsurePrepared(payload,target){
   if(!payload.seed){payload.seed=`HV-${crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase()}`;const seedInput=$('#world-generator-form')?.elements.seed;if(seedInput)seedInput.value=payload.seed;}
   return new Promise((resolve,reject)=>{
     if(typeof Worker==='undefined'){reject(new Error('Este navegador não oferece Web Workers. Atualize o navegador para gerar o planeta sem bloquear a interface.'));return;}
-    const worker=new Worker('/world-generator.worker.js?v=0.23.0');let finished=false;
+    const worker=new Worker('/world-generator.worker.js?v=0.24.0');let finished=false;
     const finish=(fn,value)=>{if(finished)return;finished=true;worker.terminate();fn(value);};
     if(target)target.innerHTML=worldGeneratorProgressMarkup({stage:1,percent:2,label:'Iniciando geração planetária'});
     worker.onmessage=event=>{const message=event.data||{};
