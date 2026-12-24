@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.19 — Sanitização pública de mapas e territórios
+- Jogadores recebem uma projeção pública dos mapas, sem identificadores internos de autoria nem seeds raiz/de módulos; geometria de continente e propriedades físicas necessárias ao renderizador são preservadas.
+- A resposta pública de territórios deixa de incluir o campo administrativo notes, mantendo atributos territoriais usados pela exploração.
+- Adiciona regressões de serialização para impedir vazamento de seeds e notas privadas.
+
+
+
 ## v0.25.18 — Cobertura ampliada dos caminhos de lock por mapa
 - Amplia a regressão do resolvedor para rotas de criação/geração de regiões, biomas, lore, economia, ecologia e guerras que recebem map_id no corpo.
 - Verifica também as rotas de avanço de ciclo ecológico e geração de biomas, evitando que a cobertura se limite às rotas de CRUD mais comuns.
