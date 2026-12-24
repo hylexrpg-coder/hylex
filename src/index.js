@@ -41,7 +41,7 @@ function worldPlayerMapView(map={}){
   try{metadata=JSON.parse(map.region_data_json||'{}')||{};}catch{metadata={};}
   const sourceGenerator=metadata.generator&&typeof metadata.generator==='object'?metadata.generator:{};
   const generator={};
-  if(typeof sourceGenerator.kind==='string')generator.kind=sourceGenerator.kind;
+  for(const key of ['kind','seed','scale','scale_label','extent'])if(sourceGenerator[key]!==undefined)generator[key]=sourceGenerator[key];
   if(Array.isArray(sourceGenerator.boundary)&&sourceGenerator.boundary.length>=3)generator.boundary=sourceGenerator.boundary;
   if(sourceGenerator.manual_geometry===true)generator.manual_geometry=true;
   const safeMetadata={};
