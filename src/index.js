@@ -36,6 +36,22 @@ function worldPlayerRewardView(reward={}){
   if(reward.visibility==='hinted')return{id:reward.id,map_id:reward.map_id,region_id:reward.region_id,name:'Recompensa não identificada',reward_type:'unknown',description:'Há sinais de uma recompensa ainda não identificada.',visibility:'hinted'};
   return{id:reward.id,map_id:reward.map_id,region_id:reward.region_id,name:reward.name,reward_type:reward.reward_type,description:reward.description,visibility:reward.visibility};
 }
+function worldPlayerMapView(map={}){
+  let metadata={};
+  try{metadata=JSON.parse(map.region_data_json||'{}')||{};}catch{metadata={};}
+  const sourceGenerator=metadata.generator&&typeof metadata.generator==='object'?metadata.generator:{};
+  const generator={};
+  if(typeof sourceGenerator.kind==='string')generator.kind=sourceGenerator.kind;
+  if(Array.isArray(sourceGenerator.boundary)&&sourceGenerator.boundary.length>=3)generator.boundary=sourceGenerator.boundary;
+  if(sourceGenerator.manual_geometry===true)generator.manual_geometry=true;
+  const safeMetadata={};
+  if(Object.keys(generator).length)safeMetadata.generator=generator;
+  if(metadata.physical&&typeof metadata.physical==='object')safeMetadata.physical=metadata.physical;
+  return{id:map.id,parent_id:map.parent_id,name:map.name,level:map.level,style:map.style,description:map.description,image_url:map.image_url,region_data_json:JSON.stringify(safeMetadata),sort_order:map.sort_order};
+}
+function worldPlayerMapRegionView(region={}){
+  return{id:region.id,map_id:region.map_id,name:region.name,polygon_json:region.polygon_json,color:region.color,wealth:region.wealth,security:region.security,development:region.development,commerce:region.commerce,cost_of_living:region.cost_of_living,crime:region.crime,resources_text:region.resources_text,government:region.government,currency:region.currency};
+}
 function worldSeedRandom(seedText) {
   let seed = 2166136261;
   for (const ch of String(seedText || 'HYLEX')) { seed ^= ch.charCodeAt(0); seed = Math.imul(seed, 16777619); }
@@ -2938,7 +2954,7 @@ async function api(request, env) {
       }
     }
     if(selected&&user.role==='master'){biomendJobs=(await env.DB.prepare('SELECT * FROM world_biomend_jobs WHERE map_id=? ORDER BY created_at DESC LIMIT 5').bind(selected).all()).results||[];if(biomendJobs.length)biomendFindings=(await env.DB.prepare("SELECT * FROM world_biomend_findings WHERE job_id=? ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'stressed' THEN 1 WHEN 'watch' THEN 2 ELSE 3 END,health_score ASC LIMIT 60").bind(biomendJobs[0].id).all()).results||[];}
-    return json({maps:maps.results||[],selectedMap,regions:regions.results||[],markers:markers.results||[],biomes,civilizations,culturalRegions,specialRegions,populationRegions,settlements,runeNetworks,runeNodes,entities,discoveries,discoveryRecords,worldEconomy,worldResources,ecologyProfiles,ecologyHistory,worldEncounters,worldRewards,explorationAttempts,explorationProgress,resourceHarvests,rewardClaims,worldSimulationState,worldCivilizationStats,worldPoliticalRelations,worldWars,worldWarFronts,worldTerritoryControl,worldTerritoryHistory,worldWorldEvents,worldSimulationCycles,biomendJobs,biomendFindings});
+    const responseMaps=user.role==='master'?(maps.results||[]):(maps.results||[]).map(worldPlayerMapView);const responseRegions=user.role==='master'?(regions.results||[]):(regions.results||[]).map(worldPlayerMapRegionView);return json({maps:responseMaps,selectedMap:user.role==='master'?selectedMap:(selectedMap?worldPlayerMapView(selectedMap):null),regions:responseRegions,markers:markers.results||[],biomes,civilizations,culturalRegions,specialRegions,populationRegions,settlements,runeNetworks,runeNodes,entities,discoveries,discoveryRecords,worldEconomy,worldResources,ecologyProfiles,ecologyHistory,worldEncounters,worldRewards,explorationAttempts,explorationProgress,resourceHarvests,rewardClaims,worldSimulationState,worldCivilizationStats,worldPoliticalRelations,worldWars,worldWarFronts,worldTerritoryControl,worldTerritoryHistory,worldWorldEvents,worldSimulationCycles,biomendJobs,biomendFindings});
   }
   if (path === '/api/world/maps' && method === 'POST') {
     const authError=requireRole(user,'master');if(authError)return authError;
