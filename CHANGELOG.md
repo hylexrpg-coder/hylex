@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.25.22 — Fechamento da auditoria remota da Etapa 11
+- Consolida o inventário do repositório, a matriz de requisitos, as classificações e as limitações conhecidas da auditoria.
+- Atualiza o roadmap com a cobertura atual: 31 migrations, 22 testes CJS e 3 testes Python/SQLite, integrados por test:all.
+- Registra como pendências da Etapa 12 somente verificações que exigem Node/Python nativos, D1/Worker real, navegador e inspeção visual.
+- Nenhuma lógica de produção ou migration foi alterada nesta versão documental.
+
+
+
 ## v0.25.21 — Sanitização dos marcadores públicos
 - A resposta de mapas para jogadores deixa de expor linked_character_id dos marcadores, preservando os campos usados pela visualização pública.
 - O Mestre continua recebendo o registro completo para administração.
