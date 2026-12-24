@@ -3958,7 +3958,9 @@ async function api(request, env) {
     const id=uid(),token=uid();
     await env.DB.prepare(`INSERT INTO hv_admin_edit_locks(id,target_type,target_id,holder_user_id,lock_token,expires_at)
       VALUES(?,?,?,?,?,datetime('now','+12 minutes'))
-      ON CONFLICT(target_type,target_id) DO UPDATE SET id=excluded.id,holder_user_id=excluded.holder_user_id,lock_token=excluded.lock_token,
+      ON CONFLICT(target_type,target_id) DO UPDATE SET
+        id=CASE WHEN hv_admin_edit_locks.holder_user_id=excluded.holder_user_id THEN hv_admin_edit_locks.id ELSE excluded.id END,
+        holder_user_id=excluded.holder_user_id,lock_token=excluded.lock_token,
         expires_at=excluded.expires_at,updated_at=datetime('now')
       WHERE hv_admin_edit_locks.expires_at<=datetime('now') OR hv_admin_edit_locks.holder_user_id=excluded.holder_user_id`)
       .bind(id,targetType,targetId,user.id,token).run();
