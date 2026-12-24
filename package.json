@@ -1,6 +1,6 @@
 {
   "name": "hylex-verse-rpg-manager",
-  "version": "0.25.20",
+  "version": "0.25.21",
   "private": true,
   "description": "Plataforma do Hylex Verse com Cloudflare Workers e D1",
   "scripts": {
