@@ -1,6 +1,6 @@
 # Etapa 11 — Auditoria integral de requisitos versus código
 **Estado:** EM ANDAMENTO — primeira passada documental e estrutural  
-**Versão inspecionada:** 0.25.20  
+**Versão inspecionada:** 0.25.21  
 **Branch:** `feat/etapa-9-races-civilizations`  
 **Commit de referência no início desta execução:** `bbd066eca0ebd898e38e1f34b7e1add2750cbaf8`
 
@@ -162,3 +162,7 @@ A auditoria da rota GET /api/world/maps encontrou duas projeções com SELECT * 
 
 ## Ajuste 0.25.20 — compatibilidade com a cartografia pública
 A inspeção dos consumidores frontend mostrou que a seed raiz é usada na cartografia determinística e exibida no cabeçalho do mapa; escala, rótulo e extensão também controlam informações visíveis e a identificação do nível geográfico. A projeção pública foi ajustada para manter esses campos, além de boundary e physical, enquanto continua omitindo module_seeds e metadados administrativos. O teste de contrato agora protege explicitamente essa compatibilidade.
+
+
+## Correção 0.25.21 — identificadores internos em marcadores
+A leitura do contrato do frontend confirmou que a interface pública usa nome, categoria, coordenadas e descrição dos marcadores, mas não consome linked_character_id. Como a rota GET /api/world/maps retornava SELECT * para marcadores, o identificador interno do personagem associado era exposto sem necessidade. Foi criado worldPlayerMapMarkerView e aplicado apenas à resposta de jogadores; o Mestre mantém o registro completo. O teste world-visibility-contract.test.cjs agora garante a omissão desse campo e a preservação dos dados cartográficos necessários.
