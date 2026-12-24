@@ -1,11 +1,13 @@
 {
   "name": "hylex-verse-rpg-manager",
-  "version": "0.25.16",
+  "version": "0.25.17",
   "private": true,
   "description": "Plataforma do Hylex Verse com Cloudflare Workers e D1",
   "scripts": {
     "deploy": "wrangler deploy",
-    "test:static": "node tests/world-globe-3d-engine.test.cjs && node tests/world-engine-worker.test.cjs && node tests/world-module-seeds.test.cjs && node tests/world-generation-preview.test.cjs && node tests/world-geography-editor.test.cjs && node tests/world-settlement-editor.test.cjs && node tests/world-climate-biome-metrics.test.cjs && node tests/world-biomend.test.cjs && node tests/world-peoples-civilizations.test.cjs && node tests/world-generation.test.cjs && node tests/world-map-geometry.test.cjs && node tests/world-visibility-contract.test.cjs && node tests/world-map-edit-locks.test.cjs && node tests/world-admin-change-sets.test.cjs && node tests/admin-edit-lock-coverage.test.cjs && node tests/admin-lock-heartbeat.test.cjs && node tests/admin-lock-mandatory-acquisition.test.cjs && node tests/world-territory-overlap.test.cjs && node tests/world-special-regions.test.cjs && node tests/world-cultural-cross-border.test.cjs && node tests/world-map-layer-aggregation.test.cjs && node tests/world-cross-border-populations.test.cjs"
+    "test:static": "node tests/world-globe-3d-engine.test.cjs && node tests/world-engine-worker.test.cjs && node tests/world-module-seeds.test.cjs && node tests/world-generation-preview.test.cjs && node tests/world-geography-editor.test.cjs && node tests/world-settlement-editor.test.cjs && node tests/world-climate-biome-metrics.test.cjs && node tests/world-biomend.test.cjs && node tests/world-peoples-civilizations.test.cjs && node tests/world-generation.test.cjs && node tests/world-map-geometry.test.cjs && node tests/world-visibility-contract.test.cjs && node tests/world-map-edit-locks.test.cjs && node tests/world-admin-change-sets.test.cjs && node tests/admin-edit-lock-coverage.test.cjs && node tests/admin-lock-heartbeat.test.cjs && node tests/admin-lock-mandatory-acquisition.test.cjs && node tests/world-territory-overlap.test.cjs && node tests/world-special-regions.test.cjs && node tests/world-cultural-cross-border.test.cjs && node tests/world-map-layer-aggregation.test.cjs && node tests/world-cross-border-populations.test.cjs",
+    "test:sqlite": "node tests/run-sqlite-tests.cjs",
+    "test:all": "npm run test:static && npm run test:sqlite"
   },
   "devDependencies": {
     "wrangler": "4.176.0"
