@@ -1,6 +1,6 @@
 # Etapa 11 — Auditoria integral de requisitos versus código
 **Estado:** EM ANDAMENTO — primeira passada documental e estrutural  
-**Versão inspecionada:** 0.25.17  
+**Versão inspecionada:** 0.25.18  
 **Branch:** `feat/etapa-9-races-civilizations`  
 **Commit de referência no início desta execução:** `bbd066eca0ebd898e38e1f34b7e1add2750cbaf8`
 
@@ -146,3 +146,9 @@ A auditoria do inventário encontrou três testes Python/SQLite no diretório te
 Foi adicionado tests/run-sqlite-tests.cjs, que localiza Python 3 de forma multiplataforma (Windows: py -3 ou python; outros ambientes: python3 ou python) e executa explicitamente os três testes. O package.json agora oferece npm run test:sqlite e npm run test:all; o script test:static foi preservado para não mudar silenciosamente seu contrato existente.
 
 **Validação desta correção:** inspeção estática do executor e conferência do inventário. Não foi possível executar Node nativo nem Python/SQLite a partir deste ambiente de manutenção remota; portanto, a execução efetiva desses três testes continua pendente e deve ser feita na Etapa 12. O teste SQLite em memória também não substitui D1 real.
+
+
+## Correção 0.25.18 — cobertura dos caminhos alternativos de lock
+A revisão da própria matriz de testes de locks encontrou que o resolvedor central aceitava map_id do corpo para rotas de geração/avanço, mas a lista de regressão não exercitava todas essas rotas. Foram incluídos os caminhos de regiões, biomas, geração de biomas, lore, geração/avanço de economia e ecologia e criação de guerras, além das rotas já cobertas. O teste continua verificando que IDs persistidos prevalecem sobre map_id adulterado em rotas por ID e que operações de criação usam o mapa informado no payload.
+
+**Validação:** conferência do código e ampliação das asserções. A execução do arquivo CJS com Node nativo permanece pendente para a Etapa 12.
