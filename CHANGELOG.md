@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.25.15 — Ajustes finais da renovação de locks
+- Corrige a asserção de teste para refletir a cláusula `VALUES` usada na duração do lease.
+- Interface esclarece a renovação automática a cada quatro minutos e a expiração após fechamento/perda da sessão.
+
+
 ## v0.25.14 — Renovação automática das reservas administrativas
 - Reservas ativas no cliente são renovadas a cada quatro minutos e ao retornar à aba visível.
 - A renovação reutiliza a rota de aquisição, preserva o ID da reserva para o mesmo titular e não permite tomar reservas ativas de outro Mestre.
