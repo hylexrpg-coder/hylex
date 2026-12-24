@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.25.17 — Integração dos testes SQLite ao fluxo completo
+- Adiciona um executor multiplataforma para os três testes Python/SQLite existentes, usando py -3 ou python no Windows e python3 ou python em outros ambientes.
+- Adiciona npm run test:sqlite e npm run test:all, sem alterar o escopo atual de test:static.
+- Torna explícita a cobertura de migrações, exclusão em cascata, progresso de exploração e restrições de regiões especiais no fluxo completo de testes.
+
 ## v0.25.16 — Aquisição obrigatória de locks em mutações protegidas
 - A verificação central agora adquire automaticamente uma reserva quando o registro está livre e renova quando já pertence ao Mestre atual.
 - Uma mutação só prossegue após confirmar que o lock ativo pertence ao Mestre solicitante; reservas de outros Mestres continuam retornando 423.
