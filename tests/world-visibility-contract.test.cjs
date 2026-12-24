@@ -62,6 +62,12 @@ assert.equal(publicMapMeta.generator.scale,'planet','public map scale metadata m
 assert.equal(publicMapMeta.generator.boundary.length,3,'public map geometry must remain available to the renderer');
 assert.equal(publicMapMeta.physical.axial_tilt,23.4,'public physical map properties must remain available');
 assert.equal(publicMap.created_by,undefined,'map creator internals must not be serialized to players');
+const markerView=mapContext.worldPlayerMapMarkerView({id:'mk1',map_id:'m1',name:'Ruínas',category:'poi',x:.2,y:.7,description:'Ruínas antigas',linked_character_id:'private-character-id',created_at:'2026-01-01'});
+assert.equal(markerView.name,'Ruínas');
+assert.equal(markerView.x,.2);
+assert.equal(markerView.description,'Ruínas antigas');
+assert.equal(markerView.linked_character_id,undefined,'player marker payload must not reveal linked character internal IDs');
+assert.match(server,/markers:user\.role==='master'\?/,'markers must use role-aware serialization');
 const privateRegion={id:'r1',map_id:'m1',name:'Território',polygon_json:'[]',wealth:50,notes:'ANOTAÇÃO PRIVADA DO MESTRE',resources_text:'Ferro',government:'Conselho',currency:'Coroa'};
 const publicRegion=mapContext.worldPlayerMapRegionView(privateRegion);
 assert.equal(publicRegion.notes,undefined,'private territory notes must not be serialized to players');
