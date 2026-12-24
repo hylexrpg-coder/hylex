@@ -43,8 +43,10 @@ vm.runInContext(server.slice(start,end),context);
     assert.ok(queries.some(q=>q.sql.includes('FROM '+table)),path+' should query '+table);
   }
   const creationRoutes=[
+    '/api/world/regions','/api/world/biomes','/api/world/biomes/generate','/api/world/lore/generate',
+    '/api/world/economy/generate','/api/world/ecology/generate','/api/world/ecology/advance-cycle',
     '/api/world/populations','/api/world/cultural-regions','/api/world/special-regions',
-    '/api/world/civilizations','/api/world/settlements','/api/world/rune-networks',
+    '/api/world/civilizations','/api/world/settlements','/api/world/rune-networks','/api/world/wars',
     '/api/world/entities','/api/world/discoveries','/api/world/economy/advance-cycle',
     '/api/world/biomend/start','/api/world/political-relations','/api/world/territory-control',
     '/api/world/simulation/settings','/api/world/simulation/advance','/api/world/resources',
