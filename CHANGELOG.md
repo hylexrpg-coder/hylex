@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.16 — Aquisição obrigatória de locks em mutações protegidas
+- A verificação central agora adquire automaticamente uma reserva quando o registro está livre e renova quando já pertence ao Mestre atual.
+- Uma mutação só prossegue após confirmar que o lock ativo pertence ao Mestre solicitante; reservas de outros Mestres continuam retornando 423.
+- A aquisição automática é registrada na auditoria; reserva manual com heartbeat permanece disponível para sessões longas.
+- Adicionado teste de regressão para aquisição obrigatória e titularidade.
+
+
 ## v0.25.15 — Ajustes finais da renovação de locks
 - Corrige a asserção de teste para refletir a cláusula `VALUES` usada na duração do lease.
 - Interface esclarece a renovação automática a cada quatro minutos e a expiração após fechamento/perda da sessão.
