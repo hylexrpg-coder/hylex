@@ -1,6 +1,6 @@
 # Etapa 11 — Auditoria integral de requisitos versus código
 **Estado:** EM ANDAMENTO — primeira passada documental e estrutural  
-**Versão inspecionada:** 0.25.18  
+**Versão inspecionada:** 0.25.19  
 **Branch:** `feat/etapa-9-races-civilizations`  
 **Commit de referência no início desta execução:** `bbd066eca0ebd898e38e1f34b7e1add2750cbaf8`
 
@@ -152,3 +152,9 @@ Foi adicionado tests/run-sqlite-tests.cjs, que localiza Python 3 de forma multip
 A revisão da própria matriz de testes de locks encontrou que o resolvedor central aceitava map_id do corpo para rotas de geração/avanço, mas a lista de regressão não exercitava todas essas rotas. Foram incluídos os caminhos de regiões, biomas, geração de biomas, lore, geração/avanço de economia e ecologia e criação de guerras, além das rotas já cobertas. O teste continua verificando que IDs persistidos prevalecem sobre map_id adulterado em rotas por ID e que operações de criação usam o mapa informado no payload.
 
 **Validação:** conferência do código e ampliação das asserções. A execução do arquivo CJS com Node nativo permanece pendente para a Etapa 12.
+
+
+## Correção 0.25.19 — minimização de dados da API pública de mapas
+A auditoria da rota GET /api/world/maps encontrou duas projeções com SELECT * que eram devolvidas diretamente a jogadores: mapas (incluindo region_data_json com seed raiz/seeds de módulos e created_by) e territórios (incluindo notes administrativas). Foram criados os serializadores worldPlayerMapView e worldPlayerMapRegionView, usados apenas para jogadores. O Mestre continua recebendo os registros completos. Para preservar o renderizador público, a projeção de mapa mantém as propriedades físicas e somente os metadados geométricos necessários (kind, boundary e manual_geometry), removendo seeds e parâmetros internos de geração. A projeção de território omite notes, preservando os dados territoriais usados na exploração.
+
+**Regressões adicionadas:** world-visibility-contract.test.cjs verifica remoção de seeds/created_by/notas e preservação da geometria, propriedades físicas e campos territoriais públicos. **Validação desta execução:** inspeção estática das alterações e sintaxe dos testes não executada com Node nativo; a execução integral e a compatibilidade real com o renderizador permanecem pendentes da Etapa 12.
