@@ -936,9 +936,25 @@ function requirePlatformOwner(user) {
   return null;
 }
 async function adminEditLockError(env,user,targetType,targetId) {
-  const lock=await env.DB.prepare(`SELECT l.holder_user_id,u.display_name FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id
+  const existing=await env.DB.prepare(`SELECT l.id,l.holder_user_id,u.display_name FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id
     WHERE l.target_type=? AND l.target_id=? AND l.expires_at>datetime('now')`).bind(targetType,targetId).first();
-  if(lock&&lock.holder_user_id!==user?.id)return fail(`Este registro está reservado para edição por ${lock.display_name}. A reserva expira automaticamente.`,423);
+  if(existing&&existing.holder_user_id!==user?.id)return fail(`Este registro está reservado para edição por ${existing.display_name}. A reserva expira automaticamente.`,423);
+  const proposedId=uid(),token=uid();
+  await env.DB.prepare(`INSERT INTO hv_admin_edit_locks(id,target_type,target_id,holder_user_id,lock_token,expires_at)
+    VALUES(?,?,?,?,?,datetime('now','+12 minutes'))
+    ON CONFLICT(target_type,target_id) DO UPDATE SET
+      id=CASE WHEN hv_admin_edit_locks.holder_user_id=excluded.holder_user_id THEN hv_admin_edit_locks.id ELSE excluded.id END,
+      holder_user_id=excluded.holder_user_id,lock_token=excluded.lock_token,
+      expires_at=excluded.expires_at,updated_at=datetime('now')
+    WHERE hv_admin_edit_locks.expires_at<=datetime('now') OR hv_admin_edit_locks.holder_user_id=excluded.holder_user_id`)
+    .bind(proposedId,targetType,targetId,user.id,token).run();
+  const lock=await env.DB.prepare(`SELECT id,holder_user_id FROM hv_admin_edit_locks
+    WHERE target_type=? AND target_id=? AND expires_at>datetime('now')`).bind(targetType,targetId).first();
+  if(!lock||lock.holder_user_id!==user.id){
+    const holder=await env.DB.prepare('SELECT display_name FROM users WHERE id=?').bind(lock?.holder_user_id||'').first();
+    return fail(`Este registro está reservado para edição por ${holder?.display_name||'outro Mestre'}. A reserva expira automaticamente.`,423);
+  }
+  if(!existing)await audit(env,user,'admin_lock',lock.id,'admin_edit_lock_acquired',{targetType,targetId,expiresAt:'12 minutes'});
   return null;
 }
 
