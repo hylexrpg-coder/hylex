@@ -1,6 +1,6 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
-const state = { user: null, profile: null, preferences: {theme_key:'crimson',accent_color:'',ui_zoom:100}, page: 'dashboard', mode: localStorage.getItem('hylex.mode') === 'card' ? 'card' : 'scene', inventoryTargetCharacter: '', walletStatementUser: '', walletStatementPeriod: 'daily', walletStatementData: null, harexPayrollData: null, harexClosingData: null, academyUrl: '', bootstrapConfigured: false, mediaConfigured: false, schemaReady: null, missingTables: [], missingColumns: [], cardDetails: null, ruleFocus: null, ruleCategoryFocus: null, ruleEditId: null, ruleCategoryEditId: null, rulesCategories: [], canManageRules: false, players: [], characters: [], characterAbilities: [], inventoryItems: [], sceneList: [], rules: [], createdPlayerCredential: null, selectedPlayerId: '', playerDetailTab: 'profile', playerCardOwnershipId: '', playerDetail: null, raceSubraces: [], sceneProfileId: '', sceneProfileTab: 'profile', sceneItemDetailsId: '', inventoryItemDetailsId: '', showInventoryForm: false, showSceneCreateForm: false, showSubraceForm: false, showSecretForm: false, showCardCatalogForm: false, showCardOwnershipForm: false, showCardSkillSheetForm: false, showCardTreeForm:false, showCardTreeNodeForm:false, showCardTreeEdgeForm:false, selectedCardTreeId:'', petDetailsId: '', selectedWorldMapId:'', worldZoom:1, worldMarkerPicking:false, harexTargetPlayer:'', roleEditLockId:'' };
+const state = { user: null, profile: null, preferences: {theme_key:'crimson',accent_color:'',ui_zoom:100}, page: 'dashboard', mode: localStorage.getItem('hylex.mode') === 'card' ? 'card' : 'scene', inventoryTargetCharacter: '', walletStatementUser: '', walletStatementPeriod: 'daily', walletStatementData: null, harexPayrollData: null, harexClosingData: null, academyUrl: '', bootstrapConfigured: false, mediaConfigured: false, schemaReady: null, missingTables: [], missingColumns: [], cardDetails: null, ruleFocus: null, ruleCategoryFocus: null, ruleEditId: null, ruleCategoryEditId: null, rulesCategories: [], canManageRules: false, players: [], characters: [], characterAbilities: [], inventoryItems: [], sceneList: [], rules: [], createdPlayerCredential: null, selectedPlayerId: '', playerDetailTab: 'profile', playerCardOwnershipId: '', playerDetail: null, raceSubraces: [], sceneProfileId: '', sceneProfileTab: 'profile', sceneItemDetailsId: '', inventoryItemDetailsId: '', showInventoryForm: false, showSceneCreateForm: false, showSubraceForm: false, showSecretForm: false, showCardCatalogForm: false, showCardOwnershipForm: false, showCardSkillSheetForm: false, showCardTreeForm:false, showCardTreeNodeForm:false, showCardTreeEdgeForm:false, selectedCardTreeId:'', petDetailsId: '', selectedWorldMapId:'', worldZoom:1, worldMarkerPicking:false, harexTargetPlayer:'', roleEditLockId:'', adminLocks:[] };
 let worldExplorerController = null;
 let worldPreparedGeneration = null;
 
@@ -43,6 +43,35 @@ async function api(path, options = {}) {
   try { return await request; }
   finally { if (cacheable && API_GET_FLIGHTS.get(path) === request) API_GET_FLIGHTS.delete(path); }
 }
+function trackAdminLock(lock){
+  if(!lock?.id||!lock.target_type||!lock.target_id)return;
+  state.adminLocks=state.adminLocks.filter(item=>!(item.target_type===lock.target_type&&item.target_id===lock.target_id));
+  state.adminLocks.push({id:lock.id,target_type:lock.target_type,target_id:lock.target_id});
+}
+function untrackAdminLock(lockId){state.adminLocks=state.adminLocks.filter(item=>item.id!==lockId);}
+let adminLockRenewalBusy=false;
+async function renewTrackedAdminLocks(){
+  if(adminLockRenewalBusy||document.visibilityState==='hidden'||!state.user||state.user.role!=='master'||!state.adminLocks.length)return;
+  adminLockRenewalBusy=true;
+  try{
+    for(const tracked of [...state.adminLocks]){
+      try{
+        const result=await api('/api/admin/edit-locks',{method:'POST',body:{target_type:tracked.target_type,target_id:tracked.target_id}});
+        const renewed=result.lock;
+        if(!renewed?.id)continue;
+        const current=state.adminLocks.find(item=>item.target_type===tracked.target_type&&item.target_id===tracked.target_id);
+        if(current){const previousId=current.id;current.id=renewed.id;if(state.roleEditLockId===previousId)state.roleEditLockId=renewed.id;}
+      }catch(error){
+        if(error.status===423||error.status===404){
+          untrackAdminLock(tracked.id);
+          if(state.roleEditLockId===tracked.id){state.roleEditLockId='';state.editRoleId='';toast('Sua reserva expirou ou foi perdida para outro Mestre. Reabra a edição antes de salvar.',true);}
+        }
+      }
+    }
+  }finally{adminLockRenewalBusy=false;}
+}
+setInterval(renewTrackedAdminLocks,4*60*1000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')renewTrackedAdminLocks();});
 const THEME_ACCENTS = {crimson:'#ed355d',dark:'#aa8cff',violet:'#9569ed',blue:'#438ee8',cyan:'#22b8c8',red:'#de5864',gold:'#c6a15b',green:'#35a979'};
 function hexRgb(hex) { const h=String(hex||'').replace('#',''); if(!/^[0-9a-f]{6}$/i.test(h)) return '149,105,237'; return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16)).join(','); }
 function relativeLuminance(hex) {
@@ -2071,12 +2100,12 @@ document.addEventListener('click', async event => {
   const rejectSheet=event.target.closest('[data-reject-sheet-request]');if(rejectSheet){try{await api(`/api/admin/card-skill-sheet-requests/${encodeURIComponent(rejectSheet.dataset.rejectSheetRequest)}`,{method:'PATCH',body:{status:'rejected'}});toast('Pedido recusado.');loadPage();}catch(e){toast(e.message,true);}return;}
   const gedoAccept=event.target.closest('[data-gedo-accept]');if(gedoAccept){try{await api(`/api/admin/card-gedo-orders/${encodeURIComponent(gedoAccept.dataset.gedoAccept)}/accept`,{method:'POST',body:{}});toast('Pedido assumido por você.');loadPage();}catch(e){toast(e.message,true);}return;}
   const roleHistory=event.target.closest('[data-role-history]');if(roleHistory){try{const data=await api(`/api/admin/roles/${encodeURIComponent(roleHistory.dataset.roleHistory)}/history`);state.roleHistory=data.history||[];state.roleHistoryRoleId=roleHistory.dataset.roleHistory;loadPage();}catch(e){toast(e.message,true);}return;}
-  const roleEdit=event.target.closest('[data-role-edit]');if(roleEdit){try{const result=await api('/api/admin/edit-locks',{method:'POST',body:{target_type:'role',target_id:roleEdit.dataset.roleEdit}});state.roleEditLockId=result.lock?.id||'';state.editRoleId=roleEdit.dataset.roleEdit;loadPage();}catch(e){toast(e.message,true);}return;}
-  if(event.target.closest('[data-role-edit-cancel]')){try{if(state.roleEditLockId)await api(`/api/admin/edit-locks/${encodeURIComponent(state.roleEditLockId)}`,{method:'DELETE'});}catch{}state.roleEditLockId='';state.editRoleId='';loadPage();return;}
+  const roleEdit=event.target.closest('[data-role-edit]');if(roleEdit){try{const result=await api('/api/admin/edit-locks',{method:'POST',body:{target_type:'role',target_id:roleEdit.dataset.roleEdit}});state.roleEditLockId=result.lock?.id||'';trackAdminLock(result.lock);state.editRoleId=roleEdit.dataset.roleEdit;loadPage();}catch(e){toast(e.message,true);}return;}
+  if(event.target.closest('[data-role-edit-cancel]')){try{if(state.roleEditLockId){await api(`/api/admin/edit-locks/${encodeURIComponent(state.roleEditLockId)}`,{method:'DELETE'});untrackAdminLock(state.roleEditLockId);}}catch{}state.roleEditLockId='';state.editRoleId='';loadPage();return;}
   const platformAdminRemove=event.target.closest('[data-platform-admin-remove]');if(platformAdminRemove){if(!confirm('Remover o acesso administrativo desta conta? A conta continuará existindo como jogador.'))return;try{await api(`/api/admin/platform-admins/${encodeURIComponent(platformAdminRemove.dataset.platformAdminRemove)}`,{method:'DELETE'});toast('Acesso de Mestre removido.');loadPage();}catch(e){toast(e.message,true);}return;}
   const platformAdminToggle=event.target.closest('[data-platform-admin-toggle]');if(platformAdminToggle){const next=platformAdminToggle.dataset.nextStatus;try{await api(`/api/admin/platform-admins/${encodeURIComponent(platformAdminToggle.dataset.platformAdminToggle)}`,{method:'PATCH',body:{status:next}});toast(next==='active'?'Acesso de Mestre reativado.':'Acesso de Mestre suspenso.');loadPage();}catch(e){toast(e.message,true);}return;}
-  const adminLockRelease=event.target.closest('[data-admin-lock-release]');if(adminLockRelease){try{await api(`/api/admin/edit-locks/${encodeURIComponent(adminLockRelease.dataset.adminLockRelease)}`,{method:'DELETE'});toast('Reserva de edição liberada.');loadPage();}catch(e){toast(e.message,true);}return;}
-  const adminRevert=event.target.closest('[data-admin-revert]');if(adminRevert){if(!confirm('Reverter esta alteração? A operação só será concluída se o registro ainda estiver exatamente no estado salvo pelo snapshot.'))return;let lockId='';try{const lock=await api('/api/admin/edit-locks',{method:'POST',body:{target_type:adminRevert.dataset.targetType,target_id:adminRevert.dataset.targetId}});lockId=lock.lock?.id||'';await api(`/api/admin/change-sets/${encodeURIComponent(adminRevert.dataset.adminRevert)}/revert`,{method:'POST',body:{}});toast('Alteração revertida e registrada na auditoria.');loadPage();}catch(e){toast(e.message,true);}finally{if(lockId){try{await api(`/api/admin/edit-locks/${encodeURIComponent(lockId)}`,{method:'DELETE'});}catch{}}}return;}
+  const adminLockRelease=event.target.closest('[data-admin-lock-release]');if(adminLockRelease){try{await api(`/api/admin/edit-locks/${encodeURIComponent(adminLockRelease.dataset.adminLockRelease)}`,{method:'DELETE'});untrackAdminLock(adminLockRelease.dataset.adminLockRelease);toast('Reserva de edição liberada.');loadPage();}catch(e){toast(e.message,true);}return;}
+  const adminRevert=event.target.closest('[data-admin-revert]');if(adminRevert){if(!confirm('Reverter esta alteração? A operação só será concluída se o registro ainda estiver exatamente no estado salvo pelo snapshot.'))return;let lockId='';try{const lock=await api('/api/admin/edit-locks',{method:'POST',body:{target_type:adminRevert.dataset.targetType,target_id:adminRevert.dataset.targetId}});lockId=lock.lock?.id||'';trackAdminLock(lock.lock);await api(`/api/admin/change-sets/${encodeURIComponent(adminRevert.dataset.adminRevert)}/revert`,{method:'POST',body:{}});toast('Alteração revertida e registrada na auditoria.');loadPage();}catch(e){toast(e.message,true);}finally{if(lockId){try{await api(`/api/admin/edit-locks/${encodeURIComponent(lockId)}`,{method:'DELETE'});}catch{}untrackAdminLock(lockId);}}return;}
   const teamRemove=event.target.closest('[data-team-remove-member]');if(teamRemove){const [teamId,userId]=teamRemove.dataset.teamRemoveMember.split('|');try{await api(`/api/admin/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,{method:'DELETE'});toast('Membro removido da equipe.');loadPage();}catch(e){toast(e.message,true);}return;}
   const unassign=event.target.closest('[data-role-unassign]');if(unassign){try{await api(`/api/admin/role-assignments/${encodeURIComponent(unassign.dataset.roleUnassign)}`,{method:'DELETE'});toast('Vínculo removido da conta.');loadPage();}catch(e){toast(e.message,true);}return;}
   const roleDelete=event.target.closest('[data-role-delete]');if(roleDelete){if(!confirm('Excluir este cargo?'))return;try{await api(`/api/admin/roles/${encodeURIComponent(roleDelete.dataset.roleDelete)}`,{method:'DELETE'});toast('Cargo excluído.');loadPage();}catch(e){toast(e.message,true);}return;}
@@ -2402,7 +2431,7 @@ document.addEventListener('submit', async event => {
       await api('/api/admin/platform-admins',{method:'POST',body:values});toast('Mestre adicionado à administração compartilhada.');loadPage();return;
     }
     if(form.getAttribute('id')==='admin-lock-form'){
-      const result=await api('/api/admin/edit-locks',{method:'POST',body:values});toast(`Registro reservado até ${fmtDate(result.lock?.expires_at)}.`);loadPage();return;
+      const result=await api('/api/admin/edit-locks',{method:'POST',body:values});trackAdminLock(result.lock);toast(`Registro reservado até ${fmtDate(result.lock?.expires_at)}. A reserva será renovada enquanto esta aba estiver ativa.`);loadPage();return;
     }
     if(form.getAttribute('id')==='central-role-form'){
       values.daily_salary=Number(values.daily_salary||0);values.hierarchy_order=Number(values.hierarchy_order||999);values.stack_salary=form.elements.stack_salary.checked;
@@ -2449,7 +2478,7 @@ document.addEventListener('submit', async event => {
     }
     if(form.getAttribute('id')==='central-role-edit-form'){
       const id=values.id;delete values.id;values.stack_salary=form.elements.stack_salary.checked;values.active=form.elements.active.checked;values.hierarchy_order=Number(values.hierarchy_order||999);values.daily_salary=Number(values.daily_salary||0);
-      await api(`/api/admin/roles/${encodeURIComponent(id)}`,{method:'PATCH',body:values});try{if(state.roleEditLockId)await api(`/api/admin/edit-locks/${encodeURIComponent(state.roleEditLockId)}`,{method:'DELETE'});}catch{}state.roleEditLockId='';state.editRoleId='';toast('Cargo atualizado; alteração registrada na auditoria.');loadPage();return;
+      await api(`/api/admin/roles/${encodeURIComponent(id)}`,{method:'PATCH',body:values});try{if(state.roleEditLockId){await api(`/api/admin/edit-locks/${encodeURIComponent(state.roleEditLockId)}`,{method:'DELETE'});untrackAdminLock(state.roleEditLockId);}}catch{}state.roleEditLockId='';state.editRoleId='';toast('Cargo atualizado; alteração registrada na auditoria.');loadPage();return;
     }
     if(form.getAttribute('id')==='setup-form'){
       await api('/api/setup',{method:'POST',body:values});toast('Conta de Mestre criada. Faça login.');renderLogin();return;
