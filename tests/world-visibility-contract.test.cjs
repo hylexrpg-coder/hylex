@@ -46,4 +46,27 @@ assert.ok(server.includes("status:d.status,visibility:'public',x:d.x,y:d.y"),'di
 assert.ok(server.includes("allowedNetworks.filter(n=>n.visibility==='public')"),'rune nodes must not expose locations for hinted networks');
 assert.doesNotMatch(server,/visibility:'hinted',x:[a-z]\.x,y:[a-z]\.y/,'no hinted layer may pass through exact x/y coordinates');
 
+
+const mapHelpersStart=server.indexOf('function worldPlayerMapView(');
+const mapHelpersEnd=server.indexOf('function worldSeedRandom(',mapHelpersStart);
+assert(mapHelpersStart>=0&&mapHelpersEnd>mapHelpersStart,'public map serializers must exist');
+const mapContext={};vm.createContext(mapContext);
+vm.runInContext(server.slice(mapHelpersStart,mapHelpersEnd),mapContext);
+const privateMap={id:'m1',parent_id:null,name:'Mundo',level:'world',style:'illustrated',description:'Mapa público',image_url:'',sort_order:0,created_by:'master-secret',region_data_json:JSON.stringify({generator:{kind:'world',seed:'PRIVATE-SEED',module_seeds:{climate:'PRIVATE-MODULE-SEED'},density:'high',boundary:[{x:0,y:0},{x:1,y:0},{x:1,y:1}]},physical:{axial_tilt:23.4}})};
+const publicMap=mapContext.worldPlayerMapView(privateMap);
+const publicMapMeta=JSON.parse(publicMap.region_data_json);
+assert.equal(publicMap.id,'m1');
+assert.equal(publicMapMeta.generator.seed,undefined,'player map metadata must not reveal the generation seed');
+assert.equal(publicMapMeta.generator.module_seeds,undefined,'player map metadata must not reveal module seeds');
+assert.equal(publicMapMeta.generator.boundary.length,3,'public map geometry must remain available to the renderer');
+assert.equal(publicMapMeta.physical.axial_tilt,23.4,'public physical map properties must remain available');
+assert.equal(publicMap.created_by,undefined,'map creator internals must not be serialized to players');
+const privateRegion={id:'r1',map_id:'m1',name:'Território',polygon_json:'[]',wealth:50,notes:'ANOTAÇÃO PRIVADA DO MESTRE',resources_text:'Ferro',government:'Conselho',currency:'Coroa'};
+const publicRegion=mapContext.worldPlayerMapRegionView(privateRegion);
+assert.equal(publicRegion.notes,undefined,'private territory notes must not be serialized to players');
+assert.equal(publicRegion.resources_text,'Ferro','public territory resources must remain available');
+assert.equal(publicRegion.government,'Conselho','public territory government must remain available');
+assert.match(server,/const responseMaps=user\.role==='master'\?/,'map list must use role-aware serialization');
+assert.match(server,/const responseRegions=user\.role==='master'\?/,'territories must use role-aware serialization');
+
 console.log('world-visibility-contract: hinted payloads sanitized.');
