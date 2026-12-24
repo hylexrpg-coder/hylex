@@ -1,6 +1,6 @@
 # Etapa 11 — Auditoria integral de requisitos versus código
 **Estado:** EM ANDAMENTO — primeira passada documental e estrutural  
-**Versão inspecionada:** 0.25.19  
+**Versão inspecionada:** 0.25.20  
 **Branch:** `feat/etapa-9-races-civilizations`  
 **Commit de referência no início desta execução:** `bbd066eca0ebd898e38e1f34b7e1add2750cbaf8`
 
@@ -155,6 +155,10 @@ A revisão da própria matriz de testes de locks encontrou que o resolvedor cent
 
 
 ## Correção 0.25.19 — minimização de dados da API pública de mapas
-A auditoria da rota GET /api/world/maps encontrou duas projeções com SELECT * que eram devolvidas diretamente a jogadores: mapas (incluindo region_data_json com seed raiz/seeds de módulos e created_by) e territórios (incluindo notes administrativas). Foram criados os serializadores worldPlayerMapView e worldPlayerMapRegionView, usados apenas para jogadores. O Mestre continua recebendo os registros completos. Para preservar o renderizador público, a projeção de mapa mantém as propriedades físicas e somente os metadados geométricos necessários (kind, boundary e manual_geometry), removendo seeds e parâmetros internos de geração. A projeção de território omite notes, preservando os dados territoriais usados na exploração.
+A auditoria da rota GET /api/world/maps encontrou duas projeções com SELECT * que eram devolvidas diretamente a jogadores: mapas (incluindo region_data_json com seed raiz/seeds de módulos e created_by) e territórios (incluindo notes administrativas). Foram criados os serializadores worldPlayerMapView e worldPlayerMapRegionView, usados apenas para jogadores. O Mestre continua recebendo os registros completos. Para preservar o renderizador público, a projeção de mapa mantém as propriedades físicas e somente os metadados geométricos necessários (kind, boundary e manual_geometry), removendo seeds internas por módulo e parâmetros administrativos. A seed raiz, escala, rótulo de escala e extensão são preservados porque já compõem a identificação pública do mapa e são usados pela cartografia determinística. A projeção de território omite notes, preservando os dados territoriais usados na exploração.
 
 **Regressões adicionadas:** world-visibility-contract.test.cjs verifica remoção de seeds/created_by/notas e preservação da geometria, propriedades físicas e campos territoriais públicos. **Validação desta execução:** inspeção estática das alterações e sintaxe dos testes não executada com Node nativo; a execução integral e a compatibilidade real com o renderizador permanecem pendentes da Etapa 12.
+
+
+## Ajuste 0.25.20 — compatibilidade com a cartografia pública
+A inspeção dos consumidores frontend mostrou que a seed raiz é usada na cartografia determinística e exibida no cabeçalho do mapa; escala, rótulo e extensão também controlam informações visíveis e a identificação do nível geográfico. A projeção pública foi ajustada para manter esses campos, além de boundary e physical, enquanto continua omitindo module_seeds e metadados administrativos. O teste de contrato agora protege explicitamente essa compatibilidade.
