@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.25.18 — Cobertura ampliada dos caminhos de lock por mapa
+- Amplia a regressão do resolvedor para rotas de criação/geração de regiões, biomas, lore, economia, ecologia e guerras que recebem map_id no corpo.
+- Verifica também as rotas de avanço de ciclo ecológico e geração de biomas, evitando que a cobertura se limite às rotas de CRUD mais comuns.
+
 ## v0.25.17 — Integração dos testes SQLite ao fluxo completo
 - Adiciona um executor multiplataforma para os três testes Python/SQLite existentes, usando py -3 ou python no Windows e python3 ou python em outros ambientes.
 - Adiciona npm run test:sqlite e npm run test:all, sem alterar o escopo atual de test:static.
