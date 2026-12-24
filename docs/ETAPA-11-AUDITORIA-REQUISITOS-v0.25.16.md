@@ -131,3 +131,10 @@ O teste de lease foi alinhado à forma real do SQL (`VALUES(..., datetime('now',
 A auditoria identificou que `adminEditLockError` apenas consultava conflitos: se não existisse reserva, a mutação prosseguia sem adquirir uma. Isso deixava uma janela em que Mestres poderiam alterar simultaneamente o mesmo alvo sem que o sistema tivesse um titular de reserva. O guard central agora faz aquisição atômica via `INSERT ... ON CONFLICT ... WHERE` quando o alvo está livre, renova a reserva se o titular já for o Mestre atual e bloqueia com HTTP 423 se a reserva pertencer a outro Mestre. A aquisição automática gera evento de auditoria. A mudança cobre os handlers que já passam pelo guard, incluindo a proteção central das mutações de camadas do Hylex World. A exclusão de árvores de mapas mantém sua verificação própria dentro do batch D1.
 
 A interface explica que mutações protegidas adquirem a reserva automaticamente ao salvar e que a reserva manual com heartbeat é adequada para edições longas. O teste `admin-lock-mandatory-acquisition.test.cjs` verifica aquisição, renovação, bloqueio de outro titular e auditoria. O contrato transacional real e as disputas concorrentes continuam pendentes para a Etapa 12.
+
+
+## Verificação adicional após a correção de aquisição obrigatória
+- Worker e frontend: sintaxe OK em V8 isolado.
+- Harnesses V8 dos contratos de heartbeat, aquisição obrigatória, cobertura de locks administrativos e reversão de snapshots: PASS.
+- Harness dedicado do guard central simulou Mestre A adquirindo, Mestre B recebendo 423 e Mestre A renovando a mesma reserva sem trocar o ID; houve um único evento de aquisição auditado.
+- Os 22 testes `.cjs` estão registrados em `test:static`, mas a suíte não foi executada por Node nativo nesta etapa. D1/Worker runtime, concorrência real e navegador permanecem pendentes.
