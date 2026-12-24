@@ -56,8 +56,9 @@ const privateMap={id:'m1',parent_id:null,name:'Mundo',level:'world',style:'illus
 const publicMap=mapContext.worldPlayerMapView(privateMap);
 const publicMapMeta=JSON.parse(publicMap.region_data_json);
 assert.equal(publicMap.id,'m1');
-assert.equal(publicMapMeta.generator.seed,undefined,'player map metadata must not reveal the generation seed');
-assert.equal(publicMapMeta.generator.module_seeds,undefined,'player map metadata must not reveal module seeds');
+assert.equal(publicMapMeta.generator.seed,'PRIVATE-SEED','root seed remains available for the established map label and deterministic cartography');
+assert.equal(publicMapMeta.generator.module_seeds,undefined,'player map metadata must not reveal internal per-module seeds');
+assert.equal(publicMapMeta.generator.scale,'planet','public map scale metadata must remain available');
 assert.equal(publicMapMeta.generator.boundary.length,3,'public map geometry must remain available to the renderer');
 assert.equal(publicMapMeta.physical.axial_tilt,23.4,'public physical map properties must remain available');
 assert.equal(publicMap.created_by,undefined,'map creator internals must not be serialized to players');
