@@ -1,6 +1,6 @@
 # Etapa 11 — Auditoria integral de requisitos versus código
 **Estado:** EM ANDAMENTO — primeira passada documental e estrutural  
-**Versão inspecionada:** 0.25.16  
+**Versão inspecionada:** 0.25.17  
 **Branch:** `feat/etapa-9-races-civilizations`  
 **Commit de referência no início desta execução:** `bbd066eca0ebd898e38e1f34b7e1add2750cbaf8`
 
@@ -138,3 +138,11 @@ A interface explica que mutações protegidas adquirem a reserva automaticamente
 - Harnesses V8 dos contratos de heartbeat, aquisição obrigatória, cobertura de locks administrativos e reversão de snapshots: PASS.
 - Harness dedicado do guard central simulou Mestre A adquirindo, Mestre B recebendo 423 e Mestre A renovando a mesma reserva sem trocar o ID; houve um único evento de aquisição auditado.
 - Os 22 testes `.cjs` estão registrados em `test:static`, mas a suíte não foi executada por Node nativo nesta etapa. D1/Worker runtime, concorrência real e navegador permanecem pendentes.
+
+
+## Correção 0.25.17 — testes SQLite fora do fluxo npm
+A auditoria do inventário encontrou três testes Python/SQLite no diretório tests/ que não eram chamados por nenhum script do package.json: world-exploration-progress.test.py, world-map-delete.test.py e world-special-regions.test.py. Embora os 22 testes CJS estivessem registrados em test:static, esses contratos de migração, chaves estrangeiras, exclusão em cascata e progresso de exploração ficavam fora do fluxo npm.
+
+Foi adicionado tests/run-sqlite-tests.cjs, que localiza Python 3 de forma multiplataforma (Windows: py -3 ou python; outros ambientes: python3 ou python) e executa explicitamente os três testes. O package.json agora oferece npm run test:sqlite e npm run test:all; o script test:static foi preservado para não mudar silenciosamente seu contrato existente.
+
+**Validação desta correção:** inspeção estática do executor e conferência do inventário. Não foi possível executar Node nativo nem Python/SQLite a partir deste ambiente de manutenção remota; portanto, a execução efetiva desses três testes continua pendente e deve ser feita na Etapa 12. O teste SQLite em memória também não substitui D1 real.
