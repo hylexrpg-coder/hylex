@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.20 — Preservação do contrato visual dos mapas públicos
+- Ajusta a projeção pública para preservar a seed raiz, escala, rótulo de escala e extensão já exibidos no mapa e usados na cartografia determinística.
+- Continua removendo seeds internas por módulo e campos administrativos de autoria; mantém geometria e propriedades físicas públicas.
+- Amplia o teste para garantir que a sanitização não remova metadados necessários ao renderizador.
+
+
+
 ## v0.25.19 — Sanitização pública de mapas e territórios
 - Jogadores recebem uma projeção pública dos mapas, sem identificadores internos de autoria nem seeds raiz/de módulos; geometria de continente e propriedades físicas necessárias ao renderizador são preservadas.
 - A resposta pública de territórios deixa de incluir o campo administrativo notes, mantendo atributos territoriais usados pela exploração.
