@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const server=fs.readFileSync('src/index.js','utf8');
+const start=server.indexOf('async function adminEditLockError(');
+const end=server.indexOf('async function adminEditLockOwnedError(',start);
+assert(start>=0&&end>start,'central edit lock guard should exist');
+const guard=server.slice(start,end);
+assert.match(guard,/INSERT INTO hv_admin_edit_locks/,'protected mutations must automatically acquire a lock when none exists');
+assert.match(guard,/ON CONFLICT\(target_type,target_id\) DO UPDATE SET/,'same-owner mutations should renew an existing lock');
+assert.match(guard,/WHERE hv_admin_edit_locks\.expires_at<=datetime\('now'\) OR hv_admin_edit_locks\.holder_user_id=excluded\.holder_user_id/,'a competing Master must not replace an active reservation');
+assert.match(guard,/if\(!lock\|\|lock\.holder_user_id!==user\.id\)/,'a mutation must stop unless the current Master owns the resulting lock');
+assert.match(guard,/await audit\(env,user,'admin_lock',lock\.id,'admin_edit_lock_acquired'/,'automatic lock acquisition should be audited');
+console.log('admin-lock-mandatory-acquisition: protected mutations acquire or renew an owned lock.');
