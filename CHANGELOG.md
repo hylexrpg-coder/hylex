@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.14 — Renovação automática das reservas administrativas
+- Reservas ativas no cliente são renovadas a cada quatro minutos e ao retornar à aba visível.
+- A renovação reutiliza a rota de aquisição, preserva o ID da reserva para o mesmo titular e não permite tomar reservas ativas de outro Mestre.
+- Perda de reserva por conflito/expiração remove o acompanhamento local e avisa o Mestre que está editando.
+- Adicionado teste de regressão para duração, titularidade e renovação da reserva.
+
+
 ## v0.25.13 — Correção do alcance do teste de snapshots
 - Ajusta o teste de reversão para inspecionar todo o bloco de atualização do mapa até a criação do snapshot, sem truncar a verificação antes de `region_data_json`.
 
