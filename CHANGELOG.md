@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.21 — Sanitização dos marcadores públicos
+- A resposta de mapas para jogadores deixa de expor linked_character_id dos marcadores, preservando os campos usados pela visualização pública.
+- O Mestre continua recebendo o registro completo para administração.
+- Adiciona regressão para proteger o identificador interno do personagem associado.
+
+
+
 ## v0.25.20 — Preservação do contrato visual dos mapas públicos
 - Ajusta a projeção pública para preservar a seed raiz, escala, rótulo de escala e extensão já exibidos no mapa e usados na cartografia determinística.
 - Continua removendo seeds internas por módulo e campos administrativos de autoria; mantém geometria e propriedades físicas públicas.
