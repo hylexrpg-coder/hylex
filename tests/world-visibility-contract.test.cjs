@@ -52,7 +52,7 @@ const mapHelpersEnd=server.indexOf('function worldSeedRandom(',mapHelpersStart);
 assert(mapHelpersStart>=0&&mapHelpersEnd>mapHelpersStart,'public map serializers must exist');
 const mapContext={};vm.createContext(mapContext);
 vm.runInContext(server.slice(mapHelpersStart,mapHelpersEnd),mapContext);
-const privateMap={id:'m1',parent_id:null,name:'Mundo',level:'world',style:'illustrated',description:'Mapa público',image_url:'',sort_order:0,created_by:'master-secret',region_data_json:JSON.stringify({generator:{kind:'world',seed:'PRIVATE-SEED',module_seeds:{climate:'PRIVATE-MODULE-SEED'},density:'high',boundary:[{x:0,y:0},{x:1,y:0},{x:1,y:1}]},physical:{axial_tilt:23.4}})};
+const privateMap={id:'m1',parent_id:null,name:'Mundo',level:'world',style:'illustrated',description:'Mapa público',image_url:'',sort_order:0,created_by:'master-secret',region_data_json:JSON.stringify({generator:{kind:'world',seed:'PRIVATE-SEED',module_seeds:{climate:'PRIVATE-MODULE-SEED'},scale:'planet',density:'high',boundary:[{x:0,y:0},{x:1,y:0},{x:1,y:1}]},physical:{axial_tilt:23.4}})};
 const publicMap=mapContext.worldPlayerMapView(privateMap);
 const publicMapMeta=JSON.parse(publicMap.region_data_json);
 assert.equal(publicMap.id,'m1');
