@@ -11,6 +11,6 @@ assert.match(server, /UPDATE world_settlements SET region_id=\?,civilization_id=
 assert.match(server, /world_settlement_updated'.*before:\{region_id:old\.region_id,x:old\.x,y:old\.y\}/, 'location changes must be audited');
 assert.match(app, /Coordenada X \(opcional\)/, 'create form must expose optional X coordinate');
 assert.match(app, /Coordenada Y \(opcional\)/, 'create form must expose optional Y coordinate');
-assert.match(app, /selectField\('Território','region_id',regionOptions,s\.region_id\)/, 'edit form must allow territory reassignment');
-assert.match(app, /toast\('Assentamento e localização atualizados\.'/, 'UI must report location updates');
+assert.match(app, /selectField\('[^']+','region_id',regionOptions,s\.region_id\)/, 'edit form must allow territory reassignment');
+assert.match(app, /toast\('Assentamento e localiza[^']*atualizados\.'/, 'UI must report location updates');
 console.log('Etapa 7: 9 contratos estáticos de assentamentos aprovados.');

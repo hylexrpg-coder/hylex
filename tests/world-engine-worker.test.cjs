@@ -126,7 +126,11 @@ console.log('PHYSICAL:', Object.entries(result.physical || {})
     }
   }
   assert(result.physical.rivers.length > 0, `${density}: generated drainage network`);
-  assert.equal(result.physical.terrainModel, 'heightfield-geomorphology-v1', `${density}: terrain morphology model`);
+  assert.equal(result.physical.terrainModel, 'heightfield-geomorphology-v2-continuous-coast', `${density}: terrain morphology model`);
+  assert(Number.isFinite(result.physical.seaLevel) && result.physical.seaLevel > 0 && result.physical.seaLevel < 1, `${density}: normalized sea level is explicit for shared land and bathymetry sampling`);
+  assert(result.islands.every(island => (island.territories || []).length > 0), `${density}: every generated island has a natural geographic region`);
+  assert(result.islands.every(island => island.territories.every(region => String(region.name).startsWith('Regi?o natural de '))), `${density}: island regions are not mislabeled as political countries`);
+  for (const land of [...result.landmasses, ...result.islands]) { const covered=(land.territories||[]).reduce((sum,region)=>sum+Number(region.cellCount||0),0); assert(covered>=Number(land.areaCells||0), `${density}: geographic regions cover all land cells for ${land.name}`); }
   assert.equal(result.physical.climateModel, 'planetary-climate-v2', `${density}: climate model`);
   assert.equal(result.physical.climateParameters.seasons, 4, `${density}: four seasonal phases`);
   assert.equal(result.physical.climateParameters.oceanCurrentModel, 'wind-driven-coriolis-v1', `${density}: ocean current model`);

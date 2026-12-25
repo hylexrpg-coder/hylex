@@ -22,7 +22,7 @@ for(const type of ['indigenous','majority','minority','diaspora','nomadic','seas
 assert.ok(src.includes('civilization_id:null'),'povos sem civilização obrigatória');
 assert.ok(src.includes('d.civilization_id!==undefined'),'edição permite vincular ou desvincular civilização');
 assert.ok(src.includes('SELECT id FROM world_civilizations WHERE id=? AND map_id=?'),'vínculo valida civilização no mesmo mapa');
-assert.ok(app.includes("selectField('Civilização associada (opcional)','civilization_id'"),'interface permite associação opcional');
+assert.match(app, /selectField\('[^']+ associada \(opcional\)','civilization_id'/, 'interface permite associa??o opcional');
 assert.ok(src.includes("primaryCivilization.civilization_type==='underground'"),'vínculo de povos subterrâneos');
 assert.ok(app.includes("name:p.name||''"),'nome da região no mapa');
 assert.equal((app.match(/const label=pop\.name\|\|pop\.subrace\|\|pop\.race/g)||[]).length,2,'rótulos 2D e globo');

@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const app = fs.readFileSync('public/app.js', 'utf8');
+const styles = fs.readFileSync('public/styles.css', 'utf8');
 const css = fs.readFileSync('public/styles.css', 'utf8');
 const serverGenerator = fs.readFileSync('src/index.js', 'utf8');
 const climateWorker = fs.readFileSync('public/world-generator.worker.js', 'utf8');
@@ -130,3 +131,19 @@ assert.match(app, /Math\.max\(-1\.25,Math\.min\(1\.25,dx\*\.32\*16\.67\/elapsed\
 const geoNorm = (lon,lat) => ({x:(lon+180)/360,y:(90-lat)/180});
 const geoSphere = (lon,lat) => {const a=lon*Math.PI/180,b=lat*Math.PI/180,c=Math.cos(b);return{x:-c*Math.cos(a),y:Math.sin(b),z:c*Math.sin(a)};};
 for(const [lon,lat,expected] of [[0,0,{x:-1,y:0,z:0}],[-90,0,{x:0,y:0,z:-1}],[180,0,{x:1,y:0,z:0}],[0,90,{x:0,y:1,z:0}],[0,-90,{x:0,y:-1,z:0}]]){const p=geoSphere(lon,lat);for(const axis of ['x','y','z'])assert(Math.abs(p[axis]-expected[axis])<1e-9,`sphere projection ${lon},${lat} ${axis}`);const n=geoNorm(lon,lat);assert(Math.abs((n.x*360-180)-lon)<1e-9&&Math.abs((90-n.y*180)-lat)<1e-9,`map projection roundtrip ${lon},${lat}`);}
+
+assert.match(app, /function worldMapSphereUvToNormalized\(u,v\)/, 'Three.js sphere UVs must map through the canonical normalized longitude system');
+assert.match(app, /worldMapSphereUvToNormalized\(u,v\)/, 'geometry height sampling must use the same UV-to-geography conversion as its surface');
+assert.match(app, /texture\.wrapS=THREE\.RepeatWrapping;texture\.offset\.x=\.5/, 'planet albedo must use the half-turn UV offset that aligns equirectangular longitude with SphereGeometry');
+assert.match(app, /overlayTexture\.wrapS=THREE\.RepeatWrapping;overlayTexture\.offset\.x=\.5/, 'territorial overlays must share the same longitude UV offset as planet albedo');
+const sphereUvToNormalized = (u,v) => ({x:((u+.5)%1+1)%1,y:1-v});
+for (const [u,v,lon,lat] of [[0,.5,0,0],[.25,.5,90,0],[.5,.5,-180,0],[.75,.5,-90,0],[.25,1,90,90],[.25,0,90,-90]]) { const q=sphereUvToNormalized(u,v),g={longitude:q.x*360-180,latitude:90-q.y*180};assert(Math.abs(g.longitude-lon)<1e-9&&Math.abs(g.latitude-lat)<1e-9,`sphere UV ${u},${v} aligns to ${lon},${lat}`); }
+
+assert.match(app, /1\+\(h-seaLevel\)\*\.1/, 'globe land and bathymetry must share one continuous radial heightfield');
+assert.match(app, /worldMapSamplePhysical\(physicalTerrain,'slope',nx,ny\)/, 'fine terrain shading must use the generated slope raster');
+assert.match(styles, /@media\(max-width:760px\)\{\.world-map-explorer \.world-explorer-controls\{background:#102538/, 'mobile map controls must use a solid brighter surface instead of translucent stacking');
+assert.match(styles, /\.world-map-explorer \.world-control-btn\{background:#24465d;color:#f0f8fa/, 'mobile map options must retain readable contrast');
+
+assert.match(app, /function worldMapSamplePhysicalNearest\(grid,field,x,y\)/, 'categorical biome IDs must not be bilinearly blended');
+assert.match(app, /function worldMapBiomeColor\(code\)/, 'terrain texture must use the generated biome raster palette');
+assert.match(app, /tx=tx\*tx\*\(3-2\*tx\);ty=ty\*ty\*\(3-2\*ty\)/, 'elevation sampling must smooth cell interpolation without inventing new values');
