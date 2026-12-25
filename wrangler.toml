@@ -35,3 +35,16 @@ persist = true
 [observability.issue_detection]
 enabled = false
 # ...
+
+[previews]
+
+[previews.vars]
+ACADEMY_URL = "https://chat.whatsapp.com/FWF6Kq1H8rRKPKl6jAIrIV"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_id = "6528af25-6a5f-4e02-b7d2-d562819b921e"
+
+[[previews.r2_buckets]]
+binding = "MEDIA"
+bucket_name = "hylex-preview"
