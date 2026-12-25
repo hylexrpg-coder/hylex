@@ -3,7 +3,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(new URL('../public/app.js', `file://${__filename}`), 'utf8');
 const parserStart = source.indexOf('function worldParsePolygon(');
 const parserEnd = source.indexOf('\nfunction worldBiomeSvgMarkup', parserStart);
-const geoStart = source.indexOf('function worldMapFeatureGeo(config){');
+const geoStart = source.indexOf('function worldMapNormalizedToGeo(point){');
 const geoEnd = source.indexOf('\nfunction ensureWorldD3()', geoStart);
 if ([parserStart, parserEnd, geoStart, geoEnd].some(index => index < 0)) {
   throw new Error('Não foi possível localizar os helpers geográficos do Hylex Maps.');

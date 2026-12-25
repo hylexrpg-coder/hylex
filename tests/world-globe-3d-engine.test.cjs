@@ -23,7 +23,7 @@ assert.match(app, /Math\.min\(compactViewport\?1\.15:1\.5/, 'renderer pixel rati
 assert.match(app, /forceContextLoss\?\.\(\)/, 'failed initialization must release a pending WebGL context');
 assert.match(app, /view\.mode='map';canvas\.style\.opacity='1'/, 'failed 3D initialization must leave the 2D map usable');
 assert.match(app, /function startOrbitInertia\(/, 'globe orbit must have inertial damping');
-assert.match(app, /Math\.pow\(\.91,dt\)/, 'orbit inertia must decay over time');
+assert.match(app, /Math\.pow\(\.90,dt\)/, 'orbit inertia must decay over time');
 assert.match(app, /atmosphereGeometry\.dispose\(\)/, 'atmosphere GPU geometry must be disposed');
 assert.match(app, /starsGeo\.dispose\(\)/, 'starfield GPU geometry must be disposed');
 assert.match(css, /\.world-globe-webgl/, 'WebGL canvas must have a dedicated stage layer');
@@ -121,3 +121,12 @@ assert.match(app, /data-world-biome-toggle/, 'biomes must have an independent vi
 assert.match(app, /data-world-culture-toggle/, 'cultures must have an independent visibility control');
 assert.match(app, /data-world-region-toggle/, 'territories must have an independent visibility control');
 assert.ok(app.includes('pop.id===view.selectedPopulationId?Math.max(7,Math.min(100,pop.radius*1000)):0'), 'population influence radius must be shown only for the selected population');
+assert.match(app, /function worldMapNormalizedToGeo\(point\)/, 'normalized map coordinates must convert through canonical longitude and latitude');
+assert.match(app, /function worldMapGeoToNormalized\(longitude,latitude\)/, 'geographic coordinates must convert back to the normalized map');
+assert.match(app, /function worldMapGeoToSphere\(longitude,latitude,radius=1\)/, 'the globe must expose one canonical geographic-to-sphere transform');
+assert.match(app, /if\(view\.showRegions\)for\(const region of config\.regions\|\|\[\]\)/, '3D territory overlay must follow the same visibility setting as the 2D map');
+assert.match(app, /lastAt:ev\.timeStamp\|\|performance\.now\(\)/, 'globe drag velocity must be based on event timestamps');
+assert.match(app, /Math\.max\(-1\.25,Math\.min\(1\.25,dx\*\.32\*16\.67\/elapsed\)\)/, 'angular velocity must be capped and normalized to frame time');
+const geoNorm = (lon,lat) => ({x:(lon+180)/360,y:(90-lat)/180});
+const geoSphere = (lon,lat) => {const a=lon*Math.PI/180,b=lat*Math.PI/180,c=Math.cos(b);return{x:-c*Math.cos(a),y:Math.sin(b),z:c*Math.sin(a)};};
+for(const [lon,lat,expected] of [[0,0,{x:-1,y:0,z:0}],[-90,0,{x:0,y:0,z:-1}],[180,0,{x:1,y:0,z:0}],[0,90,{x:0,y:1,z:0}],[0,-90,{x:0,y:-1,z:0}]]){const p=geoSphere(lon,lat);for(const axis of ['x','y','z'])assert(Math.abs(p[axis]-expected[axis])<1e-9,`sphere projection ${lon},${lat} ${axis}`);const n=geoNorm(lon,lat);assert(Math.abs((n.x*360-180)-lon)<1e-9&&Math.abs((90-n.y*180)-lat)<1e-9,`map projection roundtrip ${lon},${lat}`);}
