@@ -24,7 +24,7 @@ assert.match(app, /Math\.min\(compactViewport\?1\.15:1\.5/, 'renderer pixel rati
 assert.match(app, /forceContextLoss\?\.\(\)/, 'failed initialization must release a pending WebGL context');
 assert.match(app, /view\.mode='map';canvas\.style\.opacity='1'/, 'failed 3D initialization must leave the 2D map usable');
 assert.match(app, /function startOrbitInertia\(/, 'globe orbit must have inertial damping');
-assert.match(app, /Math\.pow\(\.90,dt\)/, 'orbit inertia must decay over time');
+assert.match(app, /Math\.exp\(-5\.5\*dt\)/, 'orbit inertia must use time-based exponential damping independent of frame rate');
 assert.match(app, /atmosphereGeometry\.dispose\(\)/, 'atmosphere GPU geometry must be disposed');
 assert.match(app, /starsGeo\.dispose\(\)/, 'starfield GPU geometry must be disposed');
 assert.match(css, /\.world-globe-webgl/, 'WebGL canvas must have a dedicated stage layer');
@@ -127,7 +127,12 @@ assert.match(app, /function worldMapGeoToNormalized\(longitude,latitude\)/, 'geo
 assert.match(app, /function worldMapGeoToSphere\(longitude,latitude,radius=1\)/, 'the globe must expose one canonical geographic-to-sphere transform');
 assert.match(app, /if\(view\.showRegions\)for\(const region of config\.regions\|\|\[\]\)/, '3D territory overlay must follow the same visibility setting as the 2D map');
 assert.match(app, /lastAt:ev\.timeStamp\|\|performance\.now\(\)/, 'globe drag velocity must be based on event timestamps');
-assert.match(app, /Math\.max\(-1\.25,Math\.min\(1\.25,dx\*\.32\*16\.67\/elapsed\)\)/, 'angular velocity must be capped and normalized to frame time');
+assert.match(app, /Math\.max\(-90,Math\.min\(90,dx\*\.32\*1000\/elapsed\)\)/, 'angular velocity must be measured in degrees per second and capped');
+assert.match(app, /orbitVelocity\.x\*\.35\+sampleX\*\.65/, 'drag samples must be smoothed to prevent release spikes');
+assert.match(app, /globeScale:1\.22/, 'initial globe scale must use more of the available panel');
+assert.match(app, /if\(h===null\)\{h=physicalTerrain\?\.seaLevel\?\?\.44;\}/, 'missing physical elevation must stay at sea level instead of inventing procedural peaks');
+assert.ok(app.includes('PR\u00c9VIA PROCEDURAL') && app.includes('Territ\u00f3rios') && app.includes('Aumentar zoom'), 'primary map labels must retain UTF-8 Portuguese accents');
+assert.ok(!app.includes('\uFFFD'), 'frontend source must not contain replacement characters from damaged encoding');
 const geoNorm = (lon,lat) => ({x:(lon+180)/360,y:(90-lat)/180});
 const geoSphere = (lon,lat) => {const a=lon*Math.PI/180,b=lat*Math.PI/180,c=Math.cos(b);return{x:-c*Math.cos(a),y:Math.sin(b),z:c*Math.sin(a)};};
 for(const [lon,lat,expected] of [[0,0,{x:-1,y:0,z:0}],[-90,0,{x:0,y:0,z:-1}],[180,0,{x:1,y:0,z:0}],[0,90,{x:0,y:1,z:0}],[0,-90,{x:0,y:-1,z:0}]]){const p=geoSphere(lon,lat);for(const axis of ['x','y','z'])assert(Math.abs(p[axis]-expected[axis])<1e-9,`sphere projection ${lon},${lat} ${axis}`);const n=geoNorm(lon,lat);assert(Math.abs((n.x*360-180)-lon)<1e-9&&Math.abs((90-n.y*180)-lat)<1e-9,`map projection roundtrip ${lon},${lat}`);}
