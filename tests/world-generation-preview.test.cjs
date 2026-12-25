@@ -14,7 +14,7 @@ assert(previewRoute >= 0 && discardRoute > previewRoute && createRoute > discard
 
 const previewBlock = server.slice(previewRoute, discardRoute);
 assert(previewBlock.includes("requireRole(user,'master')"), 'only Masters may create previews');
-assert(previewBlock.indexOf('sha256(stableAdminJson(d.precomputedGeneration))') < previewBlock.indexOf('generateHylexWorld(d)'), 'hash original prepared payload before validator normalization');
+assert(previewBlock.indexOf('sha256(JSON.stringify(d.precomputedGeneration))') < previewBlock.indexOf('generateHylexWorld(d)'), 'hash original prepared payload before validator normalization');
 assert(previewBlock.includes("status='pending'"), 'preview must be persisted as pending');
 assert(previewBlock.includes("datetime('now','+30 minutes')"), 'preview must expire');
 assert(previewBlock.includes('created_by=?'), 'preview update must be owner-scoped');

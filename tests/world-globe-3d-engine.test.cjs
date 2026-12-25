@@ -116,3 +116,8 @@ assert.ok(currentSamples.every(value=>Number.isInteger(value.direction)&&value.d
 assert.match(serverGenerator, /compact:\[128,64\],standard:\[192,96\],vast:\[256,128\]/, 'all three density presets must retain their expected climate grid dimensions');
 
 console.log('Hylex Maps 3D engine and climate static contract tests passed.');
+assert.match(app, /showPopulations:false,showBiomes:true,showCultures:false,showRegions:true,showSpecialRegions:false/, 'dense influence overlays must start hidden while core geographic layers remain available');
+assert.match(app, /data-world-biome-toggle/, 'biomes must have an independent visibility control');
+assert.match(app, /data-world-culture-toggle/, 'cultures must have an independent visibility control');
+assert.match(app, /data-world-region-toggle/, 'territories must have an independent visibility control');
+assert.ok(app.includes('pop.id===view.selectedPopulationId?Math.max(7,Math.min(100,pop.radius*1000)):0'), 'population influence radius must be shown only for the selected population');
