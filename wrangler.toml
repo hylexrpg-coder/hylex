@@ -36,6 +36,7 @@ persist = true
 enabled = false
 # ...
 
+[previews]
 
 [previews.vars]
 ACADEMY_URL = "https://chat.whatsapp.com/FWF6Kq1H8rRKPKl6jAIrIV"
