@@ -25,6 +25,14 @@ async function api(path, options = {}) {
     if (options.body && typeof options.body !== 'string' && !isFormData) {
       opts.headers['content-type'] = 'application/json';
       opts.body = JSON.stringify(options.body);
+      const compressWorldRequest = ['/api/world/generator/preview', '/api/world/generator'].includes(path)
+        && Boolean(options.body.precomputedGeneration);
+      if (compressWorldRequest) {
+        if (typeof CompressionStream !== 'function') throw new Error('Este navegador não oferece compressão GZIP.');
+        const compressedStream = new Blob([opts.body]).stream().pipeThrough(new CompressionStream('gzip'));
+        opts.body = await new Response(compressedStream).arrayBuffer();
+        opts.headers['x-hylex-content-encoding'] = 'gzip';
+      }
     }
     const response = await fetch(path, opts);
     const data = await response.json().catch(() => ({}));
