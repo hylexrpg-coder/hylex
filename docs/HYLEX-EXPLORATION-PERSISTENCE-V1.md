@@ -28,3 +28,5 @@ O painel `Sistemas vivos do mundo` apresenta `Diário de exploração por person
 ## Compatibilidade
 
 Migration `0028_world_exploration_progress.sql` é aditiva. Nenhuma tabela antiga é removida, nenhuma tentativa antiga é migrada ou reescrita. Os registros anteriores permanecem consultáveis em `world_exploration_attempts`; o diário novo começa a acumular a partir da aplicação da migration.
+
+**Todas as migrations acumuladas são reservadas à Etapa 12. Não aplicar nem executar migrations antes dela.**

@@ -1,41 +1,51 @@
-# Hylex Planetary Climate v1 — Etapa 3
+# Hylex Planetary Climate v2 — Etapas 3 e 8
 
-## Objetivo
+## Estado implementado
 
-Produzir campos climáticos coerentes com a geografia física já gerada, para alimentar os próximos motores de biomas, povos e visualização.
+O gerador físico atual produz o modelo `planetary-climate-v2` no mesmo heightfield do terreno. A resolução segue a densidade do mundo: compact (128×64), standard (192×96) e vast (256×128).
 
-## Modelo
+## Entradas e fatores
 
-- Insolação média varia com latitude.
-- Inclinação axial padrão: 23,4° (parâmetro Earth-like nesta versão).
-- Quatro fases sazonais; hemisférios apresentam fases opostas.
-- Altitude reduz a temperatura.
-- Proximidade oceânica modera a amplitude sazonal.
-- Circulação zonal simplificada em três cinturões: alísios, ventos de oeste e ventos polares.
-- Vapor é reposto sobre oceanos e reduzido sobre terra; elevação local aumenta condensação, aproximando o efeito de chuva orográfica e sombra de chuva.
-- Precipitação, umidade e temperatura alimentam uma classe climática macro por célula.
+- Latitude e insolação zonal, incluindo polos.
+- Inclinação axial Earth-like fixa em 23,4°.
+- Quatro fases sazonais e inversão entre hemisférios.
+- Altitude e continentalidade.
+- Influência moderadora do oceano e efeito térmico aproximado das correntes costeiras.
+- Circulação zonal simplificada em três cinturões, transporte de vapor e ventos predominantes.
+- Elevação local, condensação orográfica e sombra de chuva aproximada.
+- Umidade e precipitação como campos distintos.
 
-## Campos físicos
+## Campos físicos persistidos
 
-Todos os rasters usam a mesma resolução do heightfield e são Base64.
+Todos os campos raster usam Base64 e a mesma grade física, exceto `seasonalTemperature`, que contém quatro planos consecutivos.
 
-- `temperature`: temperatura média anual normalizada (0–255).
-- `moisture`: disponibilidade relativa de umidade (0–255).
-- `precipitation`: precipitação relativa anual (0–255).
-- `seasonalAmplitude`: amplitude sazonal anual normalizada (0–255). As quatro fases são reconstruídas a partir da média anual, amplitude e hemisfério; não são armazenadas como quatro rasters independentes.
-- `windClimate`: byte compactado. Bits 7–6: setor/direção predominante; bits 5–3: intensidade aproximada (0–7); bits 2–0: classe climática (0 oceano, 1 tropical, 2 árido, 3 temperado, 4 continental, 5 polar, 6 alpino).
-- `climateModel`: `planetary-climate-v1`.
-- `climateParameters`: registra inclinação, número de fases e famílias de modelos usadas.
+- `temperature`: média anual normalizada (0–255).
+- `seasonalTemperature`: quatro planos de um byte por célula, na ordem primavera, verão, outono e inverno.
+- `seasonalAmplitude`: diferença normalizada entre a maior e a menor temperatura sazonal.
+- `moisture`: disponibilidade relativa de umidade.
+- `precipitation`: precipitação relativa anual.
+- `windClimate`: setor/direção predominante, intensidade compactada e classe climática macro.
+- `oceanCurrentDirection`: direção superficial codificada.
+- `oceanCurrentStrength`: intensidade relativa das correntes superficiais.
+- `climateModel`: `planetary-climate-v2`.
+- `climateParameters`: inclinação, ordem das estações, convenções de hemisfério e identificadores dos modelos.
 
-## Compatibilidade
+O envelope físico permanece na versão 8. Os campos v2 são validados no servidor e no Worker, preservando compatibilidade com rasters antigos sem esses campos.
 
-O envelope físico permanece na versão 8. Os novos campos são opcionais na validação para que mapas físicos já salvos continuem legíveis. Novas gerações usam metadados `HYLEX-WORLD-ENGINE-9`. Nenhuma migração D1 é necessária.
+## Visualização
+
+O Hylex Maps oferece camadas para temperatura média, primavera, verão, outono, inverno, precipitação, umidade, circulação dos ventos e correntes oceânicas. A legenda muda conforme a camada selecionada. Os rasters sazonais e de correntes são consumidos pelo renderizador 2D e pelo overlay do globo Three.js quando os campos estão presentes.
+
+## Métricas de bioma
+
+`worldClimateMetricsForPolygon` amostra deterministicamente o raster dentro do polígono e retorna classe climática, média térmica normalizada, precipitação, umidade, altitude, declividade, variabilidade sazonal e índice de transição. Esses valores são índices relativos 0–100; não são graus Celsius nem milímetros.
 
 ## Limitações conhecidas
 
-- É um modelo procedural heurístico, não um modelo meteorológico de circulação geral.
-- A inclinação axial é fixa em 23,4° nesta versão; parâmetros planetários configuráveis ficam para uma etapa posterior.
-- A circulação é zonal e simplificada; não resolve células atmosféricas completas, rotação planetária, topografia de ventos em 3D nem correntes oceânicas.
-- A sombra de chuva é aproximada por um percurso de umidade predominante, não por simulação atmosférica volumétrica.
-- As seis classes são macrozonas para orientar os biomas; não equivalem a uma classificação Köppen-Geiger completa.
-- A temperatura é normalizada, não expressa ainda em graus Celsius.
+- Modelo procedural heurístico; não é um modelo meteorológico de circulação geral.
+- Inclinação axial fixa em 23,4° nesta versão.
+- Circulação atmosférica simplificada e predominantemente zonal; não simula células atmosféricas volumétricas nem topografia de ventos 3D.
+- Correntes oceânicas superficiais são aproximações derivadas dos cinturões de vento e do efeito de Coriolis; não são uma simulação hidrodinâmica.
+- Transporte de umidade, chuva orográfica e sombra de chuva são proxies por percurso predominante, não simulação atmosférica volumétrica.
+- Métricas de bioma são normalizadas e classificatórias; não representam observações meteorológicas reais.
+- A inspeção visual final das camadas e legendas permanece reservada à Etapa 12.

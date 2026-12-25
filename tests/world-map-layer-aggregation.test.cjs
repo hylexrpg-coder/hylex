@@ -1,0 +1,13 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const app=fs.readFileSync('public/app.js','utf8');
+const server=fs.readFileSync('src/index.js','utf8');
+assert(app.includes('mapPopulations=[...(selectedData.populationRegions||[])]'),'selected map populations must be retained');
+assert(app.includes('mapPopulations.push(...(d.populationRegions||[]))'),'world overview must aggregate population regions from continent maps');
+assert(app.includes('mapCultures.push(...(d.culturalRegions||[]))'),'world overview must aggregate cultural regions');
+assert(app.includes('mapSpecialRegions.push(...(d.specialRegions||[]))'),'world overview must aggregate special regions');
+assert(app.includes("x.visibility==='hinted'"),'hinted discoveries returned by the API must appear as anonymized map clues');
+assert(app.includes('worldMapExplorerMarkup(current,selectedData.regions,mapRegions,mapMarkers,mapBiomes,mapPopulations,admin,mapCultures,mapSpecialRegions'),'all thematic overlays must reach the world renderer');
+assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,continentId,land'),'continent special regions must persist on the continent map so both continent and world views can load them');
+console.log('world-map-layer-aggregation: world overview receives all generated layers.');

@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const server=fs.readFileSync('src/index.js','utf8');
+const client=fs.readFileSync('public/app.js','utf8');
+const acquire=server.slice(server.indexOf("if(path==='/api/admin/edit-locks'&&method==='POST')"),server.indexOf("const adminLockMatch",server.indexOf("if(path==='/api/admin/edit-locks'&&method==='POST')")));
+assert.match(acquire,/VALUES\(\?,\?,\?,\?,\?,datetime\('now','\+12 minutes'\)\)/,'reservations should have a bounded lease');
+assert.match(acquire,/ON CONFLICT\(target_type,target_id\) DO UPDATE SET[\s\S]*id=CASE WHEN hv_admin_edit_locks\.holder_user_id=excluded\.holder_user_id THEN hv_admin_edit_locks\.id ELSE excluded\.id END/,'renewal by the same holder should preserve lock identity');
+assert.match(acquire,/WHERE hv_admin_edit_locks\.expires_at<=datetime\('now'\) OR hv_admin_edit_locks\.holder_user_id=excluded\.holder_user_id/,'another Master must not renew or take an unexpired lock');
+assert.match(client,/function trackAdminLock\(lock\)/,'client should track explicitly acquired locks');
+assert.match(client,/setInterval\(renewTrackedAdminLocks,4\*60\*1000\)/,'client should renew tracked locks before lease expiry');
+assert.match(client,/document\.addEventListener\('visibilitychange',[\s\S]*renewTrackedAdminLocks\(\)/,'client should renew immediately when returning to a visible tab');
+assert.match(client,/untrackAdminLock\(adminLockRelease\.dataset\.adminLockRelease\)/,'manual release should stop local renewal');
+assert.match(client,/trackAdminLock\(result\.lock\)/,'manual reservations should be tracked');
+assert.match(client,/trackAdminLock\(result\.lock\);state\.editRoleId/,'role edit reservations should be tracked');
+console.log('admin-lock-heartbeat: lease renewal and ownership contract covered.');

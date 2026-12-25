@@ -1,4 +1,271 @@
+# Changelog
+
+## v0.25.22 — Fechamento da auditoria remota da Etapa 11
+- Consolida o inventário do repositório, a matriz de requisitos, as classificações e as limitações conhecidas da auditoria.
+- Atualiza o roadmap com a cobertura atual: 31 migrations, 22 testes CJS e 3 testes Python/SQLite, integrados por test:all.
+- Registra como pendências da Etapa 12 somente verificações que exigem Node/Python nativos, D1/Worker real, navegador e inspeção visual.
+- Nenhuma lógica de produção ou migration foi alterada nesta versão documental.
+
+
+
+## v0.25.21 — Sanitização dos marcadores públicos
+- A resposta de mapas para jogadores deixa de expor linked_character_id dos marcadores, preservando os campos usados pela visualização pública.
+- O Mestre continua recebendo o registro completo para administração.
+- Adiciona regressão para proteger o identificador interno do personagem associado.
+
+
+
+## v0.25.20 — Preservação do contrato visual dos mapas públicos
+- Ajusta a projeção pública para preservar a seed raiz, escala, rótulo de escala e extensão já exibidos no mapa e usados na cartografia determinística.
+- Continua removendo seeds internas por módulo e campos administrativos de autoria; mantém geometria e propriedades físicas públicas.
+- Amplia o teste para garantir que a sanitização não remova metadados necessários ao renderizador.
+
+
+
+## v0.25.19 — Sanitização pública de mapas e territórios
+- Jogadores recebem uma projeção pública dos mapas, sem identificadores internos de autoria nem seeds raiz/de módulos; geometria de continente e propriedades físicas necessárias ao renderizador são preservadas.
+- A resposta pública de territórios deixa de incluir o campo administrativo notes, mantendo atributos territoriais usados pela exploração.
+- Adiciona regressões de serialização para impedir vazamento de seeds e notas privadas.
+
+
+
+## v0.25.18 — Cobertura ampliada dos caminhos de lock por mapa
+- Amplia a regressão do resolvedor para rotas de criação/geração de regiões, biomas, lore, economia, ecologia e guerras que recebem map_id no corpo.
+- Verifica também as rotas de avanço de ciclo ecológico e geração de biomas, evitando que a cobertura se limite às rotas de CRUD mais comuns.
+
+## v0.25.17 — Integração dos testes SQLite ao fluxo completo
+- Adiciona um executor multiplataforma para os três testes Python/SQLite existentes, usando py -3 ou python no Windows e python3 ou python em outros ambientes.
+- Adiciona npm run test:sqlite e npm run test:all, sem alterar o escopo atual de test:static.
+- Torna explícita a cobertura de migrações, exclusão em cascata, progresso de exploração e restrições de regiões especiais no fluxo completo de testes.
+
+## v0.25.16 — Aquisição obrigatória de locks em mutações protegidas
+- A verificação central agora adquire automaticamente uma reserva quando o registro está livre e renova quando já pertence ao Mestre atual.
+- Uma mutação só prossegue após confirmar que o lock ativo pertence ao Mestre solicitante; reservas de outros Mestres continuam retornando 423.
+- A aquisição automática é registrada na auditoria; reserva manual com heartbeat permanece disponível para sessões longas.
+- Adicionado teste de regressão para aquisição obrigatória e titularidade.
+
+
+## v0.25.15 — Ajustes finais da renovação de locks
+- Corrige a asserção de teste para refletir a cláusula `VALUES` usada na duração do lease.
+- Interface esclarece a renovação automática a cada quatro minutos e a expiração após fechamento/perda da sessão.
+
+
+## v0.25.14 — Renovação automática das reservas administrativas
+- Reservas ativas no cliente são renovadas a cada quatro minutos e ao retornar à aba visível.
+- A renovação reutiliza a rota de aquisição, preserva o ID da reserva para o mesmo titular e não permite tomar reservas ativas de outro Mestre.
+- Perda de reserva por conflito/expiração remove o acompanhamento local e avisa o Mestre que está editando.
+- Adicionado teste de regressão para duração, titularidade e renovação da reserva.
+
+
+## v0.25.13 — Correção do alcance do teste de snapshots
+- Ajusta o teste de reversão para inspecionar todo o bloco de atualização do mapa até a criação do snapshot, sem truncar a verificação antes de `region_data_json`.
+
+
+## v0.25.12 — Precisão do teste de privacidade de locks
+- Ajusta a regressão para inspecionar somente a consulta retornada ao cliente; o `lock_token` permanece armazenado internamente e usado na inserção, mas não é selecionado nas respostas.
+
+
+## v0.25.11 — Proteção do token das reservas administrativas
+- As respostas de listagem e aquisição de locks deixam de expor `lock_token`; retornam somente campos necessários à interface.
+- Texto da interface atualizado para refletir que snapshots de mapas restauram também `region_data_json`.
+- Teste estático verifica a ausência de `lock_token` nas respostas de lock.
+
+
+## v0.25.10 — Proteção de locks em upserts de cargos
+- Rotas de cadastro de cargos e de cargos salariais agora verificam a reserva quando o ID/nome resolve para um cargo existente.
+- Fecha o caminho de `INSERT ... ON CONFLICT DO UPDATE` que poderia editar um cargo sem passar pelo lock usado nas rotas PATCH/PUT.
+- Adicionadas asserções ao teste de cobertura administrativa.
+
+
+## v0.25.9 — Locks de conta e cargo em todas as operações administrativas
+- Edição do personagem de Cena e redefinição de senha agora respeitam a reserva da conta.
+- Concessão, suspensão e remoção de acesso de Mestre verificam o lock da conta afetada.
+- Atribuições e remoções de cargos, inclusive pela folha HAREX, verificam os locks da conta e do cargo.
+- Adicionado teste estático de cobertura das rotas administrativas de conta/cargo.
+
+
+## v0.25.8 — Cobertura das rotas de criação com lock de mapa
+- Amplia os testes de resolução do mapa para rotas administrativas de criação e simulação que recebem `map_id` no corpo.
+- Inclui populações, regiões culturais/especiais, civilizações, assentamentos, redes rúnicas, entidades, descobertas, economia, BioMend, política, controle territorial, simulação, recursos, recompensas, encontros e marcadores.
+
+
+## v0.25.7 — Reversão exige reserva ativa
+- A reversão de snapshots agora exige uma reserva ativa do mesmo alvo pertencente ao Mestre autenticado.
+- A validação continua bloqueando reservas pertencentes a outro Mestre e impede chamadas diretas de reversão sem adquirir o lock.
+- Adicionada regressão estática para a exigência de lock próprio e não expirado.
+
+
+## v0.25.6 — Validação do mapa proprietário nos locks
+- Prioriza o `map_id` persistido do registro ao validar mutações por ID, sem confiar em um `map_id` enviado pelo cliente.
+- Mantém o `map_id` do payload apenas para operações de criação/geração que ainda não possuem registro proprietário.
+- Amplia o teste de regressão para tentar adulterar o mapa enviado em operações de atualização/exclusão.
+
+
+## v0.25.5 — Reversão integral de mapas
+- Corrige a comparação dos snapshots de reversão para incluir `region_data_json`.
+- Restaura o contorno e os metadados geográficos ao reverter uma edição de mapa.
+- Adiciona teste estático para proteger o contrato de snapshot e restauração.
+
+
+## v0.25.4 — Locks administrativos abrangentes do Hylex Maps
+- Aplica automaticamente o lock `world_map` às mutações administrativas de camadas subordinadas, resolvendo o mapa pelo payload ou pelo registro alterado.
+- Abrange biomas, populações, culturas, regiões especiais, civilizações, assentamentos, redes rúnicas, entidades, descobertas, territórios, economia/ecologia, BioMend, política, guerras, recursos, recompensas, encontros e marcadores.
+- Preserva ações de jogador de coleta e exploração, que não são edição administrativa.
+- Adiciona teste estático de regressão para resolução do mapa e cobertura dos principais tipos de registro.
+
+
+## v0.25.3 — Privacidade espacial das pistas
+- Remove coordenadas exatas de entidades, povos, assentamentos e descobertas com visibilidade `hinted`.
+- Oculta polígonos de regiões especiais e culturais `hinted` nos payloads dos jogadores.
+- Não envia nós rúnicos com localização exata quando a rede é apenas `hinted`.
+- Amplia o contrato de regressão de visibilidade para cobrir essas camadas.
+
+
+## v0.25.2 — Auditoria da Etapa 11 (em andamento)
+- Corrige trabalhos BioMend vazios e a inicialização concorrente.
+- Sanitiza payloads `hinted` de entidades, perfis ecológicos, recursos, recompensas e descobertas.
+- Impede sobreposição/contensão de territórios no mesmo mapa, preservando fronteiras compartilhadas; cria/edita/exclui respeitando locks e auditoria.
+- Impede que a edição de um contorno continental expulse territórios existentes ou sobreponha continentes irmãos.
+- Corrige o escopo de seeds para distinguir territórios com o mesmo nome em continentes diferentes e aplica revisões aos módulos de lore no servidor.
+- Separa seeds efetivos de assentamentos, povos, civilizações, ecologia, culturas e descobertas; alinha dependências da interface com servidor/Worker.
+- Inclui povos transregionais independentes de país/civilização e culturas transregionais que podem atravessar fronteiras.
+- Gera regiões especiais com seed própria, camadas de prévia e persistência; a aprovação verifica fingerprint do lore.
+- A prévia agora apresenta povos, civilizações, culturas, assentamentos, entidades, descobertas e regiões especiais antes da aprovação.
+- Agrega camadas populacionais, culturais e especiais no mapa-múndi e exibe descobertas `hinted` como pistas.
+- Aprovação de mundos prepara o plano antes do claim e remove mundo parcial/reabre prévia se um lote D1 falhar.
+- Adiciona testes de regressão; `npm run test:static` contém 17 arquivos CJS, mas não foi executado com Node nativo nesta sessão.
+- Nenhuma migration aplicada, nenhum merge, deploy ou workflow executado.
+
+## v0.25.1 — Correções de validação e preparação das Etapas 10–12
+- Documenta a convenção canônica de coordenadas normalizadas para pontos e polígonos geográficos.
+- Corrige o padrão de teste dos três presets de densidade do globo.
+- Inclui os contratos de geração e geometria física no comando `npm run test:static`.
+- Registra as Etapas 11 (auditoria integral de requisitos versus código) e 12 (aplicação local e validação prática final).
+- Nenhuma migration foi aplicada e nenhuma implantação foi realizada.
+
+## v0.25.0 — Etapa 9: Raças, Povos e Civilizações
+- Distribuição populacional e áreas culturais recebem módulos de seed independentes de civilizações e assentamentos.
+- Geração considera múltiplos biomas e métricas climáticas/topográficas, com compatibilidade ambiental heurística.
+- Idiomas, crenças e tradições culturais têm seed própria e combinações variadas, sempre revisáveis pelo Mestre.
+- Amplia perfis de presença: povos originários, maiorias, minorias, diásporas, grupos nômades, sazonais e núcleos isolados.
+- Regiões populacionais são nomeadas e independem de cidades, assentamentos e fronteiras políticas.
+- Rótulos cartográficos exibem nomes próprios no mapa 2D e no globo.
+- Cadastro e edição permitem associar povos a civilizações, com validação de mapa; cartões civilizatórios mostram os povos vinculados sem expor relações ocultas.
+
+## v0.24.0 — Etapa 8: clima, biomas, ecossistemas e BioMend
+
+- Biomas recebem métricas climáticas/topográficas determinísticas e classificação inspirada em Köppen; seleção guiada pelos rasters do mundo.
+- Servidor e Worker validam os novos campos; cartões de bioma exibem métricas ambientais aos Mestres.
+- Simulação ecológica integra compatibilidade climática, umidade, sazonalidade e disponibilidade de recursos.
+- BioMend oferece diagnóstico retomável (12 biomas por lote), recomendações e aplicação somente após aprovação explícita do Mestre.
+- Migrations 0030 e 0031; testes de contrato adicionados. Validação Node/D1/visual fica para a Etapa 10.
+
+## v0.23.0 — Etapa 8 (parte 1): clima e biomas
+
+- Biomas passam a receber métricas climáticas e topográficas amostradas deterministicamente por polígono.
+- Classes climáticas inspiradas em Köppen orientam a seleção de presets nos mapas existentes.
+- Métricas de temperatura relativa, precipitação, umidade, altitude, declive, sazonalidade e heterogeneidade são persistidas e exibidas aos Mestres.
+- Servidor e Worker compartilham a mesma lógica de amostragem; migration 0030 adiciona os campos sem recriar dados.
+- Etapa 8 continua: BioMend e processamento ecológico retomável ainda pendentes.
+
+## v0.22.0 — Etapa 7: cidades e assentamentos
+
+- Cadastro de assentamentos com coordenadas geográficas normalizadas opcionais.
+- Validação no servidor para impedir pontos fora do território selecionado.
+- Edição de posição, território e vínculo com civilização, preservando o ID do assentamento.
+- Auditoria de alterações geográficas e teste de contrato estático.
+- Sem migration nova; assets atualizados com cache-busting v0.22.0.
+
+## v0.21.3 — Etapa 6: refinamento da interação móvel
+
+- Modo de desenho captura os gestos de toque para registrar e ajustar vértices sem deslocar a página acidentalmente.
+- Cache dos assets atualizado para v0.21.3.
+
+## v0.21.2 — Etapa 6: limites de continentes e territórios
+
+- Exibição dos contornos dos continentes filhos no mapa-pai e na textura-base do globo.
+- Edição de um continente filho diretamente no mapa-pai, além da edição ao abrir o próprio continente.
+- Validação topológica de polígonos: rejeita áreas degeneradas, vértices repetidos e cruzamentos.
+- Territórios manuais e atualizados são validados contra o limite do continente pai.
+- Geração automática de territórios reduz progressivamente a forma para caber em limites côncavos.
+- Assets atualizados com cache-busting v0.21.2.
+
+## v0.21.0 — Etapa 6: Editor de continentes e territórios
+
+- Criação manual de continentes com contorno geográfico opcional.
+- Editor visual de contornos diretamente no mapa 2D, com desfazer, limpar e aplicar ao formulário.
+- Edição de limites de continentes já cadastrados.
+- Criação e edição de territórios por vértices normalizados (x,y), sem persistir coordenadas de tela.
+- Validação de 3 a 200 vértices e limites geográficos [0,1].
+- Preservação dos IDs dos territórios durante alterações de geometria, mantendo vínculos com biomas, civilizações, economia e camadas temáticas.
+- Auditoria das alterações geométricas e respeito às reservas administrativas do mapa.
+- Nenhuma migration nesta etapa; reutiliza world_maps.region_data_json e world_map_regions.polygon_json.
+
 # Changelog — Hylex Verse RPG Manager
+
+## v0.20.0 — Etapa 5: Prévia, Aprovação e Regeneração
+- Prévia de geração persistida com hash SHA-256, proprietário, expiração e ciclo de vida.
+- Aprovação explícita e de uso único antes da criação do mundo.
+- Descarte de prévias pendentes.
+- Revisões determinísticas de seeds por módulo, com preservação da seed principal.
+- Regeneração modular com cascata automática de dependências.
+- Interface responsiva para revisar, regenerar e aprovar.
+- Migration 0029 para persistir metadados de prévias.
+- Testes estáticos de contrato adicionados; execução runtime e validação visual reservadas ao encerramento do roadmap.
+- Sem merge, deploy ou publicação.
+
+# Changelog — Hylex Verse RPG Manager
+
+## v0.19.0 — Etapa 4: Sistema de Seeds por Módulo
+- Criado contrato determinístico v1 para derivar seeds por módulo e escopo sem alterar a seed principal.
+- Registradas dependências entre geologia, hidrologia, clima, continentes, territórios, regiões geográficas, biomas, assentamentos, civilizações, ecologia, culturas e descobertas.
+- Servidor e Worker compartilham a mesma derivação; a validação do servidor recalcula o manifesto e não confia em valores enviados pelo cliente.
+- Separados streams de geração para geologia, hidrologia, clima, máscara continental, biomas, nomes continentais, territórios, regiões geográficas, âncoras de assentamentos e lore inicial.
+- Manifesto persistido nos metadados do mundo principal e dos mapas-filhos; mundos antigos permanecem compatíveis.
+- Incluído teste estático do contrato e da paridade servidor/Worker.
+- Nenhuma migration D1; sem merge, deploy ou publicação. Execução Node e validação visual ficam para o fechamento do roadmap.
+
+# Changelog — Hylex Verse RPG Manager
+
+## v0.18.3 — Etapa 3: integridade do motor climático (implementação concluída)
+- Reforçada a identidade do modelo climático: versões desconhecidas são rejeitadas e rasters exclusivos do v2 não podem ser aceitos com identificador removido ou alterado.
+- Mantida a compatibilidade com payloads físicos v8 legados que não possuem os campos exclusivos do modelo v2.
+- Direção e intensidade dos ventos agora são geradas em toda a malha, incluindo oceanos.
+- Acrescentados testes de regressão para downgrade de identidade, compatibilidade legada e cobertura global dos ventos.
+- Documentação técnica, status da etapa e roteiro de validação atualizados.
+- A suíte automatizada está preparada, mas sua execução e a validação visual/integrada ficam para o fechamento do roadmap.
+- Nenhuma migration D1; sem merge, deploy ou publicação.
+
+## v0.18.2 — Etapa 3: correções de direção e persistência climática (em validação)
+- Corrigida a compactação dos quatro setores de direção dos ventos; os quatro rumos agora permanecem distintos no raster consumido pelo mapa.
+- Corrigida a validação da prévia no servidor: os quatro rasters sazonais são conferidos com tamanho 4N e preservados no payload físico final.
+- Rasters de direção e intensidade das correntes oceânicas agora são validados e preservados durante a sanitização do payload.
+- Worker e servidor mantêm paridade exata no bloco climático.
+- Corrigido o raster global de ventos: direção e intensidade agora são calculadas também sobre oceanos, em vez de deixar as células oceânicas com valores zerados.
+- O contrato de identidade do clima impede downgrade por alteração/remoção do identificador quando campos exclusivos do v2 estão presentes, sem quebrar payloads físicos v8 legados que não possuem esses campos.
+- Adicionados cenários numéricos controlados para inversão sazonal hemisférica, média anual simétrica e faixa válida das correntes.
+- Servidor e Worker agora rejeitam payloads v2 incompletos: todos os rasters climáticos, as quatro temperaturas sazonais e os metadados do modelo são obrigatórios e conferidos antes do uso; versões físicas antigas sem `planetary-climate-v2` continuam no caminho compatível.
+- Adicionado comando `npm run test:static` para executar as verificações estáticas do motor e do globo.
+- Nenhuma migration D1; sem merge, deploy ou publicação.
+
+
+## v0.18.1 — Etapa 3: Camadas climáticas no Hylex Maps (em andamento)
+- Adicionado seletor de camadas climáticas ao explorador cartográfico.
+- Disponíveis temperatura anual, primavera, verão, outono, inverno, precipitação, umidade, ventos e correntes oceânicas.
+- Rasters climáticos são decodificados de forma opcional, mantendo compatibilidade com mapas antigos sem os novos campos.
+- Camadas renderizadas no mapa 2D, no globo D3 de fallback e na textura transparente do globo WebGL.
+- Adicionado cache de raster, legenda contextual e estilos responsivos para o controle de clima.
+- Testes estáticos de contrato ampliados; suíte Node não executada nesta sessão.
+- Nenhuma migration D1.
+
+## v0.18.0 — Etapa 3: Motor Climático v2 (em andamento)
+- Evoluído o modelo climático planetário para v2, preservando o envelope físico v8 e a compatibilidade com mundos já gerados.
+- Temperaturas anuais acompanhadas por quatro rasters sazonais, com verão/inverno invertidos entre os hemisférios e inclinação axial de 23,4°.
+- Adicionadas direção e intensidade de correntes oceânicas aproximadas pelo padrão de ventos e efeito de Coriolis.
+- A influência térmica das correntes alcança áreas costeiras e participa do cálculo de umidade; transporte de vapor, precipitação orográfica e sombra de chuva foram preservados.
+- Worker e servidor usam o mesmo gerador determinístico; validação do servidor confere resolução e integridade dos novos rasters.
+- Versão do algoritmo planetário elevada para HYLEX-WORLD-ENGINE-11.
+- Sem migrations D1. Visualização cartográfica das novas camadas e validação integrada permanecem como trabalho desta etapa.
 
 ## Nota de correção histórica — v0.16.2
 
@@ -289,3 +556,11 @@ Execute a migration 0018 uma única vez, depois da 0017. Veja `ATUALIZAR-v0.3.4.
 - Tela cheia agora usa fallback consistente quando a Fullscreen API é recusada ou não existe, sem alternar o estado de forma imprevisível.
 - Adicionado fallback CSS `100vh` antes de `100dvh` para navegadores móveis.
 - Nenhuma alteração de banco de dados ou migration.
+
+
+## v0.17.4 — fechamento técnico da Etapa 2
+- Corrigida a condição de corrida entre a inicialização assíncrona do Three.js e a escolha posterior do modo 2D.
+- A inicialização da engine não oculta o Canvas 2D antes da confirmação da transição para o globo.
+- Ampliados os testes de regressão para filtros de visibilidade, camadas 3D e cancelamento de transição.
+- A implementação técnica da Etapa 2 está concluída; a validação visual foi agrupada para a revisão global após todas as etapas.
+- Nenhuma migration D1.

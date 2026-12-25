@@ -1662,3 +1662,69 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 
 /* Hylex Maps — Three.js real 3D globe layer */
 .world-map-stage{position:relative;isolation:isolate}.world-map-stage .world-globe-webgl{position:absolute;inset:0;width:100%;height:100%;display:none;z-index:1;outline:none}.world-map-stage #world-map-canvas{position:relative;z-index:2;background:transparent}.world-map-stage #world-map-canvas[style*="opacity: 0"]{background:transparent}
+
+/* Hylex Maps — climate layer controls */
+.world-climate-control{display:inline-flex;align-items:center;gap:5px;color:#a9c7d1;font-size:10px;font-weight:800;letter-spacing:.35px}
+.world-control-select{max-width:174px;min-width:126px;padding-right:24px;color:#e5f0f2;appearance:auto}
+.world-control-select:disabled{opacity:.48;cursor:not-allowed}
+@media(max-width:760px){.world-climate-control{flex:1 1 100%;justify-content:flex-start}.world-control-select{max-width:min(100%,240px);flex:0 1 220px}.world-explorer-control-group{align-items:stretch}}
+
+.world-climate-legend{position:absolute;left:14px;bottom:44px;z-index:4;display:grid;gap:4px;min-width:190px;max-width:min(280px,calc(100% - 28px));padding:9px 11px;border:1px solid rgba(153,196,207,.24);border-radius:9px;background:rgba(4,17,29,.82);backdrop-filter:blur(12px);color:#e4eff0;pointer-events:none}
+.world-climate-legend[hidden]{display:none}
+.world-climate-legend strong{font-size:10px;letter-spacing:.25px}
+.world-climate-legend span{font-size:9px;color:#b8cdd2}
+.world-climate-legend i{display:block;height:7px;border-radius:99px;background:linear-gradient(90deg,#315b97,#4ca4c2,#64b189,#dac26f,#dc7e4b,#b73840)}
+
+
+/* Hylex Maps v0.20.0 — revisão, aprovação e regeneração modular */
+.world-generation-review{display:grid;gap:12px;margin:14px 0;padding:14px;border:1px solid rgba(104,177,190,.28);border-radius:13px;background:rgba(35,83,91,.1)}
+.world-generation-review>div:first-child{display:grid;gap:4px}
+.world-generation-review>div:first-child strong{font-size:13px}
+.world-generation-review>div:first-child small,.world-generation-review>.hint{font-size:10px;line-height:1.5;color:var(--muted)}
+.world-generation-module-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.world-generation-module-actions select{min-width:190px;max-width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text)}
+.world-generation-module-actions .btn{white-space:nowrap}
+@media(max-width:620px){.world-generation-module-actions{display:grid;grid-template-columns:1fr}.world-generation-module-actions select,.world-generation-module-actions .btn{width:100%;max-width:none}}
+
+/* Etapa 6 — editor geométrico de continentes e territórios */
+.world-geometry-help{display:grid;gap:5px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(120,145,120,.08)}
+.world-geometry-help strong{font-size:.82rem;color:var(--text)}
+.world-geometry-help small{font-size:.76rem;line-height:1.55;color:var(--muted)}
+.world-region-update-form textarea[name="polygon_text"],#world-region-form textarea[name="polygon_text"],#world-map-form textarea[name="polygon_text"]{min-height:84px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.78rem;line-height:1.55}
+@media(max-width:640px){.world-geometry-help{padding:10px}.world-region-update-form textarea[name="polygon_text"],#world-region-form textarea[name="polygon_text"],#world-map-form textarea[name="polygon_text"]{min-height:100px}}
+
+/* Etapa 6 — desenho direto de contornos sobre o mapa */
+.world-geometry-editor{position:absolute;z-index:8;left:14px;bottom:14px;width:min(390px,calc(100% - 28px));padding:14px;border:1px solid rgba(210,220,207,.25);border-radius:14px;background:rgba(8,20,29,.94);color:#f3ead6;box-shadow:0 12px 34px rgba(0,0,0,.35);backdrop-filter:blur(14px)}
+.world-geometry-editor[hidden]{display:none}
+.world-geometry-editor-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.world-geometry-editor-head strong{font-size:.9rem}
+.world-geometry-editor label{display:grid;gap:5px;font-size:.78rem;color:#d8dfd5}
+.world-geometry-editor select{width:100%;padding:9px 10px;border:1px solid rgba(220,230,218,.25);border-radius:8px;background:#142a36;color:#f7f0df}
+.world-geometry-editor p{margin:9px 0;font-size:.76rem;line-height:1.45;color:#c0cabe}
+.world-geometry-editor-actions{display:flex;flex-wrap:wrap;gap:6px}
+.world-geometry-editor small{display:block;margin-top:9px;color:#d8c99f;font-size:.72rem}
+.world-geometry-close{border:0;background:transparent;color:#e8dfce;font-size:1.35rem;cursor:pointer}
+#world-map-canvas.is-geometry-drawing{cursor:crosshair;touch-action:none}
+.world-map-stage:has(.world-geometry-editor:not([hidden])) .world-map-hint{display:none}
+@media(max-width:640px){.world-geometry-editor{left:8px;bottom:8px;width:calc(100% - 16px);padding:11px}.world-geometry-editor-actions .btn{font-size:.72rem;padding:7px 9px}}
+
+.world-geometry-editor [data-world-geometry-remove-vertex]{border-color:rgba(239,170,130,.32)}
+
+.world-biomend-panel .world-biomend-progress{display:grid;gap:8px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--panel-soft,rgba(127,127,127,.06));margin:12px 0}
+.world-biomend-progress>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.world-biomend-progress>div:first-child span,.world-biomend-progress small{color:var(--muted);font-size:.82rem}
+.world-biomend-track{height:8px;border-radius:99px;background:var(--border);overflow:hidden}
+.world-biomend-track i{display:block;height:100%;border-radius:inherit;background:var(--accent,#8c79d6);transition:width .2s ease}
+.world-biomend-card{min-width:0}
+.world-biomend-recommendations{margin:10px 0;padding-left:20px;color:var(--muted);font-size:.86rem}
+.world-biomend-recommendations li+li{margin-top:5px}
+.world-biomend-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px}
+.world-biomend-actions .hint{margin:0}
+
+.world-generation-lore-review{display:grid;gap:10px;margin:14px 0;padding:14px;border:1px solid rgba(139,112,180,.3);border-radius:13px;background:rgba(76,54,105,.09)}
+.world-generation-lore-review .panel-head{margin:0}.world-generation-lore-review h3{margin:2px 0 0;font-size:14px}
+.world-generation-lore-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.world-generation-lore-stats>span{display:grid;gap:3px;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.world-generation-lore-stats b{font-size:17px;font-variant-numeric:tabular-nums}.world-generation-lore-stats small{font-size:10px;color:var(--muted)}
+.world-generation-lore-examples{display:grid;gap:5px}.world-generation-lore-examples p{margin:0;font-size:11px;line-height:1.5;color:var(--muted)}.world-generation-lore-examples strong{color:var(--text)}
+@media(max-width:520px){.world-generation-lore-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}

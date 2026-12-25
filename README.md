@@ -1,4 +1,25 @@
-# Hylex Verse RPG Manager — v0.17.3
+# Hylex Verse RPG Manager — v0.25.2
+
+## v0.25.2 — Auditoria da Etapa 11 (em andamento)
+- Corrige jobs BioMend vazios e inicialização concorrente.
+- Sanitiza dados `hinted` de entidades, ecologia, recursos, recompensas e descobertas.
+- Impede sobreposição/contensão de territórios e respeita locks/auditoria em operações geográficas.
+- Preserva contenção dos territórios ao editar fronteiras continentais e evita sobreposição entre continentes irmãos.
+- Corrige seeds de lore: escopo por continente+território e revisões aplicadas também a assentamentos, povos, civilizações, ecologia, culturas e descobertas.
+- Alinha dependências de módulos na interface, servidor e Worker.
+- Gera povos e culturas transregionais sem vínculo obrigatório a país/civilização.
+- Gera regiões especiais com seed própria e mostra as camadas de lore na prévia antes da aprovação.
+- A aprovação confere fingerprint do lore e recupera prévias/mundos parciais quando um lote D1 falha.
+- Agrega populações, culturas e regiões especiais no mapa-múndi; descobertas `hinted` aparecem como pistas.
+- A suíte estática lista 17 testes CJS; foram feitas verificações sintáticas e harnesses V8 isolados, não execução Node nativo.
+- Nenhuma migration aplicada; nenhuma ação local solicitada; sem merge, deploy ou workflow.
+
+## v0.25.1 — Correções de validação e preparação das Etapas 10–12
+- Documenta a convenção canônica de coordenadas normalizadas para pontos e polígonos geográficos.
+- Corrige o padrão de teste dos três presets de densidade do globo.
+- Inclui os contratos de geração e geometria física no comando `npm run test:static`.
+- Registra as Etapas 11 (auditoria integral de requisitos versus código) e 12 (aplicação local e validação prática final).
+- Nenhuma migration foi aplicada e nenhuma implantação foi realizada.
 
 ## v0.16.3 — Hylex Maps: audit final, map-tree integrity and honest generation progress (Etapa 1)
 
@@ -55,12 +76,13 @@ A implementação v0.15.0 não utiliza uma engine 3D, WebGL, Three.js, malha esf
 - Áreas especiais podem atravessar fronteiras políticas e se sobrepor a biomas, culturas e populações.
 - Hylex Maps renderiza a camada em mapa 2D, mapa ilustrado e globo D3; controle independente para exibir/ocultar a camada.
 - Mestre pode criar, editar e excluir regiões especiais; jogadores recebem apenas conteúdo público ou pistas anonimizadas.
+- A partir da auditoria da Etapa 11, regiões especiais também podem ser geradas proceduralmente por seed independente, pré-visualizadas e aprovadas junto com o mundo.
 - Migration `0027_world_special_regions.sql`, após a 0026. Nenhum mundo existente é regenerado.
 
 ### Limites da v0.14.0
 
-- Regras e efeitos são metadados configuráveis e documentados para o Mestre; esta etapa não executa automaticamente efeitos sobre personagens, combate ou física do motor de jogo.
-- Regiões especiais são cadastradas pelo Mestre; a geração procedural automática de anomalias fica para uma etapa futura, para não inventar cânone nem inserir zonas mágicas sem decisão do Mestre.
+- Regras e efeitos são metadados configuráveis e documentados para o Mestre; a geração cria descrições e sinais ambientais, mas não executa automaticamente modificadores em personagens, combate ou física do motor de jogo.
+- A geração especial é probabilística por seed e pode resultar em zero regiões em um continente; o Mestre pode regenerar o módulo ou cadastrar áreas manualmente.
 
 ## v0.13.0 — HYLEX WORLD: Civilizations & Cultural Regions v1 (Etapa 6)
 

@@ -20,6 +20,39 @@ const asInt = (value, fallback = 0) => {
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
 // HYLEX WORLD ENGINE v8: geração geológica, hidrológica e climática determinística por semente.
+function worldPlayerEntityView(entity={}){
+  if(entity.visibility==='hinted')return{id:entity.id,map_id:entity.map_id,region_id:entity.region_id,name:'Presença incomum',species:'Desconhecida',entity_kind:'unknown',classification:'Não identificada',threat_level:null,x:null,y:null,visibility:'hinted',player_description:entity.player_description||'Há sinais de uma presença incomum nesta região.'};
+  return{id:entity.id,map_id:entity.map_id,region_id:entity.region_id,name:entity.player_name||entity.name,species:entity.species,entity_kind:entity.entity_kind,classification:entity.classification,threat_level:entity.threat_level,x:entity.x,y:entity.y,visibility:entity.visibility,player_description:entity.player_description};
+}
+function worldPlayerEcologyProfileView(profile={},entity={}){
+  if(entity.visibility==='hinted')return{id:profile.id,map_id:profile.map_id,region_id:profile.region_id,biome_id:profile.biome_id,entity_id:profile.entity_id,entity_name:entity.name||'Presença incomum',species:'Desconhecida',entity_kind:'unknown',population_estimate:null,behavior:'unknown',activity_state:'unknown',diet:'unknown',tameness:null,population_trend:'unknown',public_summary:entity.player_description||'Há sinais de atividade ecológica não identificada.'};
+  return{id:profile.id,map_id:profile.map_id,region_id:profile.region_id,biome_id:profile.biome_id,entity_id:profile.entity_id,entity_name:entity.name||profile.entity_name,species:profile.species,entity_kind:profile.entity_kind,population_estimate:profile.population_estimate,behavior:profile.behavior,activity_state:profile.activity_state,diet:profile.diet,tameness:profile.tameness,population_trend:profile.population_trend,public_summary:profile.public_summary};
+}
+function worldPlayerResourceView(resource={}){
+  if(resource.visibility==='hinted')return{id:resource.id,map_id:resource.map_id,region_id:resource.region_id,biome_id:resource.biome_id,name:'Recurso não identificado',category:'misc',abundance:null,stock:null,max_stock:null,regeneration_per_day:null,extraction_difficulty:null,unit_value:null,visibility:'hinted',public_description:resource.public_description||'Há sinais de um recurso aproveitável nesta área.'};
+  return{id:resource.id,map_id:resource.map_id,region_id:resource.region_id,biome_id:resource.biome_id,name:resource.name,category:resource.category,abundance:resource.abundance,stock:resource.stock,max_stock:resource.max_stock,regeneration_per_day:resource.regeneration_per_day,extraction_difficulty:resource.extraction_difficulty,unit_value:resource.unit_value,visibility:resource.visibility,public_description:resource.public_description};
+}
+function worldPlayerRewardView(reward={}){
+  if(reward.visibility==='hinted')return{id:reward.id,map_id:reward.map_id,region_id:reward.region_id,name:'Recompensa não identificada',reward_type:'unknown',description:'Há sinais de uma recompensa ainda não identificada.',visibility:'hinted'};
+  return{id:reward.id,map_id:reward.map_id,region_id:reward.region_id,name:reward.name,reward_type:reward.reward_type,description:reward.description,visibility:reward.visibility};
+}
+function worldPlayerMapView(map={}){
+  let metadata={};
+  try{metadata=JSON.parse(map.region_data_json||'{}')||{};}catch{metadata={};}
+  const sourceGenerator=metadata.generator&&typeof metadata.generator==='object'?metadata.generator:{};
+  const generator={};
+  for(const key of ['kind','seed','scale','scale_label','extent'])if(sourceGenerator[key]!==undefined)generator[key]=sourceGenerator[key];
+  if(Array.isArray(sourceGenerator.boundary)&&sourceGenerator.boundary.length>=3)generator.boundary=sourceGenerator.boundary;
+  if(sourceGenerator.manual_geometry===true)generator.manual_geometry=true;
+  const safeMetadata={};
+  if(Object.keys(generator).length)safeMetadata.generator=generator;
+  if(metadata.physical&&typeof metadata.physical==='object')safeMetadata.physical=metadata.physical;
+  return{id:map.id,parent_id:map.parent_id,name:map.name,level:map.level,style:map.style,description:map.description,image_url:map.image_url,region_data_json:JSON.stringify(safeMetadata),sort_order:map.sort_order};
+}
+function worldPlayerMapMarkerView(marker={}){return{id:marker.id,map_id:marker.map_id,name:marker.name,category:marker.category,x:marker.x,y:marker.y,description:marker.description,created_at:marker.created_at};}
+function worldPlayerMapRegionView(region={}){
+  return{id:region.id,map_id:region.map_id,name:region.name,polygon_json:region.polygon_json,color:region.color,wealth:region.wealth,security:region.security,development:region.development,commerce:region.commerce,cost_of_living:region.cost_of_living,crime:region.crime,resources_text:region.resources_text,government:region.government,currency:region.currency};
+}
 function worldSeedRandom(seedText) {
   let seed = 2166136261;
   for (const ch of String(seedText || 'HYLEX')) { seed ^= ch.charCodeAt(0); seed = Math.imul(seed, 16777619); }
@@ -85,6 +118,56 @@ function worldPointInPolygon(point, polygon) {
     if(((a.y>point.y)!==(b.y>point.y))&&(point.x<(b.x-a.x)*(point.y-a.y)/(b.y-a.y+1e-12)+a.x)) inside=!inside;
   }
   return inside;
+}
+function worldPolygonIsSimple(polygon){
+  if(!Array.isArray(polygon)||polygon.length<3||Math.abs(worldPolygonArea(polygon))<1e-7)return false;
+  for(let i=0;i<polygon.length;i++){const a=polygon[i],b=polygon[(i+1)%polygon.length];if(Math.hypot(a.x-b.x,a.y-b.y)<1e-7)return false;}
+  for(let i=0;i<polygon.length;i++)for(let j=i+1;j<polygon.length;j++){if((i+1)%polygon.length===j||(j+1)%polygon.length===i)continue;if(worldPolygonSegmentsIntersect(polygon[i],polygon[(i+1)%polygon.length],polygon[j],polygon[(j+1)%polygon.length]))return false;}
+  return true;
+}
+function worldPolygonContainedBy(polygon,boundary){
+  if(!Array.isArray(boundary)||boundary.length<3)return true;
+  if(!worldPolygonIsSimple(polygon)||!worldPolygonIsSimple(boundary))return false;
+  for(let i=0;i<polygon.length;i++){const a=polygon[i],b=polygon[(i+1)%polygon.length];for(let step=0;step<=8;step++){const t=step/8,point={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};if(!worldPointInPolygon(point,boundary))return false;}}
+  return true;
+}
+function worldPointOnPolygonBoundary(point,polygon){
+  for(let i=0;i<polygon.length;i++){
+    const a=polygon[i],b=polygon[(i+1)%polygon.length],cross=(b.x-a.x)*(point.y-a.y)-(b.y-a.y)*(point.x-a.x);
+    if(Math.abs(cross)<=1e-9&&point.x>=Math.min(a.x,b.x)-1e-9&&point.x<=Math.max(a.x,b.x)+1e-9&&point.y>=Math.min(a.y,b.y)-1e-9&&point.y<=Math.max(a.y,b.y)+1e-9)return true;
+  }
+  return false;
+}
+function worldPolygonInteriorsOverlap(a,b){
+  if(!Array.isArray(a)||!Array.isArray(b)||a.length<3||b.length<3)return false;
+  let aminX=Infinity,aminY=Infinity,amaxX=-Infinity,amaxY=-Infinity,bminX=Infinity,bminY=Infinity,bmaxX=-Infinity,bmaxY=-Infinity;
+  for(const p of a){aminX=Math.min(aminX,p.x);aminY=Math.min(aminY,p.y);amaxX=Math.max(amaxX,p.x);amaxY=Math.max(amaxY,p.y);}
+  for(const p of b){bminX=Math.min(bminX,p.x);bminY=Math.min(bminY,p.y);bmaxX=Math.max(bmaxX,p.x);bmaxY=Math.max(bmaxY,p.y);}
+  if(amaxX<=bminX+1e-9||bmaxX<=aminX+1e-9||amaxY<=bminY+1e-9||bmaxY<=aminY+1e-9){
+    // Bounding boxes may share an edge; that is an allowed common border.
+    if(amaxX<bminX-1e-9||bmaxX<aminX-1e-9||amaxY<bminY-1e-9||bmaxY<aminY-1e-9)return false;
+  }
+  const orient=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+  for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){
+    const a1=a[i],a2=a[(i+1)%a.length],b1=b[j],b2=b[(j+1)%b.length];
+    const o1=orient(a1,a2,b1),o2=orient(a1,a2,b2),o3=orient(b1,b2,a1),o4=orient(b1,b2,a2);
+    if(((o1>1e-9&&o2< -1e-9)||(o1< -1e-9&&o2>1e-9))&&((o3>1e-9&&o4< -1e-9)||(o3< -1e-9&&o4>1e-9)))return true;
+  }
+  const strictlyInside=(point,polygon)=>!worldPointOnPolygonBoundary(point,polygon)&&worldPointInPolygon(point,polygon);
+  if(a.some(point=>strictlyInside(point,b))||b.some(point=>strictlyInside(point,a)))return true;
+  const centroid=polygon=>({x:polygon.reduce((sum,p)=>sum+p.x,0)/polygon.length,y:polygon.reduce((sum,p)=>sum+p.y,0)/polygon.length});
+  const ca=centroid(a),cb=centroid(b);
+  if(strictlyInside(ca,b)||strictlyInside(cb,a))return true;
+  const sameBoundary=Math.abs(Math.abs(worldPolygonArea(a))-Math.abs(worldPolygonArea(b)))<=1e-8&&a.every(p=>worldPointOnPolygonBoundary(p,b))&&b.every(p=>worldPointOnPolygonBoundary(p,a));
+  return sameBoundary;
+}
+function worldFindOverlappingTerritory(polygon,regions,excludeId=''){
+  for(const region of regions||[]){
+    if(excludeId&&String(region.id)===String(excludeId))continue;
+    let existing=[];try{existing=JSON.parse(region.polygon_json||'[]');}catch{}
+    if(existing.length>=3&&worldPolygonIsSimple(existing)&&worldPolygonInteriorsOverlap(polygon,existing))return region;
+  }
+  return null;
 }
 function worldClipHalfPlane(poly,nx,ny,c) {
   if(!poly.length)return [];
@@ -218,23 +301,81 @@ function worldPickBiomePreset(rng,centerY,mix='varied') {
   const id=pool[Math.floor(rng()*pool.length)];
   return WORLD_BIOME_PRESET_MAP.get(id)||WORLD_BIOME_PRESETS[0];
 }
-function worldGenerateBiomePatches(seed,boundary,regionName,density='standard',mix='varied',level='regional') {
-  const rng=worldSeedRandom(`${seed}:biome:${regionName}:${level}`);
+function worldGenerateBiomePatches(seed,boundary,regionName,density='standard',mix='varied',level='regional',physical=null) {
+  const rng=worldSeedRandom(worldModuleSeed(seed,'biomes',`${regionName}:${level}:patches`));
   const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),centerY=(Math.min(...ys)+Math.max(...ys))/2;
   const requested=level==='macro'?1:(density==='compact'?2:density==='vast'?3+(rng()<.4?1:0):2+(rng()<.55?1:0));
   const cells=worldBiomeCells(rng,boundary,requested);
   return cells.map((polygon,index)=>{
     const center=polygon.reduce((a,p)=>a+p.y,0)/polygon.length;
-    const preset=worldPickBiomePreset(rng,center,mix);
+    const climate=worldClimateMetricsForPolygon(`${seed}:${regionName}:${index}`,polygon,physical);
+    const preset=climate.sample_count?worldClimateBiomePreset(rng,climate,mix,center):worldPickBiomePreset(rng,center,mix);
     const visibility=preset.visibility||'public';
     const suffix=regionName?` de ${regionName}`:'';
-    return {name:`${preset.label}${suffix}`,family:preset.family,subtype:preset.id,climate:preset.climate,ecology_scale:preset.ecologyScale,vegetation_scale:preset.vegetationScale,fauna_scale:preset.faunaScale,magic_intensity:preset.magicIntensity,danger_level:preset.dangerLevel,fertility:preset.fertility,visibility,color:preset.color,polygon,traits:preset.traits,flora:preset.flora,fauna:preset.fauna,resources:preset.resources,player_description:preset.description,discovery_hint:preset.hint,master_notes:preset.masterNotes,is_primary:index===0?1:0};
+    return {name:`${preset.label}${suffix}`,family:preset.family,subtype:preset.id,climate:climate.sample_count?`${climate.climate_class} · ${climate.climate_label}`:preset.climate,climate_class:climate.climate_class,mean_temperature:climate.mean_temperature,annual_precipitation:climate.annual_precipitation,moisture_index:climate.moisture_index,altitude_index:climate.altitude_index,slope_index:climate.slope_index,seasonal_variability:climate.seasonal_variability,transition_index:climate.transition_index,ecology_scale:preset.ecologyScale,vegetation_scale:preset.vegetationScale,fauna_scale:preset.faunaScale,magic_intensity:preset.magicIntensity,danger_level:preset.dangerLevel,fertility:preset.fertility,visibility,color:preset.color,polygon,traits:preset.traits,flora:preset.flora,fauna:preset.fauna,resources:preset.resources,player_description:preset.description,discovery_hint:preset.hint,master_notes:preset.masterNotes,is_primary:index===0?1:0};
   });
 }
 function worldBiomePresetForInput(subtype){return WORLD_BIOME_PRESET_MAP.get(safeText(subtype,80))||WORLD_BIOME_PRESET_MAP.get('temperate-forest');}
 
 // HYLEX WORLD ENGINE v7 — geração planetária com placas, elevação e drenagem determinísticas.
 function worldV8HashText(text){let h=2166136261;for(const ch of String(text)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
+
+const WORLD_SEED_MODULES = Object.freeze({
+  geology: [],
+  hydrology: ['geology', 'climate'],
+  climate: ['geology'],
+  continents: ['geology'],
+  territories: ['continents'],
+  geographic_regions: ['territories'],
+  biomes: ['climate', 'geology'],
+  settlements: ['territories', 'climate', 'biomes'],
+  peoples: ['territories', 'biomes'],
+  civilizations: ['territories'],
+  ecology: ['biomes', 'climate'],
+  cultures: ['civilizations', 'peoples'],
+  discoveries: ['civilizations', 'ecology'],
+  special_regions: ['continents', 'biomes', 'climate', 'peoples', 'cultures']
+});
+let WORLD_MODULE_SEED_REVISIONS = Object.create(null);
+function worldNormalizeModuleSeedRevisions(value={}) {
+  const revisions = Object.create(null);
+  if(!value||typeof value!=='object'||Array.isArray(value))return revisions;
+  for(const key of Object.keys(WORLD_SEED_MODULES)){
+    const revision=Number(value[key]||0);
+    if(Number.isInteger(revision)&&revision>=0&&revision<=9999&&revision>0)revisions[key]=revision;
+  }
+  return revisions;
+}
+function worldWithModuleSeedRevisions(revisions,callback){
+  const previous=WORLD_MODULE_SEED_REVISIONS;
+  WORLD_MODULE_SEED_REVISIONS=worldNormalizeModuleSeedRevisions(revisions);
+  try{return callback();}finally{WORLD_MODULE_SEED_REVISIONS=previous;}
+}
+function worldModuleSeedRevisionsFromManifest(manifest={}){
+  const revisions={};
+  for(const [key,entry] of Object.entries(manifest||{})){const revision=Number(entry?.revision||0);if(Number.isInteger(revision)&&revision>0)revisions[key]=revision;}
+  return worldNormalizeModuleSeedRevisions(revisions);
+}
+function worldModuleSeed(rootSeed, module, scope = 'world') {
+  const key = String(module || '');
+  if (!Object.prototype.hasOwnProperty.call(WORLD_SEED_MODULES, key)) throw new Error('Módulo de seed desconhecido.');
+  const root = String(rootSeed || '').trim().slice(0, 80);
+  if (!root) throw new Error('A seed principal é obrigatória.');
+  const scoped = String(scope || 'world').trim().slice(0, 180) || 'world';
+  const revision=Number(WORLD_MODULE_SEED_REVISIONS[key]||0);
+  const token = 'HYLEX|module-seed|v1|' + root + '|' + key + '|' + scoped + (revision ? '|revision:' + revision : '');
+  const first = worldV8HashText(token);
+  const second = worldV8HashText(token + '|' + first + '|secondary');
+  return ('HV1-' + first.toString(16).padStart(8, '0') + second.toString(16).padStart(8, '0')).toUpperCase();
+}
+function worldBuildModuleSeedManifest(rootSeed) {
+  const root = String(rootSeed || '').trim().slice(0, 80);
+  const modules = {};
+  for (const [key, dependencies] of Object.entries(WORLD_SEED_MODULES)) {
+    modules[key] = { seed: worldModuleSeed(root, key), revision:Number(WORLD_MODULE_SEED_REVISIONS[key]||0), dependencies: [...dependencies] };
+  }
+  return { version: 1, algorithm: 'fnv1a32x2-scoped-v1', root_seed: root, modules };
+}
 function worldV8Vector(rng){const z=rng()*2-1,a=rng()*Math.PI*2,r=Math.sqrt(Math.max(0,1-z*z));return{x:r*Math.cos(a),y:z,z:r*Math.sin(a)};}
 function worldV8Dot(a,b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 function worldV8Normalize(v){const n=Math.hypot(v.x,v.y,v.z)||1;return{x:v.x/n,y:v.y/n,z:v.z/n};}
@@ -273,7 +414,7 @@ function worldV8PartitionTerritories(cells,w,h,count,seed,parentPolygon){
   // Inclui células internas de lagos/baías fechadas na malha administrativa: elas pertencem ao país, embora continuem desenhadas como água.
   if(Array.isArray(parentPolygon)&&parentPolygon.length>=3){const xs=parentPolygon.map(p=>p.x),ys=parentPolygon.map(p=>p.y),minX=Math.max(0,Math.floor(Math.min(...xs)*w)-1),maxX=Math.min(w-1,Math.ceil(Math.max(...xs)*w)+1),minY=Math.max(0,Math.floor(Math.min(...ys)*h)-1),maxY=Math.min(h-1,Math.ceil(Math.max(...ys)*h)+1);for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){const index=y*w+x;if(!land[index]&&worldPointInPolygon({x:(x+.5)/w,y:(y+.5)/h},parentPolygon))land[index]=1;}}
   const allCells=[];for(let i=0;i<total;i++)if(land[i])allCells.push(i);cells=allCells;
-  const rng=worldSeedRandom(`territory-mesh:${seed}`),sites=[];let first=cells[Math.floor(rng()*cells.length)];sites.push(first);
+  const rng=worldSeedRandom(worldModuleSeed(seed,'territories','mesh')),sites=[];let first=cells[Math.floor(rng()*cells.length)];sites.push(first);
   // Farthest-point seeding spreads administrative centers across the actual landmass.
   const sampleStep=Math.max(1,Math.floor(cells.length/2400));
   while(sites.length<Math.min(count,cells.length/8)){
@@ -314,7 +455,7 @@ function worldV8GenerateGeographicRegions(parent,seed,diameterKm,nameMaker,level
   const minCount=2,maxCount=level==='region'?5:3;
   const count=Math.max(minCount,Math.min(maxCount,Math.ceil(Math.sqrt(area/targetArea))+Math.min(2,scaleBoost)));
   const palette=['#8da9a1','#b79a72','#8b91b5','#a77e79','#7996ad','#a2a16d'];
-  const cells=worldVoronoiRegions(worldSeedRandom(`${seed}:${level}:cells`),parent.polygon,count,palette,i=>nameMaker(`${seed}:${level}:${i}`),parent.center||null);
+  const cells=worldVoronoiRegions(worldSeedRandom(worldModuleSeed(seed,'geographic_regions',level)),parent.polygon,count,palette,i=>nameMaker(`${seed}:${level}:${i}`),parent.center||null);
   return cells.map((cell,index)=>({
     id:`${parent.id||seed}:${level}:${index}`,name:cell.name||nameMaker(`${seed}:${level}:${index}`),level,
     parentId:parent.id||null,polygon:worldV8CompactPolygon(cell.polygon,14),center:cell.center,
@@ -323,12 +464,12 @@ function worldV8GenerateGeographicRegions(parent,seed,diameterKm,nameMaker,level
 }
 function worldV8EncodeBase64(bytes){const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';let out='';for(let i=0;i<bytes.length;i+=3){const a=bytes[i],b=i+1<bytes.length?bytes[i+1]:0,c=i+2<bytes.length?bytes[i+2]:0,n=(a<<16)|(b<<8)|c;out+=chars[(n>>18)&63]+chars[(n>>12)&63]+(i+1<bytes.length?chars[(n>>6)&63]:'=')+(i+2<bytes.length?chars[n&63]:'=');}return out;}
 function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
-  const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h,rng=worldSeedRandom(`${seed}:world-engine-v8`),plateCount=density==='compact'?13:density==='vast'?21:17,plates=worldV8BuildPlates(rng,plateCount,geography),waves=worldV8Waves(rng),coarseWaves=waves.slice(0,8),climateWaves=waves.slice(0,12),elev=new Float32Array(N),plateAt=new Uint8Array(N),boundaryAt=new Float32Array(N),convergence=new Float32Array(N),positions=new Array(N);
+  const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h,rng=worldSeedRandom(worldModuleSeed(seed,'geology')),plateCount=density==='compact'?13:density==='vast'?21:17,plates=worldV8BuildPlates(rng,plateCount,geography),waves=worldV8Waves(rng),coarseWaves=waves.slice(0,8),climateRng=worldSeedRandom(worldModuleSeed(seed,'climate')),climateWaves=worldV8Waves(climateRng).slice(0,12),elev=new Float32Array(N),plateAt=new Uint8Array(N),boundaryAt=new Float32Array(N),convergence=new Float32Array(N),positions=new Array(N);
   onProgress(1,8,'Projetando grade planetária e placas tectônicas');
   for(let y=0;y<h;y++){const lat=Math.PI/2-((y+.5)/h)*Math.PI,cl=Math.cos(lat),sy=Math.sin(lat);for(let x=0;x<w;x++){const lon=((x+.5)/w)*Math.PI*2,v={x:cl*Math.cos(lon),y:sy,z:cl*Math.sin(lon)},idx=y*w+x;positions[idx]=v;let best=-2,second=-2,bi=0,si=0;for(let p=0;p<plates.length;p++){const score=worldV8Dot(v,plates[p].center);if(score>best){second=best;si=bi;best=score;bi=p;}else if(score>second){second=score;si=p;}}plateAt[idx]=bi;const gap=Math.max(0,best-second),edge=clamp(1-gap*22,0,1),a=plates[bi],b=plates[si],mid=worldV8Normalize({x:b.center.x-a.center.x,y:b.center.y-a.center.y,z:b.center.z-a.center.z}),rel=worldV8Dot({x:a.velocity.x-b.velocity.x,y:a.velocity.y-b.velocity.y,z:a.velocity.z-b.velocity.z},mid),conv=clamp(rel*1.6,0,1),div=clamp(-rel*1.6,0,1);boundaryAt[idx]=edge;convergence[idx]=conv*edge;const noise=worldV8Noise(v,waves);let height=(a.continental?.19:-.255)+noise+(a.continental?.09:-.025)*Math.sin(lat*3.1+worldV8HashText(seed)%97);if(edge>.15){if(a.continental&&b.continental)height+=conv*edge*.25;else if(a.continental&&!b.continental)height+=conv*edge*.16;else if(!a.continental&&!b.continental)height+=conv*edge*(noise>.015?.27:.08);height-=div*edge*.13;}height+=(worldV8Noise(v,coarseWaves))*.17;elev[idx]=height;}if(y%8===0)onProgress(1,8,`Calculando interação das placas · ${Math.round((y+1)/h*100)}%`);}
   onProgress(2,8,'Definindo crosta continental e oceânica');
   // Um limiar de mar determina a cobertura global, mas mantém a estrutura das placas e os arcos vulcânicos.
-  const landRatio=geography==='islands'?.285:geography==='supercontinent'?.39:geography==='random'?.33:.345,sorted=Array.from(elev).sort((a,b)=>a-b),sea=sorted[Math.max(0,Math.min(N-1,Math.floor(N*(1-landRatio))))];const mask=new Uint8Array(N);for(let i=0;i<N;i++)mask[i]=elev[i]>=sea?1:0;
+  const continentHash=worldV8HashText(worldModuleSeed(seed,'continents','landmask-v1')),baseLandRatio=geography==='islands'?.285:geography==='supercontinent'?.39:geography==='random'?.33:.345,landRatio=clamp(baseLandRatio+((continentHash%1601)-800)/100000,.24,.42),sorted=Array.from(elev).sort((a,b)=>a-b),sea=sorted[Math.max(0,Math.min(N-1,Math.floor(N*(1-landRatio))))];const mask=new Uint8Array(N);for(let i=0;i<N;i++)mask[i]=elev[i]>=sea?1:0;
   // Mantém uma pequena calota oceânica nos extremos da rasterização lat/long.
   // Sem isso, células em diferentes longitudes convergem no polo e viram um
   // polígono planar que atravessa o mapa inteiro, causando falsos continentes.
@@ -385,24 +526,36 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   if(!heap.length){const lowest=Array.from(elev).reduce((b,v,i)=>v<elev[b]?i:b,0);seen[lowest]=1;filled[lowest]=elev[lowest];heap.push({index:lowest,value:elev[lowest]});}
   while(heap.length){const item=heap.pop(),i=item.index;order.push(i);const x=i%w,y=Math.floor(i/w),ns=[];if(x>0)ns.push(i-1);if(x<w-1)ns.push(i+1);if(y>0)ns.push(i-w);if(y<h-1)ns.push(i+w);for(const n of ns)if(!seen[n]){seen[n]=1;parent[n]=i;filled[n]=Math.max(elev[n],filled[i]);heap.push({index:n,value:filled[n]});}if(order.length%2048===0)onProgress(4,8,`Resolvendo bacias hidrográficas · ${Math.round(order.length/N*100)}%`);}
   onProgress(5,8,'Calculando clima planetário, estações e circulação atmosférica');
-  const temperature=new Uint8Array(N),moisture=new Uint8Array(N),precipitation=new Uint8Array(N),heightBytes=new Uint8Array(N),rain=new Float32Array(N),flow=new Float32Array(N),seasonalAmplitude=new Uint8Array(N),windDirection=new Uint8Array(N),windStrength=new Uint8Array(N),climateZone=new Uint8Array(N);
-  const maxHeight=Math.max(.12,...elev),minHeight=Math.min(-.5,...elev),coastDist=new Int16Array(N);coastDist.fill(32767);const q=new Int32Array(N);let qh=0,qt=0;for(let i=0;i<N;i++)if(!mask[i]){coastDist[i]=0;q[qt++]=i;}while(qh<qt){const i=q[qh++],x=i%w,y=Math.floor(i/w),d=coastDist[i]+1;for(const n of [x>0?i-1:-1,x<w-1?i+1:-1,y>0?i-w:-1,y<h-1?i+w:-1])if(n>=0&&d<coastDist[n]){coastDist[n]=d;q[qt++]=n;}}
-  // Modelo anual com quatro estações: inclinação axial Earth-like (23,4°),
-  // hemisférios opostos, moderação oceânica e resfriamento por altitude.
-  // Circulação zonal em três cinturões: alísios, ventos de oeste e polares.
-  const axialTilt=23.4,windMoisture=new Float32Array(N),orographicLift=new Float32Array(N),seasonalOffsets=[-.5,0,.5,0];
+  const temperature=new Uint8Array(N),seasonalTemperature=new Uint8Array(N*4),moisture=new Uint8Array(N),precipitation=new Uint8Array(N),heightBytes=new Uint8Array(N),rain=new Float32Array(N),flow=new Float32Array(N),seasonalAmplitude=new Uint8Array(N),windDirection=new Uint8Array(N),windStrength=new Uint8Array(N),climateZone=new Uint8Array(N),oceanCurrentDirection=new Uint8Array(N),oceanCurrentStrength=new Uint8Array(N),oceanCurrentThermal=new Float32Array(N);
+  const maxHeight=Math.max(.12,...elev),minHeight=Math.min(-.5,...elev),coastDist=new Int16Array(N),nearestOcean=new Int32Array(N);coastDist.fill(32767);nearestOcean.fill(-1);const q=new Int32Array(N);let qh=0,qt=0;for(let i=0;i<N;i++)if(!mask[i]){coastDist[i]=0;nearestOcean[i]=i;q[qt++]=i;}while(qh<qt){const i=q[qh++],x=i%w,y=Math.floor(i/w),d=coastDist[i]+1;for(const n of [x>0?i-1:-1,x<w-1?i+1:-1,y>0?i-w:-1,y<h-1?i+w:-1])if(n>=0&&d<coastDist[n]){coastDist[n]=d;nearestOcean[n]=nearestOcean[i];q[qt++]=n;}}
+  // Motor climático v2: insolação sazonal, circulação atmosférica,
+  // transporte de vapor, correntes oceânicas e influência térmica costeira.
+  const axialTilt=23.4,windMoisture=new Float32Array(N),orographicLift=new Float32Array(N),seasonPhase=[0,1,0,-1];
   for(let y=0;y<h;y++){
     const lat=90-((y+.5)/h)*180,absLat=Math.abs(lat),belt=absLat<30?0:absLat<60?1:2;
-    const direction=belt===1?1:-1,hemisphere=lat>=0?1:-1;
-    let vapor=.72;
+    const direction=belt===1?1:-1,hemisphere=lat>=0?1:-1;let vapor=.72;
     for(let step=0;step<w;step++){
       const x=direction>0?step:w-1-step,i=y*w+x,previousX=x-direction,previousIndex=previousX>=0&&previousX<w?y*w+previousX:-1;
+      windDirection[i]=belt===0?(lat>=0?32:224):belt===1?(lat>=0?160:96):(lat>=0?32:224);
+      windStrength[i]=Math.round(clamp((belt===2?.72:belt===1?.58:.48)+absLat/90*.18,0,1)*255);
       if(!mask[i]){vapor=.98;windMoisture[i]=vapor;continue;}
       const rise=previousIndex>=0&&mask[previousIndex]?Math.max(0,elev[i]-elev[previousIndex]):0;
       const lift=clamp(rise*8.5,0,1),condensation=clamp((.035+lift*.43)*(.3+vapor*.7),.018,.52);
       vapor=clamp(vapor-condensation+.009,.035,.99);windMoisture[i]=vapor;orographicLift[i]=lift;
-      windDirection[i]=belt===0?(lat>=0?32:224):belt===1?(lat>=0?160:96):(lat>=0?32:224);
       windStrength[i]=Math.round(clamp((belt===2?.72:belt===1?.58:.48)+absLat/90*.18+lift*.12,0,1)*255);
+    }
+  }
+  // Correntes superficiais: ventos dominantes desviados pelo efeito de Coriolis.
+  for(let y=0;y<h;y++){
+    const lat=90-((y+.5)/h)*180,absLat=Math.abs(lat)/90,hemisphere=lat>=0?1:-1,belt=absLat<1/3?0:absLat<2/3?1:2;
+    for(let x=0;x<w;x++){
+      const i=y*w+x;if(mask[i])continue;
+      const zonal=belt===1?.55:-.38,meridional=belt===0?-hemisphere*.12:belt===1?hemisphere*.22:-hemisphere*.16;
+      const coriolis=hemisphere*(.22+absLat*.38);
+      const u=clamp(zonal-meridional*coriolis*.35,-1,1),v=clamp(meridional+zonal*coriolis*.35,-1,1);
+      oceanCurrentDirection[i]=Math.round(((Math.atan2(v,u)/(Math.PI*2)+1)%1)*255);
+      oceanCurrentStrength[i]=Math.round(clamp(.18+Math.hypot(u,v)*.55+absLat*.10,0,1)*255);
+      oceanCurrentThermal[i]=clamp(v*hemisphere*.34,-.12,.12);
     }
   }
   for(let y=0;y<h;y++){
@@ -410,40 +563,38 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
     for(let x=0;x<w;x++){
       const i=y*w+x,nv=worldV8Noise(positions[i],climateWaves),alt=mask[i]?clamp((elev[i]-sea)/Math.max(.12,maxHeight-sea),0,1):0;
       const oceanInfluence=mask[i]?Math.exp(-coastDist[i]/15):1,continentality=mask[i]?1-oceanInfluence:0;
-      const baseSolar=1-Math.pow(absLat,1.32)*.78;
-      const annualBase=clamp(baseSolar-alt*.48-continentality*.055+nv*.035,.015,.99);
-      const seasonalSwing=(.025+Math.pow(absLat,1.35)*.23)*(0.72+continentality*.48);
-      const seasonal=[];
-      for(let s=0;s<4;s++){
-        const orbitalPhase=(s/4)*Math.PI*2+ (hemisphere<0?Math.PI:0);
-        const seasonalSolar=Math.sin(orbitalPhase)*Math.sin(axialTilt*Math.PI/180)*Math.sin(Math.abs(latRad));
-        const value=clamp(annualBase+seasonalSolar*.72-seasonalOffsets[s]*seasonalSwing*.12,0,1);
-        seasonal.push(value);
+      const baseSolar=1-Math.pow(absLat,1.32)*.78,nearest=nearestOcean[i];
+      const coastalCurrent=nearest>=0?oceanCurrentThermal[nearest]*Math.exp(-coastDist[i]/20):0;
+      const currentThermal=mask[i]?coastalCurrent:oceanCurrentThermal[i];
+      const annualBase=clamp(baseSolar-alt*.48-continentality*.055+nv*.035+currentThermal,.015,.99),seasonal=[];
+      for(let season=0;season<4;season++){
+        const seasonalSolar=seasonPhase[season]*hemisphere*Math.sin(axialTilt*Math.PI/180)*Math.sin(Math.abs(latRad));
+        const value=clamp(annualBase+seasonalSolar*.72,0,1);
+        seasonal.push(value);seasonalTemperature[season*N+i]=Math.round(value*255);
       }
-      const temp=seasonal.reduce((a,b)=>a+b,0)/4;seasonalAmplitude[i]=Math.round(clamp(Math.max(...seasonal)-Math.min(...seasonal),0,1)*255);
+      const temp=seasonal.reduce((sum,value)=>sum+value,0)/4;
+      seasonalAmplitude[i]=Math.round(clamp(Math.max(...seasonal)-Math.min(...seasonal),0,1)*255);
       const coast=mask[i]?Math.exp(-coastDist[i]/24):1;
-      const wet=clamp((.035+coast*.13+windMoisture[i]*.58+(nv*.09)+(1-absLat)*.13)*(1-alt*.38),0,1);
+      const wet=clamp((.035+coast*.13+windMoisture[i]*.58+nv*.09+(1-absLat)*.13+currentThermal*.16)*(1-alt*.38),0,1);
       const rainfall=clamp(wet*(.42+temp*.24+orographicLift[i]*.58)*(1+Math.max(0,convergence[i])*.10),0,1);
       temperature[i]=Math.round(temp*255);moisture[i]=Math.round(wet*255);precipitation[i]=Math.round(rainfall*255);
-      heightBytes[i]=Math.round(clamp((elev[i]+.48)/1.15,0,1)*255);
-      rain[i]=mask[i]?.35+rainfall*1.25:0;flow[i]=rain[i];
-      // Köppen-like macro classes: tropical, arid, temperate, continental, polar, alpine.
+      heightBytes[i]=Math.round(clamp((elev[i]+.48)/1.15,0,1)*255);rain[i]=mask[i]?.35+rainfall*1.25:0;flow[i]=rain[i];
       const coldest=Math.min(...seasonal),warmest=Math.max(...seasonal),dry=rainfall<.19;
       climateZone[i]=!mask[i]?0:alt>.70?6:coldest<.18?5:dry?2:warmest>.68?1:temp<.43?4:3;
     }
-    if(y%8===0)onProgress(5,8,`Calculando estações e clima · ${Math.round((y+1)/h*100)}%`);
+    if(y%8===0)onProgress(5,8,`Calculando estações, correntes e clima · ${Math.round((y+1)/h*100)}%`);
   }
 
   for(let k=order.length-1;k>=0;k--){const i=order[k],p=parent[i];if(p>=0)flow[p]+=flow[i];}
   onProgress(6,8,'Calculando acumulação de fluxo, rios e lagos');
-  const landComponents=worldV8Components(mask,w,h),continentThreshold=Math.max(24,Math.floor(N*.0045)),continentComponents=landComponents.filter(c=>c.length>=continentThreshold),islandComponents=landComponents.filter(c=>c.length>=2&&c.length<continentThreshold);const riverLimit=Math.max(9,N*.0008),stream=new Uint8Array(N);for(let i=0;i<N;i++)if(mask[i]&&flow[i]>=riverLimit)stream[i]=1;const upstream=new Uint16Array(N);for(let i=0;i<N;i++)if(stream[i]&&parent[i]>=0&&stream[parent[i]])upstream[parent[i]]++;
+  const landComponents=worldV8Components(mask,w,h),continentThreshold=Math.max(24,Math.floor(N*.0045)),continentComponents=landComponents.filter(c=>c.length>=continentThreshold),islandComponents=landComponents.filter(c=>c.length>=2&&c.length<continentThreshold);const hydrologyHash=worldV8HashText(worldModuleSeed(seed,'hydrology','drainage-v1')),riverLimit=Math.max(9,N*.0008)*(.95+(hydrologyHash%1001)/10000),stream=new Uint8Array(N);for(let i=0;i<N;i++)if(mask[i]&&flow[i]>=riverLimit)stream[i]=1;const upstream=new Uint16Array(N);for(let i=0;i<N;i++)if(stream[i]&&parent[i]>=0&&stream[parent[i]])upstream[parent[i]]++;
   const rivers=[],usedSources=new Set();for(let i=0;i<N&&rivers.length<70;i++){if(!stream[i]||upstream[i]!==0)continue;const points=[];let cur=i,steps=0;while(cur>=0&&steps++<N){if(!mask[cur])break;const x=cur%w,y=Math.floor(cur/w);points.push({x:(x+.5)/w,y:(y+.5)/h});const next=parent[cur];if(next<0||!stream[next])break;cur=next;}if(points.length>=5){const key=points[0].x.toFixed(3)+':'+points[0].y.toFixed(3);if(!usedSources.has(key)){usedSources.add(key);const peak=flow[i];rivers.push({points,width:clamp(.55+Math.log2(peak+1)*.22,.55,2.8),major:peak>riverLimit*3});}}}
   const lakes=[];const lakeMask=new Uint8Array(N);for(let i=0;i<N;i++)if(mask[i]&&filled[i]-elev[i]>.045&&flow[i]<riverLimit*1.8)lakeMask[i]=1;for(const comp of worldV8Components(lakeMask,w,h)){if(comp.length<3||lakes.length>=80)continue;let sx=0,sy=0;for(const i of comp){sx+=i%w+.5;sy+=Math.floor(i/w)+.5;}lakes.push({x:sx/comp.length/w,y:sy/comp.length/h,rx:Math.max(.001,Math.sqrt(comp.length)/w*.6),ry:Math.max(.001,Math.sqrt(comp.length)/h*.6)});}
   const mountains=[],forests=[];for(let i=0;i<N;i++){if(!mask[i])continue;const x=(i%w+.5)/w,y=(Math.floor(i/w)+.5)/h;if(elev[i]>sea+.22&&convergence[i]>.12&&mountains.length<900)mountains.push({x,y,size:1.2+clamp((elev[i]-sea)*5,.2,3),high:elev[i]>sea+.42});if(moisture[i]>174&&temperature[i]>48&&temperature[i]<235&&worldV8HashText(`${seed}:${i}:forest`)%100<9&&forests.length<1800)forests.push({x,y,size:1.2+(worldV8HashText(`${seed}:${i}:size`)%100)/60});}
   onProgress(7,8,'Organizando relevo, vegetação e feições geográficas');
   // Escolhe uma emenda cartográfica em coluna com menor cobertura terrestre; a esfera continua sem parede topológica na geração.
   let seam=0,minLand=Infinity;for(let x=0;x<w;x++){let count=0;for(let y=0;y<h;y++)count+=mask[y*w+x];if(count<minLand){minLand=count;seam=x;}}
-  const rotateMask=new Uint8Array(N),rotateElev=new Float32Array(N),rotateHeight=new Uint8Array(N),rotatePlate=new Uint8Array(N),rotateBoundary=new Uint8Array(N),rotateUplift=new Uint8Array(N),rotateTemp=new Uint8Array(N),rotateMoist=new Uint8Array(N),rotateRain=new Uint8Array(N),rotateFlow=new Float32Array(N),rotateWindClimate=new Uint8Array(N),rotateSeasonalAmplitude=new Uint8Array(N);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const src=y*w+((x+seam)%w),dst=y*w+x;rotateMask[dst]=mask[src];rotateElev[dst]=elev[src];rotateHeight[dst]=heightBytes[src];rotatePlate[dst]=plateAt[src];rotateBoundary[dst]=Math.round(boundaryAt[src]*255);rotateUplift[dst]=Math.round(convergence[src]*255);rotateTemp[dst]=temperature[src];rotateMoist[dst]=moisture[src];rotateRain[dst]=precipitation[src];rotateFlow[dst]=flow[src];rotateWindClimate[dst]=((windDirection[src]>>5)&3)<<6 | (Math.round(windStrength[src]/255*7)<<3) | (climateZone[src]&7);rotateSeasonalAmplitude[dst]=seasonalAmplitude[src];}
+  const rotateMask=new Uint8Array(N),rotateElev=new Float32Array(N),rotateHeight=new Uint8Array(N),rotatePlate=new Uint8Array(N),rotateBoundary=new Uint8Array(N),rotateUplift=new Uint8Array(N),rotateTemp=new Uint8Array(N),rotateMoist=new Uint8Array(N),rotateRain=new Uint8Array(N),rotateFlow=new Float32Array(N),rotateWindClimate=new Uint8Array(N),rotateSeasonalAmplitude=new Uint8Array(N),rotateSeasonalTemperature=new Uint8Array(N*4),rotateOceanCurrentDirection=new Uint8Array(N),rotateOceanCurrentStrength=new Uint8Array(N);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const src=y*w+((x+seam)%w),dst=y*w+x;rotateMask[dst]=mask[src];rotateElev[dst]=elev[src];rotateHeight[dst]=heightBytes[src];rotatePlate[dst]=plateAt[src];rotateBoundary[dst]=Math.round(boundaryAt[src]*255);rotateUplift[dst]=Math.round(convergence[src]*255);rotateTemp[dst]=temperature[src];rotateMoist[dst]=moisture[src];rotateRain[dst]=precipitation[src];rotateFlow[dst]=flow[src];rotateWindClimate[dst]=((windDirection[src]>>6)&3)<<6 | (Math.round(windStrength[src]/255*7)<<3) | (climateZone[src]&7);rotateSeasonalAmplitude[dst]=seasonalAmplitude[src];rotateOceanCurrentDirection[dst]=oceanCurrentDirection[src];rotateOceanCurrentStrength[dst]=oceanCurrentStrength[src];for(let season=0;season<4;season++)rotateSeasonalTemperature[season*N+dst]=seasonalTemperature[season*N+src];}
   // Reserva uma coluna oceânica na costura cartográfica. A esfera não possui
   // parede física, mas o atlas 2D precisa de um meridiano de corte sem terra.
   for(let y=0;y<h;y++){const i=y*w;rotateMask[i]=0;rotateHeight[i]=0;rotateBoundary[i]=0;rotateUplift[i]=0;rotateFlow[i]=0;}
@@ -470,7 +621,7 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
     rotateLandform[i]=landform;
     rotateErosion[i]=Math.round(clamp(slope*.52+Math.log1p(flowValue)/Math.log1p(riverLimit*12)*.48,0,1)*255);
   }
-  const physical={version:8,terrainModel:'heightfield-geomorphology-v1',width:w,height:h,seam,elevation:encode(rotateHeight),slope:encode(rotateSlope),landform:encode(rotateLandform),erosion:encode(rotateErosion),plateMap:encode(rotatePlate),plateBoundaries:encode(rotateBoundary),uplift:encode(rotateUplift),moisture:encode(rotateMoist),temperature:encode(rotateTemp),precipitation:encode(rotateRain),seasonalAmplitude:encode(rotateSeasonalAmplitude),windClimate:encode(rotateWindClimate),climateModel:'planetary-climate-v1',climateParameters:{axialTiltDegrees:23.4,seasons:4,windModel:'three-cell-zonal',temperatureModel:'latitude-altitude-ocean-seasonal'},rivers,lakes,mountains,forests,stats:{plates:plateCount,continentalPlates:plates.filter(p=>p.continental).length,landCells:mask.reduce((n,v)=>n+v,0),oceanCells:N-mask.reduce((n,v)=>n+v,0),riverSegments:rivers.length,watershedCells:flow.reduce((n,v)=>n+(v>=riverLimit?1:0),0),terrainCells:N,landformClasses:6,erosionModel:'slope-flow-proxy'}};
+  const physical={version:8,terrainModel:'heightfield-geomorphology-v1',width:w,height:h,seam,elevation:encode(rotateHeight),slope:encode(rotateSlope),landform:encode(rotateLandform),erosion:encode(rotateErosion),plateMap:encode(rotatePlate),plateBoundaries:encode(rotateBoundary),uplift:encode(rotateUplift),moisture:encode(rotateMoist),temperature:encode(rotateTemp),seasonalTemperature:encode(rotateSeasonalTemperature),precipitation:encode(rotateRain),seasonalAmplitude:encode(rotateSeasonalAmplitude),windClimate:encode(rotateWindClimate),oceanCurrentDirection:encode(rotateOceanCurrentDirection),oceanCurrentStrength:encode(rotateOceanCurrentStrength),climateModel:'planetary-climate-v2',climateParameters:{axialTiltDegrees:23.4,seasons:4,seasonOrder:['spring','summer','autumn','winter'],hemisphereSeasonOffset:'opposite',windModel:'three-cell-zonal-moisture-transport-v2',oceanCurrentModel:'wind-driven-coriolis-v1',temperatureModel:'latitude-altitude-ocean-seasonal-current-v2',precipitationModel:'moisture-orographic-rain-shadow-v2',resolution:'terrain-grid'},rivers,lakes,mountains,forests,stats:{plates:plateCount,continentalPlates:plates.filter(p=>p.continental).length,landCells:mask.reduce((n,v)=>n+v,0),oceanCells:N-mask.reduce((n,v)=>n+v,0),oceanCurrentCells:oceanCurrentStrength.reduce((n,v)=>n+(v>0?1:0),0),riverSegments:rivers.length,watershedCells:flow.reduce((n,v)=>n+(v>=riverLimit?1:0),0),terrainCells:N,landformClasses:6,erosionModel:'slope-flow-proxy'}};
   const biomeEngine=worldV8GenerateBiomeEngine(physical,seed);physical.biomeModel='climate-relief-biome-v1';physical.biomeRaster=biomeEngine.raster;physical.biomePatches=biomeEngine.patches;physical.biomeStats=biomeEngine.stats;physical.stats.biomePatches=biomeEngine.patches.length;physical.stats.biomeClasses=biomeEngine.stats.distribution.length;
   // Ajusta os polígonos de drenagem ao meridiano de costura usado na cartografia.
   for(const collection of [physical.rivers])for(const river of collection)for(const point of river.points)point.x=((point.x-seam/w)+1)%1;
@@ -478,6 +629,54 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{}){
   onProgress(8,8,'Finalizando dados geográficos e índices cartográficos');
   const result={width:w,height:h,physical,continents:continents.map(c=>c.polygon),islands:islands.map(c=>c.polygon),continentAreas:continents.map(c=>c.area),islandAreas:islands.map(c=>c.area),continentCells:continents.map(c=>c.cells),islandCells:islands.map(c=>c.cells)};onProgress(8,8,'Geografia preparada',93);return result;
 }
+function worldClimateMetricsForPolygon(seed,polygon,physical){
+  if(!Array.isArray(polygon)||polygon.length<3||!physical||!Number(physical.width)||!Number(physical.height))return{climate_class:'unknown',climate_label:'Clima não amostrado',mean_temperature:null,annual_precipitation:null,moisture_index:null,altitude_index:null,seasonal_variability:null,transition_index:0,sample_count:0};
+  const width=Number(physical.width),height=Number(physical.height),size=width*height;
+  const decode=value=>{try{const raw=atob(String(value||''));return Uint8Array.from(raw,ch=>ch.charCodeAt(0));}catch{return new Uint8Array(0);}};
+  const fields={temperature:decode(physical.temperature),precipitation:decode(physical.precipitation),moisture:decode(physical.moisture),elevation:decode(physical.elevation),slope:decode(physical.slope),seasonalAmplitude:decode(physical.seasonalAmplitude)};
+  for(const key of ['temperature','precipitation','moisture','elevation'])if(fields[key].length!==size)return{climate_class:'unknown',climate_label:'Clima não amostrado',mean_temperature:null,annual_precipitation:null,moisture_index:null,altitude_index:null,seasonal_variability:null,transition_index:0,sample_count:0};
+  const xs=polygon.map(p=>Number(p.x)),ys=polygon.map(p=>Number(p.y)),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const rng=worldSeedRandom(seed+':climate-sample:'+polygon.length+':'+minX.toFixed(5)+':'+minY.toFixed(5));
+  const samples=[],sum={temperature:0,precipitation:0,moisture:0,elevation:0,slope:0,seasonal:0};let count=0;
+  for(let k=0;k<180;k++){
+    const x=minX+rng()*(maxX-minX),y=minY+rng()*(maxY-minY),point={x,y};
+    if(!worldPointInPolygon(point,polygon))continue;
+    const ix=Math.max(0,Math.min(width-1,Math.floor(x*width))),iy=Math.max(0,Math.min(height-1,Math.floor(y*height))),index=iy*width+ix;
+    const value={temperature:fields.temperature[index]/255,precipitation:fields.precipitation[index]/255,moisture:fields.moisture[index]/255,elevation:fields.elevation[index]/255,slope:fields.slope.length===size?fields.slope[index]/255:0,seasonal:fields.seasonalAmplitude.length===size?fields.seasonalAmplitude[index]/255:0};
+    for(const key of Object.keys(sum))sum[key]+=value[key];samples.push(value);count++;
+  }
+  if(!count)return{climate_class:'unknown',climate_label:'Clima não amostrado',mean_temperature:null,annual_precipitation:null,moisture_index:null,altitude_index:null,seasonal_variability:null,transition_index:0,sample_count:0};
+  for(const key of Object.keys(sum))sum[key]/=count;
+  const variance=key=>samples.reduce((n,v)=>n+Math.pow(v[key]-sum[key],2),0)/count;
+  const transition=clamp(Math.round((Math.sqrt(variance('temperature'))*.55+Math.sqrt(variance('moisture'))*.45)*260),0,100);
+  const t=sum.temperature*100,p=sum.precipitation*100,m=sum.moisture*100,e=sum.elevation*100,season=sum.seasonal*100;
+  let code='Cfb',label='Temperado oceânico';
+  if(e>=78){code='H';label='Alpino de altitude';}
+  else if(p<16&&m<28){code=t>=55?'BWh':'BWk';label=t>=55?'Desértico quente':'Desértico frio';}
+  else if(p<30&&m<43){code='BS';label='Semiárido / estepe';}
+  else if(t>=70){code=m>=70?'Af':m>=50?'Am':'Aw';label=m>=70?'Tropical úmido':m>=50?'Tropical de monção':'Tropical sazonal';}
+  else if(t>=46){code=m>=62?'Cfa':season>=48?'Csa':'Cfb';label=code==='Cfa'?'Subtropical úmido':code==='Csa'?'Mediterrâneo':'Temperado oceânico';}
+  else if(t>=25){code=m>=48?'Dfb':'Dfc';label=m>=48?'Continental frio':'Subártico';}
+  else{code=t<11?'EF':'ET';label=t<11?'Gelo permanente':'Tundra polar';}
+  return{climate_class:code,climate_label:label,mean_temperature:Number(t.toFixed(2)),annual_precipitation:Number(p.toFixed(2)),moisture_index:Number(m.toFixed(2)),altitude_index:Number(e.toFixed(2)),seasonal_variability:Number(season.toFixed(2)),transition_index:transition,sample_count:count,slope_index:Number((sum.slope*100).toFixed(2))};
+}
+function worldClimateBiomePreset(rng,metrics,mix='varied',centerY=.5){
+  const specialChance={natural:.025,varied:.18,fantastic:.36}[mix]??.18;
+  if(mix!=='natural'&&rng()<specialChance){const special=WORLD_BIOME_PRESETS.filter(p=>p.family!=='natural'&&p.id!=='subterranean-runic-domain');return special[Math.floor(rng()*special.length)];}
+  let pool;
+  const code=String(metrics?.climate_class||'');
+  if(code==='H')pool=['alpine-mountains','glacial-fields','tundra'];
+  else if(code.startsWith('A'))pool=code==='Aw'?['savanna','tropical-forest','grassland']:['tropical-forest','wetlands','coastal-biome'];
+  else if(code.startsWith('B'))pool=code==='BS'?['grassland','savanna','arid-desert']:['arid-desert','grassland'];
+  else if(code.startsWith('C'))pool=code==='Csa'?['grassland','arid-desert','temperate-forest']:['temperate-forest','grassland','wetlands','coastal-biome'];
+  else if(code.startsWith('D'))pool=['boreal-taiga','tundra','temperate-forest','alpine-mountains'];
+  else if(code==='ET'||code==='EF')pool=['tundra','glacial-fields','alpine-mountains'];
+  else if(centerY<.18||centerY>.82)pool=['tundra','glacial-fields','boreal-taiga','alpine-mountains'];
+  else pool=['tropical-forest','temperate-forest','grassland','savanna','wetlands'];
+  const id=pool[Math.floor(rng()*pool.length)];
+  return WORLD_BIOME_PRESET_MAP.get(id)||WORLD_BIOME_PRESETS[0];
+}
+
 function worldV8ClimateBiome(seed,polygon,physical){
   const presetFor=(temp,wet,alt)=>{if(alt>.72)return 'alpine-mountains';if(temp<.18)return 'glacial-fields';if(temp<.33)return wet>.48?'tundra':'glacial-fields';if(wet<.2)return 'arid-desert';if(wet<.34)return temp>.62?'savanna':'grassland';if(wet>.72&&temp>.58)return 'tropical-forest';if(wet>.68)return 'wetlands';if(temp<.48)return 'boreal-taiga';return 'temperate-forest';};
   const rng=worldSeedRandom(`${seed}:climate-biome:${polygon.length}`),w=physical?.width||1,h=physical?.height||1,decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(w*h);}},t=decode(physical.temperature),m=decode(physical.moisture),e=decode(physical.elevation),biomeRaster=physical?.biomeRaster?decode(physical.biomeRaster):null;const xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);let temp=0,wet=0,alt=0,count=0;
@@ -533,7 +732,7 @@ function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate
 function worldV8GenerateBiomeEngine(physical,seed){
   const w=physical.width,h=physical.height,N=w*h,decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(N);}};
   const elevation=decode(physical.elevation),moisture=decode(physical.moisture),temperature=decode(physical.temperature),precipitation=decode(physical.precipitation),slope=decode(physical.slope),landform=decode(physical.landform),windClimate=decode(physical.windClimate),seasonal=decode(physical.seasonalAmplitude);
-  const biome=new Uint8Array(N),counts=new Uint32Array(WORLD_BIOME_CLASSES.length),hash=worldV8HashText(`${seed}:biome-engine-v1`);
+  const biome=new Uint8Array(N),counts=new Uint32Array(WORLD_BIOME_CLASSES.length),hash=worldV8HashText(worldModuleSeed(seed,'biomes','raster-v1'));
   for(let i=0;i<N;i++){
     const climate=windClimate[i]&7,noise=((Math.imul((i+1)^hash,1597334677)>>>0)%1000)/1000;
     const code=worldV8ClassifyBiome(temperature[i]/255,moisture[i]/255,precipitation[i]/255,elevation[i]/255,slope[i]/255,landform[i],seasonal[i]/255,climate,noise);
@@ -549,12 +748,35 @@ function worldV8GenerateBiomeEngine(physical,seed){
   return {raster:worldV8EncodeBase64(biome),patches,stats:{model:'climate-relief-biome-v1',classes:WORLD_BIOME_CLASSES.length-1,landCells:N-counts[0],patches:patches.length,distribution:WORLD_BIOME_CLASSES.map(x=>({code:x.id,key:x.key,cells:counts[x.id]})).filter(x=>x.cells>0)}};
 }
 
+function worldV8ValidateClimateContract(physical,N){
+  const hasV2Fields=['seasonalTemperature','windClimate','oceanCurrentDirection','oceanCurrentStrength','climateParameters'].some(field=>physical?.[field]!==undefined);
+  if(physical?.climateModel===undefined&&!hasV2Fields)return;
+  if(physical?.climateModel!=='planetary-climate-v2')throw new Error('Identificador do modelo climático incompatível com os campos físicos enviados.');
+  const expectedByteLength=Math.ceil(N/3)*4;
+  const fields=['temperature','moisture','precipitation','seasonalAmplitude','windClimate','oceanCurrentDirection','oceanCurrentStrength'];
+  for(const field of fields){
+    const value=physical[field];
+    const decoded=typeof value==='string'&&value.length===expectedByteLength&&/^[A-Za-z0-9+/]+={0,2}$/.test(value)?atob(value):null;
+    if(!decoded||decoded.length!==N){
+      if(field==='seasonalAmplitude')throw new Error('Amplitude sazonal inválida ou com resolução incorreta.');
+      if(field==='oceanCurrentDirection'||field==='oceanCurrentStrength')throw new Error(`Campo de corrente oceânica inválido: ${field}.`);
+      throw new Error(`Campo climático inválido ou com resolução incorreta: ${field}.`);
+    }
+  }
+  const seasonal=physical.seasonalTemperature,expectedSeasonalLength=Math.ceil((N*4)/3)*4;
+  const seasonalBytes=typeof seasonal==='string'&&seasonal.length===expectedSeasonalLength&&/^[A-Za-z0-9+/]+={0,2}$/.test(seasonal)?atob(seasonal):null;
+  if(!seasonalBytes||seasonalBytes.length!==N*4)throw new Error('Temperaturas sazonais inválidas ou com resolução incorreta.');
+  const parameters=physical.climateParameters;
+  if(!parameters||parameters.seasons!==4||parameters.axialTiltDegrees!==23.4||parameters.hemisphereSeasonOffset!=='opposite'||parameters.windModel!=='three-cell-zonal-moisture-transport-v2'||parameters.oceanCurrentModel!=='wind-driven-coriolis-v1'||parameters.temperatureModel!=='latitude-altitude-ocean-seasonal-current-v2'||parameters.precipitationModel!=='moisture-orographic-rain-shadow-v2'||parameters.resolution!=='terrain-grid'||!Array.isArray(parameters.seasonOrder)||parameters.seasonOrder.join('|')!=='spring|summer|autumn|winter')throw new Error('Parâmetros do modelo climático v2 inválidos.');
+  if(physical.terrainModel!=='heightfield-geomorphology-v1')throw new Error('Modelo de relevo incompatível com o clima planetário v2.');
+}
+
 function worldV8ValidatePreparedWorld(prepared,seed,density,geography){
   if(!prepared||typeof prepared!=='object')throw new Error('Dados geográficos pré-calculados ausentes. Gere novamente a prévia.');
   const dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h;
-  if(Number(prepared.width)!==w||Number(prepared.height)!==h||!prepared.physical||prepared.physical.version!==8)throw new Error('A resolução ou versão do mapa pré-calculado não corresponde às opções selecionadas. Gere novamente a prévia.');
-  const b64Fields=['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation'];for(const field of ['slope','landform','erosion','windClimate','biomeRaster'])if(prepared.physical[field]!==undefined)b64Fields.push(field);
-  for(const field of b64Fields){const value=prepared.physical[field];if(typeof value!=='string'||value.length>Math.ceil(N*4/3)+8)throw new Error(`Campo geográfico inválido: ${field}.`);let bytes;try{bytes=atob(value);}catch{throw new Error(`Campo geográfico corrompido: ${field}.`);}if(bytes.length!==N)throw new Error(`Resolução inconsistente no campo geográfico: ${field}.`);}if(prepared.physical.seasonalAmplitude!==undefined){let bytes;try{bytes=atob(prepared.physical.seasonalAmplitude);}catch{throw new Error('Campo sazonal corrompido.');}if(bytes.length!==N)throw new Error('Resolução inconsistente na amplitude sazonal.');}
+  if(Number(prepared.width)!==w||Number(prepared.height)!==h||!prepared.physical||prepared.physical.version!==8)throw new Error('A resolução ou versão do mapa pré-calculado não corresponde às opções selecionadas. Gere novamente a prévia.');worldV8ValidateClimateContract(prepared.physical,N);
+  const b64Fields=['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation'];for(const field of ['slope','landform','erosion','windClimate','biomeRaster','oceanCurrentDirection','oceanCurrentStrength'])if(prepared.physical[field]!==undefined)b64Fields.push(field);
+  for(const field of b64Fields){const value=prepared.physical[field];if(typeof value!=='string'||value.length>Math.ceil(N*4/3)+8)throw new Error(`Campo geográfico inválido: ${field}.`);let bytes;try{bytes=atob(value);}catch{throw new Error(`Campo geográfico corrompido: ${field}.`);}if(bytes.length!==N)throw new Error(`Resolução inconsistente no campo geográfico: ${field}.`);}if(prepared.physical.seasonalAmplitude!==undefined){let bytes;try{bytes=atob(prepared.physical.seasonalAmplitude);}catch{throw new Error('Campo sazonal corrompido.');}if(bytes.length!==N)throw new Error('Resolução inconsistente na amplitude sazonal.');}if(prepared.physical.seasonalTemperature!==undefined){if(typeof prepared.physical.seasonalTemperature!=='string'||prepared.physical.seasonalTemperature.length>Math.ceil(N*4*4/3)+8)throw new Error('Campo de temperaturas sazonais inválido.');let bytes;try{bytes=atob(prepared.physical.seasonalTemperature);}catch{throw new Error('Campo de temperaturas sazonais corrompido.');}if(bytes.length!==N*4)throw new Error('Resolução inconsistente nas temperaturas sazonais.');}
   if(prepared.physical.biomeRaster!==undefined){const biomeBytes=Uint8Array.from(atob(prepared.physical.biomeRaster),c=>c.charCodeAt(0));if(biomeBytes.some(code=>code>20))throw new Error('Código de bioma inválido no raster.');}
   const validPoint=p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))&&Number(p.x)>=0&&Number(p.x)<=1&&Number(p.y)>=0&&Number(p.y)<=1;
   const validatePolygons=(items,label,maxItems)=>{if(!Array.isArray(items)||items.length>maxItems)throw new Error(`Lista de ${label} inválida.`);for(const poly of items){if(!Array.isArray(poly)||poly.length<3||poly.length>Math.min(N*2,10000)||!poly.every(validPoint))throw new Error(`Geometria inválida em ${label}.`);}};
@@ -567,7 +789,7 @@ function worldV8ValidatePreparedWorld(prepared,seed,density,geography){
   for(const patch of features.biomePatches||[]){if(!patch||!Number.isInteger(Number(patch.code))||Number(patch.code)<1||Number(patch.code)>20)throw new Error('Código de mancha de bioma inválido.');if(!Array.isArray(patch.polygon)||patch.polygon.length<3||patch.polygon.length>30||!patch.polygon.every(validPoint))throw new Error(`Geometria de mancha de bioma inválida (${patch?.polygon?.length||0} pontos).`);if(!Number.isFinite(Number(patch.cellCount))||Number(patch.cellCount)<1||Number(patch.cellCount)>N)throw new Error('Área de mancha de bioma inválida.');}
   for(const river of features.rivers){if(!river||!Array.isArray(river.points)||river.points.length<2||river.points.length>N||!river.points.every(validPoint))throw new Error('Rede fluvial inválida.');}
   for(const group of [features.lakes,features.mountains,features.forests])for(const item of group)if(!validPoint(item))throw new Error('Ponto de feição geográfica inválido.');
-  const safePhysical={version:8,terrainModel:features.terrainModel||null,width:w,height:h,seam:clamp(asInt(features.seam),0,w-1),elevation:features.elevation,slope:features.slope,landform:features.landform,erosion:features.erosion,plateMap:features.plateMap,plateBoundaries:features.plateBoundaries,uplift:features.uplift,moisture:features.moisture,temperature:features.temperature,precipitation:features.precipitation,seasonalAmplitude:features.seasonalAmplitude,windClimate:features.windClimate,biomeModel:features.biomeModel,biomeRaster:features.biomeRaster,biomePatches:Array.isArray(features.biomePatches)?features.biomePatches:[],biomeStats:features.biomeStats||null,climateModel:features.climateModel,climateParameters:features.climateParameters,rivers:features.rivers,lakes:features.lakes,mountains:features.mountains,forests:features.forests,stats:features.stats&&typeof features.stats==='object'?features.stats:{}};
+  const safePhysical={version:8,terrainModel:features.terrainModel||null,width:w,height:h,seam:clamp(asInt(features.seam),0,w-1),elevation:features.elevation,slope:features.slope,landform:features.landform,erosion:features.erosion,plateMap:features.plateMap,plateBoundaries:features.plateBoundaries,uplift:features.uplift,moisture:features.moisture,temperature:features.temperature,precipitation:features.precipitation,seasonalAmplitude:features.seasonalAmplitude,seasonalTemperature:features.seasonalTemperature,windClimate:features.windClimate,oceanCurrentDirection:features.oceanCurrentDirection,oceanCurrentStrength:features.oceanCurrentStrength,biomeModel:features.biomeModel,biomeRaster:features.biomeRaster,biomePatches:Array.isArray(features.biomePatches)?features.biomePatches:[],biomeStats:features.biomeStats||null,climateModel:features.climateModel,climateParameters:features.climateParameters,rivers:features.rivers,lakes:features.lakes,mountains:features.mountains,forests:features.forests,stats:features.stats&&typeof features.stats==='object'?features.stats:{}};
   // Reconfere que as opções da requisição e os dados preparados compartilham a mesma identidade de semente e geografia.
   if(prepared.seed&&prepared.seed!==seed)throw new Error('A semente mudou depois da geração. Gere a prévia novamente.');
   if(prepared.geography&&prepared.geography!==geography)throw new Error('A distribuição geográfica mudou. Gere a prévia novamente.');
@@ -581,12 +803,12 @@ function worldV8ValidatePreparedGeneration(prepared,input={}){
   const biomeMix=['natural','varied','fantastic'].includes(input.biome_mix)?input.biome_mix:'varied';
   const seed=safeText(input.seed,80),dims={compact:[128,64],standard:[192,96],vast:[256,128]}[density]||[192,96],w=dims[0],h=dims[1],N=w*h;
   if(!seed||prepared.seed!==seed||prepared.geography!==geography||prepared.density!==density||prepared.scale!==scale||prepared.biomeMix!==biomeMix)throw new Error('As opções da geração mudaram. Gere novamente a prévia para continuar.');
-  if(!prepared.physical||prepared.physical.version!==8||prepared.physical.width!==w||prepared.physical.height!==h)throw new Error('A malha geográfica não corresponde à densidade selecionada.');
-  const expectedBase64Length=Math.ceil(N/3)*4;const rasterFields=['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation'];for(const field of ['slope','landform','erosion','windClimate','biomeRaster'])if(prepared.physical[field]!==undefined)rasterFields.push(field);for(const field of rasterFields){const value=prepared.physical[field];if(typeof value!=='string'||value.length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error(`Campo geográfico inválido ou com resolução incorreta: ${field}.`);}if(prepared.physical.seasonalAmplitude!==undefined){const value=prepared.physical.seasonalAmplitude;if(typeof value!=='string'||value.length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error('Amplitude sazonal inválida ou com resolução incorreta.');}
+  if(!prepared.physical||prepared.physical.version!==8||prepared.physical.width!==w||prepared.physical.height!==h)throw new Error('A malha geográfica não corresponde à densidade selecionada.');worldV8ValidateClimateContract(prepared.physical,N);
+  const expectedBase64Length=Math.ceil(N/3)*4;const rasterFields=['elevation','plateMap','plateBoundaries','uplift','moisture','temperature','precipitation'];for(const field of ['slope','landform','erosion','windClimate','biomeRaster','oceanCurrentDirection','oceanCurrentStrength'])if(prepared.physical[field]!==undefined)rasterFields.push(field);for(const field of rasterFields){const value=prepared.physical[field];if(typeof value!=='string'||value.length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error(`Campo geográfico inválido ou com resolução incorreta: ${field}.`);}if(prepared.physical.seasonalAmplitude!==undefined){const value=prepared.physical.seasonalAmplitude;if(typeof value!=='string'||value.length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error('Amplitude sazonal inválida ou com resolução incorreta.');}if(prepared.physical.climateModel==='planetary-climate-v2'){const value=prepared.physical.seasonalTemperature,expectedSeasonalLength=Math.ceil((N*4)/3)*4;if(typeof value!=='string'||value.length!==expectedSeasonalLength||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw new Error('Temperaturas sazonais inválidas ou com resolução incorreta.');for(const field of ['oceanCurrentDirection','oceanCurrentStrength'])if(typeof prepared.physical[field]!=='string'||prepared.physical[field].length!==expectedBase64Length||!/^[A-Za-z0-9+/]+={0,2}$/.test(prepared.physical[field]))throw new Error(`Campo de corrente oceânica inválido: ${field}.`);}
   if(prepared.physical.biomeRaster!==undefined){const biomeBytes=Uint8Array.from(atob(prepared.physical.biomeRaster),c=>c.charCodeAt(0));if(biomeBytes.some(code=>code>20))throw new Error('Código de bioma inválido no raster.');}
   const validPoint=p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))&&Number(p.x)>=0&&Number(p.x)<=1&&Number(p.y)>=0&&Number(p.y)<=1;
   const validatePolygon=(poly,label)=>{if(!Array.isArray(poly)||poly.length<3||poly.length>Math.min(N*2,10000)||!poly.every(validPoint))throw new Error(`Geometria inválida em ${label}.`);};
-  const validateBiome=(biome,label,parentPolygon)=>{if(!biome||typeof biome!=='object')throw new Error(`Bioma inválido em ${label}.`);if(!biome.polygon)biome.polygon=parentPolygon;else if(biome.polygon!==parentPolygon)validatePolygon(biome.polygon,`${label}/bioma`);for(const key of ['name','family','subtype','climate','ecology_scale','vegetation_scale','fauna_scale','player_description','discovery_hint','master_notes'])if(typeof biome[key]==='string'&&biome[key].length>3000)throw new Error(`Campo de bioma excedido: ${key}.`);};
+  const validateBiome=(biome,label,parentPolygon)=>{if(!biome||typeof biome!=='object')throw new Error(`Bioma inválido em ${label}.`);if(!biome.polygon)biome.polygon=parentPolygon;else if(biome.polygon!==parentPolygon)validatePolygon(biome.polygon,`${label}/bioma`);for(const key of ['name','family','subtype','climate','ecology_scale','vegetation_scale','fauna_scale','player_description','discovery_hint','master_notes'])if(typeof biome[key]==='string'&&biome[key].length>3000)throw new Error(`Campo de bioma excedido: ${key}.`);const climateClasses=['unknown','Af','Am','Aw','BWh','BWk','BS','Cfa','Cfb','Csa','Dfb','Dfc','ET','EF','H'];if(biome.climate_class!==undefined&&!climateClasses.includes(String(biome.climate_class)))throw new Error(`Classe climática inválida em ${label}.`);for(const key of ['mean_temperature','annual_precipitation','moisture_index','altitude_index','slope_index','seasonal_variability'])if(biome[key]!==undefined&&biome[key]!==null&&(!Number.isFinite(Number(biome[key]))||Number(biome[key])<0||Number(biome[key])>100))throw new Error(`Métrica climática fora do intervalo: ${key}.`);if(biome.transition_index!==undefined&&(!Number.isInteger(Number(biome.transition_index))||Number(biome.transition_index)<0||Number(biome.transition_index)>100))throw new Error('Índice de heterogeneidade ambiental inválido.');};
   if(!Array.isArray(prepared.landmasses)||prepared.landmasses.length<1||prepared.landmasses.length>24||!Array.isArray(prepared.islands)||prepared.islands.length>400)throw new Error('Quantidade de continentes ou ilhas inválida.');
   for(const [index,land] of prepared.landmasses.entries()){
     if(!land||typeof land.name!=='string'||land.name.length>120)throw new Error(`Continente inválido: ${index+1}.`);validatePolygon(land.polygon,`continente ${index+1}`);
@@ -617,9 +839,12 @@ function worldV8ValidatePreparedGeneration(prepared,input={}){
   const landmasses=prepared.landmasses,islands=prepared.islands,biomes=landmasses.flatMap(l=>[...(l.biomes||[]),...(l.territories||[]).flatMap(t=>t.biomes||[])]);
   const summary={landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),geographicRegions:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).length,0),0),localAreas:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).reduce((k,r)=>k+(r.localAreas||[]).length,0),0),0),biomes:biomes.length,biomePatches:p.biomePatches?.length||0,biomeClasses:p.biomeStats?.distribution?.length||0,specialBiomes:biomes.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomes.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:clamp(asInt(p.stats?.plates),1,64),continentalPlates:clamp(asInt(p.stats?.continentalPlates),0,64),riverSegments:p.rivers.length,watershedCells:clamp(asInt(p.stats?.watershedCells),0,N),terrainModel:p.terrainModel||'legacy-heightfield',landformClasses:asInt(p.stats?.landformClasses),grid:`${w}×${h}`};
   const physical={...p,biomeMix};
-  return{name:safeText(input.name,100)||safeText(prepared.name,100)||'Mundo sem nome',seed,scale,scaleLabel:scaleLabels[scale],geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures:{rivers:p.rivers,lakes:p.lakes,mountains:p.mountains,forests:p.forests,roads:[]},summary};
+  return{name:safeText(input.name,100)||safeText(prepared.name,100)||'Mundo sem nome',seed,moduleSeeds:worldBuildModuleSeedManifest(seed),scale,scaleLabel:scaleLabels[scale],geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures:{rivers:p.rivers,lakes:p.lakes,mountains:p.mountains,forests:p.forests,roads:[]},summary};
 }
 function generateHylexWorld(input={}) {
+  const previousModuleSeedRevisions=WORLD_MODULE_SEED_REVISIONS;
+  WORLD_MODULE_SEED_REVISIONS=worldNormalizeModuleSeedRevisions(input.module_seed_revisions);
+  try{
   if(input.precomputedGeneration)return worldV8ValidatePreparedGeneration(input.precomputedGeneration,input);
   const scale=['small-planet','planet','large-planet','small-star','star','giant-star','solar-system'].includes(input.scale)?input.scale:'planet';
   const geography=['islands','balanced','supercontinent','random'].includes(input.geography)?input.geography:'balanced';
@@ -630,23 +855,24 @@ function generateHylexWorld(input={}) {
   const extent={value:Number.isFinite(extentValue)&&extentValue>0?Math.min(extentValue,1e15):scaleDefaults[scale].value,unit:input.extent_unit?extentUnit:scaleDefaults[scale].unit};
   const planetDiameterKm=worldV8PlanetDiameterKm(extent);
   const seed=safeText(input.seed,80)||`HYLEX-${uid().replace(/-/g,'').slice(0,12).toUpperCase()}`;
-  const rng=worldSeedRandom(seed),syllablesA=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha','Eld','Xan','My','Oth'],syllablesB=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','oriah','dun','esh','amir','ath','yion','os'];
+  const rng=worldSeedRandom(worldModuleSeed(seed,'continents','names')),syllablesA=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha','Eld','Xan','My','Oth'],syllablesB=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','oriah','dun','esh','amir','ath','yion','os'];
   const usedNames=new Set(),makeName=()=>{let candidate='',attempts=0;do{candidate=`${syllablesA[Math.floor(rng()*syllablesA.length)]}${syllablesB[Math.floor(rng()*syllablesB.length)]}`;attempts++;}while(usedNames.has(candidate)&&attempts<100);if(usedNames.has(candidate))candidate+=`-${usedNames.size+1}`;usedNames.add(candidate);return candidate;};
   const colorSet=['#668c74','#8f9a62','#a17a55','#657fa1','#8b719e','#b18b58','#4e8c8b','#9a6e69','#7791a8','#8a8659'];
   const world=input.precomputedWorld?worldV8ValidatePreparedWorld(input.precomputedWorld,seed,density,geography):worldV8GeneratePhysical(seed,density,geography),physical=world.physical;physical.biomeMix=biomeMix;
-  const makeLand=(polygon,index,kind='continent',area=0,cells=[])=>{const name=kind==='continent'?`${makeName()}`:`Arquipélago de ${makeName()}`,xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),center={x:xs.reduce((a,b)=>a+b,0)/xs.length,y:ys.reduce((a,b)=>a+b,0)/ys.length};const count=kind==='continent'?Math.max(3,({compact:3,standard:5,vast:7}[density]||5)):Math.max(1,Math.min(3,Math.floor(area/35)));const partitions=kind==='continent'?worldV8PartitionTerritories(cells,world.width,world.height,count,`${seed}:${name}:countries`,polygon):[];const territories=partitions.map((part,i)=>({id:`${seed}:${name}:country:${i}`,name:`País de ${makeName()}`,polygon:part.polygon,color:colorSet[(index+i)%colorSet.length],center:part.center,cellCount:part.cells}));for(const territory of territories){territory.geographicRegions=worldV8GenerateGeographicRegions(territory,`${seed}:${name}:${territory.id}`,planetDiameterKm,token=>{const localRng=worldSeedRandom(token);return `${['Vale','Bosque','Serra','Baixada','Costa','Chapada','Pântano','Campina','Passagem','Terras'][Math.floor(localRng()*10)]} de ${makeName()}`;},'region');for(const region of territory.geographicRegions){region.localAreas=worldV8GenerateGeographicRegions(region,`${seed}:${region.id}`,planetDiameterKm,token=>{const localRng=worldSeedRandom(token);return `${['Recanto','Enseada','Bosque','Vale','Lago','Colina','Clareira','Cânion'][Math.floor(localRng()*8)]} de ${makeName()}`;},'local');}}const baseBiome=worldV8ClimateBiome(seed,polygon,physical);const makeBiome=(region,regionName,idx)=>{let selected=worldV8ClimateBiome(`${seed}:${idx}`,region,physical);if(!selected)selected=worldPickBiomePreset(worldSeedRandom(`${seed}:${idx}:special`),center.y,biomeMix);if(biomeMix==='natural'&&selected.family!=='natural')selected=worldBiomePresetForInput('temperate-forest');return{name:`${selected.label} de ${regionName}`,family:selected.family,subtype:selected.id,climate:selected.climate,ecology_scale:selected.ecologyScale,vegetation_scale:selected.vegetationScale,fauna_scale:selected.faunaScale,magic_intensity:selected.magicIntensity,danger_level:selected.dangerLevel,fertility:selected.fertility,visibility:selected.visibility||'public',color:selected.color,polygon:region,traits:selected.traits,flora:selected.flora,fauna:selected.fauna,resources:selected.resources,player_description:selected.description,discovery_hint:selected.hint,master_notes:selected.masterNotes,is_primary:1};};
-    const biomes=[makeBiome(polygon,name,`macro:${index}`)];for(let i=0;i<territories.length;i++){territories[i].biomes=[makeBiome(territories[i].polygon,territories[i].name,`territory:${index}:${i}`)];territories[i].anchorPoint=worldV8FindSettlementAnchor(territories[i].polygon,physical);}
+  const makeLand=(polygon,index,kind='continent',area=0,cells=[])=>{const name=kind==='continent'?`${makeName()}`:`Arquipélago de ${makeName()}`,xs=polygon.map(p=>p.x),ys=polygon.map(p=>p.y),center={x:xs.reduce((a,b)=>a+b,0)/xs.length,y:ys.reduce((a,b)=>a+b,0)/ys.length};const count=kind==='continent'?Math.max(3,({compact:3,standard:5,vast:7}[density]||5)):Math.max(1,Math.min(3,Math.floor(area/35)));const partitions=kind==='continent'?worldV8PartitionTerritories(cells,world.width,world.height,count,`${seed}:${name}:countries`,polygon):[];const territories=partitions.map((part,i)=>({id:`${seed}:${name}:country:${i}`,name:`País de ${makeName()}`,polygon:part.polygon,color:colorSet[(index+i)%colorSet.length],center:part.center,cellCount:part.cells}));for(const territory of territories){territory.geographicRegions=worldV8GenerateGeographicRegions(territory,`${seed}:${name}:${territory.id}`,planetDiameterKm,token=>{const localRng=worldSeedRandom(token);return `${['Vale','Bosque','Serra','Baixada','Costa','Chapada','Pântano','Campina','Passagem','Terras'][Math.floor(localRng()*10)]} de ${makeName()}`;},'region');for(const region of territory.geographicRegions){region.localAreas=worldV8GenerateGeographicRegions(region,`${seed}:${region.id}`,planetDiameterKm,token=>{const localRng=worldSeedRandom(token);return `${['Recanto','Enseada','Bosque','Vale','Lago','Colina','Clareira','Cânion'][Math.floor(localRng()*8)]} de ${makeName()}`;},'local');}}const baseBiome=worldV8ClimateBiome(seed,polygon,physical);const makeBiome=(region,regionName,idx)=>{const climate=worldClimateMetricsForPolygon(seed+':'+idx,region,physical);let selected=worldV8ClimateBiome(seed+':'+idx,region,physical);if(!selected)selected=worldClimateBiomePreset(worldSeedRandom(seed+':'+idx+':special'),climate,biomeMix,center.y);if(biomeMix==='natural'&&selected.family!=='natural')selected=worldBiomePresetForInput('temperate-forest');return{name:`${selected.label} de ${regionName}`,family:selected.family,subtype:selected.id,climate:climate.sample_count?`${climate.climate_class} · ${climate.climate_label}`:selected.climate,climate_class:climate.climate_class,mean_temperature:climate.mean_temperature,annual_precipitation:climate.annual_precipitation,moisture_index:climate.moisture_index,altitude_index:climate.altitude_index,slope_index:climate.slope_index,seasonal_variability:climate.seasonal_variability,transition_index:climate.transition_index,ecology_scale:selected.ecologyScale,vegetation_scale:selected.vegetationScale,fauna_scale:selected.faunaScale,magic_intensity:selected.magicIntensity,danger_level:selected.dangerLevel,fertility:selected.fertility,visibility:selected.visibility||'public',color:selected.color,polygon:region,traits:selected.traits,flora:selected.flora,fauna:selected.fauna,resources:selected.resources,player_description:selected.description,discovery_hint:selected.hint,master_notes:selected.masterNotes,is_primary:1};};
+    const biomes=[makeBiome(polygon,name,`macro:${index}`)];for(let i=0;i<territories.length;i++){territories[i].biomes=[makeBiome(territories[i].polygon,territories[i].name,`territory:${index}:${i}`)];territories[i].anchorPoint=worldV8FindSettlementAnchor(territories[i].polygon,physical,seed);}
     return{name,type:kind==='continent'?'continente':'ilha',kind,polygon,color:colorSet[index%colorSet.length],boundary:polygon,territories,biomes,areaCells:area};};
   const landmasses=world.continents.map((p,i)=>makeLand(p,i,'continent',world.continentAreas[i]||0,world.continentCells[i]||[]));
   const islands=world.islands.map((p,i)=>{const island=makeLand(p,i+landmasses.length,'island',world.islandAreas[i]||0,world.islandCells[i]||[]);return{name:`Ilha de ${makeName()}`,kind:'island',type:'ilha',polygon:island.polygon,color:colorSet[(i+3)%colorSet.length],territories:island.territories,areaCells:island.areaCells};});
   const biomeList=landmasses.flatMap(l=>[...(l.biomes||[]),...l.territories.flatMap(t=>t.biomes||[])]);
   const label=({'small-planet':'Planeta Pequeno',planet:'Planeta','large-planet':'Planeta Grande','small-star':'Estrela Pequena',star:'Estrela','giant-star':'Estrela Gigante','solar-system':'Sistema Solar'})[scale];
   const physicalFeatures={rivers:physical.rivers,lakes:physical.lakes,mountains:physical.mountains,forests:physical.forests,roads:[]};
-  return{name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures,summary:{landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),geographicRegions:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).length,0),0),localAreas:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).reduce((k,r)=>k+(r.localAreas||[]).length,0),0),0),biomes:biomeList.length,biomePatches:physical.biomePatches?.length||0,biomeClasses:physical.biomeStats?.distribution?.length||0,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:physical.stats.plates,continentalPlates:physical.stats.continentalPlates,riverSegments:physical.stats.riverSegments,watershedCells:physical.stats.watershedCells,terrainModel:physical.terrainModel||'legacy-heightfield',landformClasses:Number(physical.stats?.landformClasses)||0,grid:`${physical.width}×${physical.height}`}};
+  return{name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,moduleSeeds:worldBuildModuleSeedManifest(seed),scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures,summary:{landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),geographicRegions:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).length,0),0),localAreas:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).reduce((k,r)=>k+(r.localAreas||[]).length,0),0),0),biomes:biomeList.length,biomePatches:physical.biomePatches?.length||0,biomeClasses:physical.biomeStats?.distribution?.length||0,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:physical.stats.plates,continentalPlates:physical.stats.continentalPlates,riverSegments:physical.stats.riverSegments,watershedCells:physical.stats.watershedCells,terrainModel:physical.terrainModel||'legacy-heightfield',landformClasses:Number(physical.stats?.landformClasses)||0,grid:`${physical.width}×${physical.height}`}};
+  }finally{WORLD_MODULE_SEED_REVISIONS=previousModuleSeedRevisions;}
 }
-function worldV8FindSettlementAnchor(polygon,physical){
-  if(!polygon||polygon.length<3||!physical)return worldRandomPointInPolygon(worldSeedRandom('fallback'),polygon);
-  const decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(0);}},w=physical.width,h=physical.height,e=decode(physical.elevation),m=decode(physical.moisture),p=decode(physical.precipitation);const xs=polygon.map(v=>v.x),ys=polygon.map(v=>v.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),rng=worldSeedRandom(`settlement-anchor:${polygon.length}:${minX.toFixed(4)}:${minY.toFixed(4)}`);let best=null,bestScore=-Infinity;
+function worldV8FindSettlementAnchor(polygon,physical,rootSeed='HYLEX-ANCHOR'){
+  if(!polygon||polygon.length<3||!physical)return worldRandomPointInPolygon(worldSeedRandom(worldModuleSeed(rootSeed,'settlements','fallback')),polygon);
+  const decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(0);}},w=physical.width,h=physical.height,e=decode(physical.elevation),m=decode(physical.moisture),p=decode(physical.precipitation);const xs=polygon.map(v=>v.x),ys=polygon.map(v=>v.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),rng=worldSeedRandom(worldModuleSeed(rootSeed,'settlements',`${polygon.length}:${minX.toFixed(4)}:${minY.toFixed(4)}`));let best=null,bestScore=-Infinity;
   for(let k=0;k<260;k++){const point={x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY)};if(!worldPointInPolygon(point,polygon))continue;const ix=Math.max(0,Math.min(w-1,Math.floor(point.x*w))),iy=Math.max(0,Math.min(h-1,Math.floor(point.y*h))),i=iy*w+ix;if(i>=e.length)continue;const elevation=e[i]/255,moisture=m[i]/255,rain=p[i]/255;if(elevation<.12||elevation>.82)continue;const score=(1-Math.abs(elevation-.4))*.38+moisture*.34+rain*.26;if(score>bestScore){bestScore=score;best=point;}}
   return best||worldRandomPointInPolygon(worldSeedRandom(`anchor-fallback:${polygon.length}`),polygon);
 }
@@ -700,7 +926,14 @@ function cookieHeader(value, maxAge) {
   return `${COOKIE_NAME}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
 async function bodyJson(request) {
-  try { return await request.json(); } catch { return null; }
+  try {
+    if (request.headers.get('x-hylex-content-encoding') === 'gzip') {
+      if (typeof DecompressionStream !== 'function' || !request.body) return null;
+      const decompressed = request.body.pipeThrough(new DecompressionStream('gzip'));
+      return await new Response(decompressed).json();
+    }
+    return await request.json();
+  } catch { return null; }
 }
 async function getAuth(request, env) {
   const token = cookieValue(request, COOKIE_NAME);
@@ -727,10 +960,78 @@ function requirePlatformOwner(user) {
   return null;
 }
 async function adminEditLockError(env,user,targetType,targetId) {
-  const lock=await env.DB.prepare(`SELECT l.holder_user_id,u.display_name FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id
+  const existing=await env.DB.prepare(`SELECT l.id,l.holder_user_id,u.display_name FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id
     WHERE l.target_type=? AND l.target_id=? AND l.expires_at>datetime('now')`).bind(targetType,targetId).first();
-  if(lock&&lock.holder_user_id!==user?.id)return fail(`Este registro está reservado para edição por ${lock.display_name}. A reserva expira automaticamente.`,423);
+  if(existing&&existing.holder_user_id!==user?.id)return fail(`Este registro está reservado para edição por ${existing.display_name}. A reserva expira automaticamente.`,423);
+  const proposedId=uid(),token=uid();
+  await env.DB.prepare(`INSERT INTO hv_admin_edit_locks(id,target_type,target_id,holder_user_id,lock_token,expires_at)
+    VALUES(?,?,?,?,?,datetime('now','+12 minutes'))
+    ON CONFLICT(target_type,target_id) DO UPDATE SET
+      id=CASE WHEN hv_admin_edit_locks.holder_user_id=excluded.holder_user_id THEN hv_admin_edit_locks.id ELSE excluded.id END,
+      holder_user_id=excluded.holder_user_id,lock_token=excluded.lock_token,
+      expires_at=excluded.expires_at,updated_at=datetime('now')
+    WHERE hv_admin_edit_locks.expires_at<=datetime('now') OR hv_admin_edit_locks.holder_user_id=excluded.holder_user_id`)
+    .bind(proposedId,targetType,targetId,user.id,token).run();
+  const lock=await env.DB.prepare(`SELECT id,holder_user_id FROM hv_admin_edit_locks
+    WHERE target_type=? AND target_id=? AND expires_at>datetime('now')`).bind(targetType,targetId).first();
+  if(!lock||lock.holder_user_id!==user.id){
+    const holder=await env.DB.prepare('SELECT display_name FROM users WHERE id=?').bind(lock?.holder_user_id||'').first();
+    return fail(`Este registro está reservado para edição por ${holder?.display_name||'outro Mestre'}. A reserva expira automaticamente.`,423);
+  }
+  if(!existing)await audit(env,user,'admin_lock',lock.id,'admin_edit_lock_acquired',{targetType,targetId,expiresAt:'12 minutes'});
   return null;
+}
+
+async function adminEditLockOwnedError(env,user,targetType,targetId) {
+  const lock=await env.DB.prepare(`SELECT id FROM hv_admin_edit_locks
+    WHERE target_type=? AND target_id=? AND holder_user_id=? AND expires_at>datetime('now')`)
+    .bind(targetType,targetId,user?.id||'').first();
+  if(!lock)return fail('Adquira a reserva de edição deste registro antes de reverter a alteração. A reserva expira automaticamente.',423);
+  return null;
+}
+
+// Resolve o mapa proprietário de um registro administrativo para aplicar o lock
+// do mapa de forma uniforme, inclusive em rotas que recebem apenas o ID do item.
+async function worldMapIdForAdminMutation(env,path,data={}) {
+  const supplied=safeText(data?.map_id,80);
+  const mapMatch=path.match(/^\/api\/world\/maps\/([^/]+)$/);
+  if(mapMatch)return decodeURIComponent(mapMatch[1]);
+  if(path==='\/api\/world\/biomes\/generate')return supplied||null;
+  const specs=[
+    [/^\/api\/world\/biomes\/([^/]+)$/, 'world_map_biomes'],
+    [/^\/api\/world\/populations\/([^/]+)$/, 'world_population_regions'],
+    [/^\/api\/world\/cultural-regions\/([^/]+)$/, 'world_cultural_regions'],
+    [/^\/api\/world\/special-regions\/([^/]+)$/, 'world_special_regions'],
+    [/^\/api\/world\/civilizations\/([^/]+)$/, 'world_civilizations'],
+    [/^\/api\/world\/civilization-stats\/([^/]+)$/, 'world_civilizations'],
+    [/^\/api\/world\/settlements\/([^/]+)$/, 'world_settlements'],
+    [/^\/api\/world\/rune-networks\/([^/]+)$/, 'world_rune_networks'],
+    [/^\/api\/world\/entities\/([^/]+)(?:\/advance-cycle)?$/, 'world_entities'],
+    [/^\/api\/world\/discoveries\/([^/]+)(?:\/record)?$/, 'world_discoveries'],
+    [/^\/api\/world\/regions\/([^/]+)$/, 'world_map_regions'],
+    [/^\/api\/world\/resources\/([^/]+)(?:\/harvest)?$/, 'world_resources'],
+    [/^\/api\/world\/rewards\/([^/]+)$/, 'world_rewards'],
+    [/^\/api\/world\/encounters\/([^/]+)(?:\/resolve)?$/, 'world_encounters'],
+    [/^\/api\/world\/markers\/([^/]+)$/, 'world_map_markers'],
+    [/^\/api\/world\/wars\/([^/]+)(?:\/status|\/fronts)?$/, 'world_wars'],
+    [/^\/api\/world\/war-fronts\/([^/]+)\/fronts$/, 'world_wars'],
+    [/^\/api\/world\/biomend\/([^/]+)\/step$/, 'world_biomend_jobs'],
+    [/^\/api\/world\/biomend\/findings\/([^/]+)\/(?:apply|dismiss)$/, 'world_biomend_findings'],
+    [/^\/api\/world\/political-relations\/([^/]+)$/, 'world_political_relations']
+  ];
+  for(const [pattern,table] of specs){
+    const match=path.match(pattern);if(!match)continue;
+    const row=await env.DB.prepare(`SELECT map_id FROM ${table} WHERE id=?`).bind(decodeURIComponent(match[1])).first();
+    if(row?.map_id)return row.map_id;
+    if(table==='world_wars')return null;
+    break;
+  }
+  const frontMatch=path.match(/^\/api\/world\/war-fronts\/([^/]+)(?:\/resolve)?$/);
+  if(frontMatch){
+    const row=await env.DB.prepare('SELECT w.map_id FROM world_war_fronts f JOIN world_wars w ON w.id=f.war_id WHERE f.id=?').bind(decodeURIComponent(frontMatch[1])).first();
+    return row?.map_id||null;
+  }
+  return supplied||null;
 }
 function stableAdminJson(value) {
   if(Array.isArray(value))return `[${value.map(stableAdminJson).join(',')}]`;
@@ -1082,41 +1383,77 @@ async function worldDeliverReward(env,reward,character,userId,context={}){
   return {status,message:note,claim_id:claimId};
 }
 function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],createdBy='',raceCatalog=[]){
-  const rng=worldSeedRandom(`${seed}:lore:${territory.name}`),polygon=territory.polygon||[];
-  const makeName=()=>{const a=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha'];const b=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','dun','esh'];return a[Math.floor(rng()*a.length)]+b[Math.floor(rng()*b.length)];};
-  const point=()=>worldRandomPointInPolygon(rng,polygon),settlementPoint=()=>territory.anchorPoint&&worldPointInPolygon(territory.anchorPoint,polygon)?territory.anchorPoint:point(),primary=[...(biomes||[])].sort((a,b)=>(b.is_primary?1:0)-(a.is_primary?1:0))[0]||{};
+  const scope=territory.seed_scope||territory.name,rng=worldSeedRandom(worldModuleSeed(seed,'civilizations',scope)),settlementRng=worldSeedRandom(worldModuleSeed(seed,'settlements',scope)),ecologyRng=worldSeedRandom(worldModuleSeed(seed,'ecology',scope)),discoveryRng=worldSeedRandom(worldModuleSeed(seed,'discoveries',scope)),networkRng=worldSeedRandom(worldModuleSeed(seed,'civilizations',scope+':runes')),polygon=territory.polygon||[];
+  const makeName=(random=rng)=>{const a=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha'];const b=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','dun','esh'];return a[Math.floor(random()*a.length)]+b[Math.floor(random()*b.length)];};
+  const point=(random=rng)=>worldRandomPointInPolygon(random,polygon),settlementPoint=()=>territory.anchorPoint&&worldPointInPolygon(territory.anchorPoint,polygon)?territory.anchorPoint:point(settlementRng),primary=[...(biomes||[])].sort((a,b)=>(b.is_primary?1:0)-(a.is_primary?1:0))[0]||{};
   const subtype=primary.subtype||'temperate-forest',danger=Math.max(1,...(biomes||[]).map(b=>Number(b.danger_level||1))),biomeId=primary.id||null;
   const civilizations=[],settlements=[],networks=[],nodes=[],entities=[],discoveries=[],populations=[],culturalRegions=[];
   const fallbackRaces=['Humano','Elfo','Elfo Negro','Fera','Orc','Anão','Gigante','Draconato','Inseto','Espírito','Construto','Demônio','Celestial','Dragão','Lizardfolk'];
   const raceNames=[...new Set((raceCatalog||[]).map(r=>safeText(r.race,80)).filter(Boolean))];
   const speciesPool=(raceNames.length?raceNames:fallbackRaces).map(r=>[r,/anão|anões/i.test(r)?'underground':/nômade/i.test(r)?'nomadic':'surface']);
   const subracesFor=race=>(raceCatalog||[]).filter(r=>r.race===race).map(r=>safeText(r.name,100)).filter(Boolean);
-  const populationTotal=Math.floor(12000+rng()*188000);
-  const popCenter=point();
-  const suitability=(race)=>{const key=String(race).toLowerCase(),bio=String(subtype).toLowerCase();let score=.45;if(/anão|anões/.test(key)&&/alpine|mountain|subterranean|volcanic/.test(bio))score+=.42;if(/elfo/.test(key)&&/forest|rainforest|woodland|temperate/.test(bio))score+=.32;if(/gigante/.test(key)&&/alpine|mountain|tundra|glacial/.test(bio))score+=.3;if(/fera|reptiliano|lizard/.test(key)&&/tropical|savanna|wetland|mangrove/.test(bio))score+=.28;if(/inseto/.test(key)&&/forest|wetland|tropical|savanna/.test(bio))score+=.22;if(/orc/.test(key)&&/steppe|grassland|savanna|arid/.test(bio))score+=.2;return score;};
-  const weightedSpecies=speciesPool.map(entry=>({entry,weight:suitability(entry[0])})),weightTotal=weightedSpecies.reduce((sum,item)=>sum+item.weight,0);let speciesRoll=rng()*weightTotal;let chosen=weightedSpecies[0]?.entry||['Humano','surface'];for(const item of weightedSpecies){speciesRoll-=item.weight;if(speciesRoll<=0){chosen=item.entry;break;}}const [species,speciesType]=chosen;
-  const addPopulation=(race,type,share,visibility='public',forcedSubrace='')=>{const subs=subracesFor(race),subrace=forcedSubrace||(subs.length?subs[Math.floor(rng()*subs.length)]:'');const angle=rng()*Math.PI*2,dist=type==='majority'||type==='indigenous'?.025:.08+rng()*.2,candidate={x:Math.max(0,Math.min(1,popCenter.x+Math.cos(angle)*dist)),y:Math.max(0,Math.min(1,popCenter.y+Math.sin(angle)*dist*.65))},position=worldPointInPolygon(candidate,polygon)?candidate:point(),x=position.x,y=position.y;const count=type==='nomadic'?Math.round(populationTotal*(.03+rng()*.07)):Math.max(0,Math.round(populationTotal*share/100));const groupName=type==='majority'?`Terras de ${race} — ${territory.name}`:type==='indigenous'?`Território ancestral de ${race} — ${territory.name}`:type==='minority'?`Enclave de ${race} em ${territory.name}`:type==='diaspora'?`Diáspora de ${race} em ${territory.name}`:type==='nomadic'?`Rotas sazonais de ${race} — ${territory.name}`:type==='seasonal'?`Presença sazonal de ${race} — ${territory.name}`:`Núcleo isolado de ${race} — ${territory.name}`;populations.push({id:uid(),map_id:mapId,region_id:regionId,civilization_id:null,name:groupName,race,subrace,distribution_type:type,population_estimate:count,share_percent:share,x,y,influence_radius:type==='majority'?.16:type==='indigenous'?.2:type==='nomadic'?.22:.045+rng()*.07,adaptation:`Adaptação regional influenciada por ${primary.label||'o ambiente local'}; não determina características individuais.`,culture_note:type==='minority'?'Comunidade minoritária com identidade cultural própria.':type==='diaspora'?'Comunidade migrante estabelecida por rotas históricas e redes de parentesco.':type==='nomadic'?'População móvel que utiliza rotas sazonais e áreas de passagem.':'Presença histórica e contínua neste território.',visibility,created_by:createdBy});};
+
+  // Povos usam uma seed própria, independente da seed de civilizações.
+  const peopleRng=worldSeedRandom(worldModuleSeed(seed,'peoples',territory.seed_scope||territory.name));
+  const peoplePoint=()=>worldRandomPointInPolygon(peopleRng,polygon);
+  const populationTotal=Math.floor(12000+peopleRng()*188000),popCenter=peoplePoint();
+  const environmentText=(biomes||[]).map(b=>[b.subtype,b.label,b.climate_class,b.climate?.class,b.family].filter(Boolean).join(' ')).join(' ').toLowerCase()+' '+String(primary.label||'').toLowerCase();
+  const moistureValues=(biomes||[]).map(b=>Number(b.moisture_index)).filter(Number.isFinite),altitudeValues=(biomes||[]).map(b=>Number(b.altitude_index)).filter(Number.isFinite),temperatureValues=(biomes||[]).map(b=>Number(b.mean_temperature)).filter(Number.isFinite);
+  const meanMoisture=moistureValues.length?moistureValues.reduce((a,b)=>a+b,0)/moistureValues.length:null,meanAltitude=altitudeValues.length?altitudeValues.reduce((a,b)=>a+b,0)/altitudeValues.length:null,meanTemperature=temperatureValues.length?temperatureValues.reduce((a,b)=>a+b,0)/temperatureValues.length:null;
+  const suitability=race=>{const key=String(race).toLowerCase();let score=.42;
+    if(/an[aã]o|dwarf/.test(key)&&/alpine|mountain|subterranean|underground|volcanic|cave/.test(environmentText))score+=.42;
+    if(/elf|fae|silvestre/.test(key)&&/forest|rainforest|woodland|temperate|enchanted|grove/.test(environmentText))score+=.34;
+    if(/gigante|giant|colosso/.test(key)&&/alpine|mountain|tundra|glacial|giant-homeland|colossal/.test(environmentText))score+=.36;
+    if(/fera|beast|reptiliano|lizard|dracon/.test(key)&&/tropical|savanna|wetland|mangrove|desert|volcanic/.test(environmentText))score+=.28;
+    if(/inseto|insect|aracn|beetle/.test(key)&&/forest|wetland|tropical|savanna|fungal|grove/.test(environmentText))score+=.26;
+    if(/orc|goblin/.test(key)&&/steppe|grassland|savanna|arid|badland/.test(environmentText))score+=.24;
+    if(/esp[ií]rito|spirit|elemental/.test(key)&&/mystic|arcane|spirit|enchanted|magical|anomal/.test(environmentText))score+=.3;
+    if(/dem[oô]nio|demon|celestial|angel/.test(key)&&/infernal|divine|sacred|cursed|volcanic|arcane/.test(environmentText))score+=.25;
+    if(/aqu[aá]tico|merfolk|sereia|trit[aã]o|aquatic/.test(key)&&(/coast|ocean|marine|wetland|submerged|reef/.test(environmentText)||(meanMoisture!==null&&meanMoisture>=68)))score+=.42;
+    if(/gelo|neve|frost|ice|polar|glacial/.test(key)&&(meanTemperature!==null&&meanTemperature<=35||/tundra|glacial|polar|alpine/.test(environmentText)))score+=.24;
+    if(/fogo|flame|magma|lava|fire|ash/.test(key)&&(meanTemperature!==null&&meanTemperature>=68||/volcanic|caldera|lava|fire/.test(environmentText)))score+=.22;
+    if(/desert|duna|areia|sand|xeric/.test(key)&&meanMoisture!==null&&meanMoisture<=28)score+=.18;
+    if(/a[eé]reo|voador|sky|winged|avi[aá]rio/.test(key)&&meanAltitude!==null&&meanAltitude>=58)score+=.18;
+    return score;};
+  const weightedSpecies=speciesPool.map(entry=>({entry,weight:suitability(entry[0])})),weightTotal=weightedSpecies.reduce((sum,item)=>sum+item.weight,0);
+  let speciesRoll=peopleRng()*weightTotal,chosen=weightedSpecies[0]?.entry||['Humano','surface'];for(const item of weightedSpecies){speciesRoll-=item.weight;if(speciesRoll<=0){chosen=item.entry;break;}}
+  const [species,speciesType]=chosen;
+  const addPopulation=(race,type,share,visibility='public',forcedSubrace='')=>{
+    const subs=subracesFor(race),subrace=forcedSubrace||(subs.length?subs[Math.floor(peopleRng()*subs.length)]:'');
+    const angle=peopleRng()*Math.PI*2,dist=type==='majority'||type==='indigenous'?.025:.07+peopleRng()*.22;
+    const candidate={x:Math.max(0,Math.min(1,popCenter.x+Math.cos(angle)*dist)),y:Math.max(0,Math.min(1,popCenter.y+Math.sin(angle)*dist*.65))};
+    const position=worldPointInPolygon(candidate,polygon)?candidate:peoplePoint(),x=position.x,y=position.y;
+    const count=['nomadic','seasonal','isolated'].includes(type)?Math.round(populationTotal*(type==='isolated'?.002+peopleRng()*.012:.025+peopleRng()*.055)):Math.max(0,Math.round(populationTotal*share/100));
+    const groupName=type==='majority'?'Terras de '+race+' — '+territory.name:type==='indigenous'?'Território ancestral de '+race+' — '+territory.name:type==='minority'?'Enclave de '+race+' em '+territory.name:type==='diaspora'?'Diáspora de '+race+' em '+territory.name:type==='nomadic'?'Rotas nômades de '+race+' — '+territory.name:type==='seasonal'?'Terras sazonais de '+race+' — '+territory.name:'Núcleo isolado de '+race+' — '+territory.name;
+    populations.push({id:uid(),map_id:mapId,region_id:regionId,civilization_id:null,name:groupName,race,subrace,distribution_type:type,population_estimate:count,share_percent:share,x,y,influence_radius:type==='majority'?.15:type==='indigenous'?.2:type==='nomadic'?.22:type==='seasonal'?.13:type==='isolated'?.035:.045+peopleRng()*.075,adaptation:'Adaptação regional influenciada por '+((biomes||[]).map(b=>b.label||b.subtype).filter(Boolean).slice(0,3).join(', ')||primary.label||'o ambiente local')+'; não determina características individuais.',culture_note:type==='minority'?'Comunidade minoritária com identidade e práticas próprias.':type==='diaspora'?'Comunidade migrante ligada a rotas, deslocamentos e redes de parentesco.':type==='nomadic'?'Povo móvel com rotas e áreas de passagem que podem atravessar fronteiras políticas.':type==='seasonal'?'Presença temporária que ocupa esta área em períodos específicos do ciclo ambiental.':type==='isolated'?'Pequena comunidade isolada, sem exigir cidade ou estrutura estatal.':type==='indigenous'?'Povo com presença ancestral e vínculo histórico com esta área.':'Presença populacional contínua; não implica uma única cultura ou organização política.',visibility,created_by:createdBy});
+  };
   const secondaryPool=speciesPool.filter(([race])=>race!==species).sort((a,b)=>suitability(b[0])-suitability(a[0]));
-  const mainShare=Math.round(55+rng()*22),diasporaShare=Math.round(3+rng()*5);addPopulation(species,'majority',mainShare);
-  const minorityCount=1+Math.floor(rng()*2);let remaining=100-mainShare-diasporaShare;
-  for(let i=0;i<minorityCount&&secondaryPool.length;i++){const [race]=secondaryPool.splice(Math.floor(rng()*Math.min(secondaryPool.length,Math.max(1,4))),1)[0]||secondaryPool.shift()||[];if(!race)continue;const share=i===minorityCount-1?remaining:Math.max(4,Math.round(remaining*(.35+rng()*.2)));remaining=Math.max(0,remaining-share);addPopulation(race,'minority',share,rng()<.12?'hinted':'public');}
-  const diaspora=secondaryPool[0]?.[0];if(diaspora&&diasporaShare>0)addPopulation(diaspora,'diaspora',diasporaShare,'public');else if(populations.length)populations[0].share_percent+=diasporaShare;
-  if(/steppe|grassland|savanna/i.test(subtype)&&rng()<.55)addPopulation(species,'nomadic',0,'hinted');
-  const addDiscovery=(data)=>discoveries.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,...data,point:point()});
+  const mainShare=secondaryPool.length?Math.round(50+peopleRng()*20):100,mainType=suitability(species)>=.82&&peopleRng()<.52?'indigenous':'majority';
+  addPopulation(species,mainType,mainShare);
+  const diasporaRace=secondaryPool.length>=3&&peopleRng()<.48?secondaryPool.pop()[0]:null,diasporaShare=diasporaRace?Math.round(3+peopleRng()*5):0;
+  const minorityCount=Math.min(secondaryPool.length,secondaryPool.length>1?1+Math.floor(peopleRng()*2):secondaryPool.length);
+  let remainingShare=Math.max(0,100-mainShare-diasporaShare);
+  for(let i=0;i<minorityCount;i++){const [race]=secondaryPool.splice(0,1)[0];if(!race)continue;const share=i===minorityCount-1?remainingShare:Math.max(1,Math.round(remainingShare*(.48+peopleRng()*.18)));remainingShare=Math.max(0,remainingShare-share);addPopulation(race,'minority',share,peopleRng()<.1?'hinted':'public');}
+  if(diasporaRace)addPopulation(diasporaRace,'diaspora',diasporaShare,'public');else if(remainingShare>0&&populations[0])populations[0].share_percent+=remainingShare;
+  const mobileEnvironment=/steppe|grassland|savanna|tundra|coastal|wetland|arid|glacial|floating/i.test(environmentText);
+  if(mobileEnvironment&&peopleRng()<.58)addPopulation(species,'nomadic',0,'hinted');
+  if(/tundra|glacial|coastal|wetland|savanna|monsoon|seasonal/i.test(environmentText)&&peopleRng()<.32)addPopulation(species,'seasonal',0,'hinted');
+  if(secondaryPool.length&&peopleRng()<.14)addPopulation(secondaryPool[0][0],'isolated',0,'hidden');
+  const addDiscovery=(data)=>discoveries.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,...data,point:point(discoveryRng)});
   const hiddenDwarves=subtype==='subterranean-runic-domain'||(rng()<.085&&primary.family!=='natural');
   let civilizationId=null;
   if(hiddenDwarves){
     civilizationId=uid();
     civilizations.push({id:civilizationId,map_id:mapId,region_id:regionId,biome_id:biomeId,name:`Clã Rúnico de ${makeName()}`,species:'Anões subterrâneos',civilization_type:'underground',population_estimate:Math.floor(1800+rng()*18200),government:'Conselho dos Salões',social_structure:'Clãs de ofício e casas ancestrais',culture:'Tradição rúnica; arquitetura e ferramentas construídas em escala deliberadamente monumental para disfarçar a proporção de seus habitantes.',disposition:'wary',technology_level:'rúnica avançada',visibility:'secret',player_name:'',player_description:'',reveal_conditions_json:{observation_dc:18,investigation_dc:16,magic_dc:20,conditions:['Encontrar marcas rúnicas em posição específica','Compreender ou obter uma pedra rúnica compatível']},master_notes:'A cidade superficial funciona como disfarce. A civilização vive em salões subterrâneos e utiliza uma rede de runas pareadas para teletransporte.',created_by:createdBy});
-    settlements.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,civilization_id:null,name:`Cidade Antiga de ${makeName()}`,settlement_type:'ruins',surface_status:'abandoned',concealment:'disguised',...point(),population_estimate:0,infrastructure:38,prosperity:0,visibility:'public',player_name:'Cidade antiga aparentemente abandonada',player_description:'Uma cidade de pedra tomada pela vegetação. Não há sinais evidentes de moradores, embora algumas construções pareçam receber manutenção ocasional.',access_conditions:'A exploração superficial não revela a entrada real.',master_notes:'Disfarce deliberado da cidade subterrânea dos anões. Algumas estruturas são cenográficas e outras escondem os acessos.',created_by:createdBy});
-    const undergroundName=`Salões de ${makeName()}`;
+    settlements.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,civilization_id:null,name:`Cidade Antiga de ${makeName(settlementRng)}`,settlement_type:'ruins',surface_status:'abandoned',concealment:'disguised',...point(settlementRng),population_estimate:0,infrastructure:38,prosperity:0,visibility:'public',player_name:'Cidade antiga aparentemente abandonada',player_description:'Uma cidade de pedra tomada pela vegetação. Não há sinais evidentes de moradores, embora algumas construções pareçam receber manutenção ocasional.',access_conditions:'A exploração superficial não revela a entrada real.',master_notes:'Disfarce deliberado da cidade subterrânea dos anões. Algumas estruturas são cenográficas e outras escondem os acessos.',created_by:createdBy});
+    const undergroundName=`Salões de ${makeName(settlementRng)}`;
     const undergroundId=uid();
-    settlements.push({id:undergroundId,map_id:mapId,region_id:regionId,biome_id:biomeId,civilization_id:civilizationId,name:undergroundName,settlement_type:'underground-city',surface_status:'underground',concealment:'underground',...point(),population_estimate:civilizations[0].population_estimate,infrastructure:91,prosperity:76,visibility:'secret',player_name:'',player_description:'',access_conditions:'Acesso por runas de teletransporte pareadas e ativadas por pedra rúnica no ponto correto.',master_notes:'Cidade subterrânea ativa. Não revelar aos jogadores antes de uma descoberta válida.',created_by:createdBy});
-    const networkId=uid(),networkName=`Rede Rúnica ${makeName()}`;
+    settlements.push({id:undergroundId,map_id:mapId,region_id:regionId,biome_id:biomeId,civilization_id:civilizationId,name:undergroundName,settlement_type:'underground-city',surface_status:'underground',concealment:'underground',...point(settlementRng),population_estimate:civilizations[0].population_estimate,infrastructure:91,prosperity:76,visibility:'secret',player_name:'',player_description:'',access_conditions:'Acesso por runas de teletransporte pareadas e ativadas por pedra rúnica no ponto correto.',master_notes:'Cidade subterrânea ativa. Não revelar aos jogadores antes de uma descoberta válida.',created_by:createdBy});
+    const networkId=uid(),networkName=`Rede Rúnica ${makeName(networkRng)}`;
     networks.push({id:networkId,map_id:mapId,region_id:regionId,civilization_id:civilizationId,name:networkName,network_type:'teleportation',activation_requirement:'Pedra rúnica compatível posicionada sobre a inscrição e ativação na orientação correta.',access_rule:'As duas runas formam um par. O toque no ponto correto transporta o portador para a runa correspondente.',visibility:'secret',master_notes:'Rede de teletransporte dos anões. Nós pareados permanecem estáveis; cada par tem um código compartilhado.',created_by:createdBy});
-    const pairKey=`pair-${makeName()}`;
-    nodes.push({id:uid(),network_id:networkId,map_id:mapId,settlement_id:null,name:'Runa da Cidade Superficial',pair_key:pairKey,...point(),status:'active',activation_hint:'A pedra deve tocar o centro da inscrição e ser girada até alinhar os símbolos.',master_notes:'Ponto de origem escondido na cidade aparentemente abandonada.'});
-    nodes.push({id:uid(),network_id:networkId,map_id:mapId,settlement_id:undergroundId,name:'Runa dos Salões Subterrâneos',pair_key:pairKey,...point(),status:'active',activation_hint:'A runa responde à mesma pedra rúnica utilizada na superfície.',master_notes:'Destino pareado dentro da cidade dos anões.'});
+    const pairKey=`pair-${makeName(networkRng)}`;
+    nodes.push({id:uid(),network_id:networkId,map_id:mapId,settlement_id:null,name:'Runa da Cidade Superficial',pair_key:pairKey,...point(networkRng),status:'active',activation_hint:'A pedra deve tocar o centro da inscrição e ser girada até alinhar os símbolos.',master_notes:'Ponto de origem escondido na cidade aparentemente abandonada.'});
+    nodes.push({id:uid(),network_id:networkId,map_id:mapId,settlement_id:undergroundId,name:'Runa dos Salões Subterrâneos',pair_key:pairKey,...point(networkRng),status:'active',activation_hint:'A runa responde à mesma pedra rúnica utilizada na superfície.',master_notes:'Destino pareado dentro da cidade dos anões.'});
     addDiscovery({title:'A passagem sob a cidade abandonada',discovery_type:'runic-gateway',reveals_json:{civilization_ids:[civilizationId],settlement_ids:[undergroundId],network_ids:[networkId]},status:'undiscovered',visibility:'hidden',observation_dc:18,investigation_dc:16,magic_dc:20,conditions_json:{tests:['observation','investigation','arcana'],requirements:['examinar a inscrição','possuir ou obter uma pedra rúnica compatível']},reward_json:{type:'access',description:'Acesso à cidade subterrânea e à rede de teletransporte.'},player_hint:'Algumas pedras da cidade possuem marcas regulares demais para serem desgaste natural.',master_notes:'Revela os anões subterrâneos, a entrada e a mecânica das runas.'});
   } else {
     const hasCivilization=rng()<.82;
@@ -1124,33 +1461,159 @@ function worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes=[],crea
       civilizationId=uid();const popBase=Math.floor(900+rng()*95000),government=['Monarquia','Conselho de anciãos','República mercantil','Clãs tribais','Teocracia','Confederação'][Math.floor(rng()*6)];
       civilizations.push({id:civilizationId,map_id:mapId,region_id:regionId,biome_id:biomeId,name:`${species} de ${makeName()}`,species,civilization_type:subtype==='giant-homeland'?'surface':speciesType,population_estimate:subtype==='giant-homeland'?Math.floor(250+rng()*4200):popBase,government,social_structure:['Casas familiares','Cidades-estado','Clãs regionais','Ordens e guildas'][Math.floor(rng()*4)],culture:`Cultura moldada por ${primary.label||'este território'} e seus recursos.`,disposition:['friendly','neutral','wary','hostile'][Math.floor(rng()*4)],technology_level:['artesanal','medieval','arcana comum','magitech','ancestral'][Math.floor(rng()*5)],visibility:rng()<.12?'hinted':'public',player_name:`${species} de ${territory.name}`,player_description:`${species} habitam esta região. Suas comunidades se adaptaram às condições ambientais locais.`,reveal_conditions_json:{known_by_default:rng()<.75,discovery:'Contato, exploração ou informação histórica local.'},master_notes:`População estimada: ${popBase.toLocaleString('pt-BR')}. Perfil sociocultural gerado para ser refinado pelo Mestre.`,created_by:createdBy});
     }
-    if(civilizationId||rng()<.7){
-      const giant=subtype==='giant-homeland',settlementType=giant?'town':(rng()<.12?'city':rng()<.45?'town':rng()<.75?'village':'outpost');
-      const settlementName=giant?`Salão dos Passos Altos de ${makeName()}`:`${['Porto','Vila','Cidade','Refúgio','Bastião','Povoado'][Math.floor(rng()*6)]} ${makeName()}`;
-      settlements.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,civilization_id:civilizationId,name:settlementName,settlement_type:settlementType,surface_status:'inhabited',concealment:'none',...settlementPoint(),population_estimate:giant?Math.floor(300+rng()*4000):Math.floor(100+rng()*26000),infrastructure:Math.floor(15+rng()*80),prosperity:Math.floor(10+rng()*85),visibility:'public',player_name:settlementName,player_description:`${giant?'Assentamento de proporções monumentais.':'Assentamento'} integrado ao ambiente local.`,access_conditions:'Acesso por rotas regionais.',master_notes:'Assentamento gerado automaticamente; valores iniciais podem ser ajustados pelo Mestre.',created_by:createdBy});
+    if(civilizationId||settlementRng()<.7){
+      const giant=subtype==='giant-homeland',settlementType=giant?'town':(settlementRng()<.12?'city':settlementRng()<.45?'town':settlementRng()<.75?'village':'outpost');
+      const settlementName=giant?`Salão dos Passos Altos de ${makeName(settlementRng)}`:`${['Porto','Vila','Cidade','Refúgio','Bastião','Povoado'][Math.floor(settlementRng()*6)]} ${makeName(settlementRng)}`;
+      settlements.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,civilization_id:civilizationId,name:settlementName,settlement_type:settlementType,surface_status:'inhabited',concealment:'none',...settlementPoint(),population_estimate:giant?Math.floor(300+settlementRng()*4000):Math.floor(100+settlementRng()*26000),infrastructure:Math.floor(15+settlementRng()*80),prosperity:Math.floor(10+settlementRng()*85),visibility:'public',player_name:settlementName,player_description:`${giant?'Assentamento de proporções monumentais.':'Assentamento'} integrado ao ambiente local.`,access_conditions:'Acesso por rotas regionais.',master_notes:'Assentamento gerado automaticamente; valores iniciais podem ser ajustados pelo Mestre.',created_by:createdBy});
     }
   }
   if(subtype==='phoenix-sanctuary'){
-    const returnDays=Math.floor(12+rng()*34),eggDays=returnDays+Math.floor(2+rng()*7),postReturnDays=eggDays-returnDays,incubationDays=Math.floor(28+rng()*42);
-    const phoenixId=uid();entities.push({id:phoenixId,map_id:mapId,region_id:regionId,biome_id:biomeId,name:`Fênix Primordial de ${makeName()}`,species:'Fênix',entity_kind:'boss',classification:'Lendária',threat_level:10,temperament:'Protetora e territorial',...point(),personality_json:{temperament:'protetora e territorial',intelligence:'ancestral',attitude_to_intruders:'observa a distância e reage à aproximação do ninho',bonding:'não aceita submissão; reconhece respeito e conduta',nest_care:'retorna para proteger o ovo durante o período de incubação'},behavior_json:{territorial:true,patrol:'circular',nest_guarding:true,aggression:'escalonada conforme aproximação e ameaça',retreat:'pode abandonar temporariamente o território para buscar energia'},lifecycle_json:{phase:'away-from-nest',phase_index:0,phases:[{id:'away-from-nest',label:'Afastada do ninho',duration_days:returnDays},{id:'returned-to-nest',label:'Retorno ao ninho',duration_days:postReturnDays},{id:'egg-laid',label:'Postura do ovo',duration_days:1},{id:'protecting-egg',label:'Protegendo o ovo',duration_days:incubationDays},{id:'incubation-complete',label:'Incubação concluída',duration_days:30}],return_in_days:returnDays,egg_available_in_days:eggDays,incubation_days:incubationDays,egg_care:'A Fênix retorna e protege o ovo; a presença de intrusos altera sua reação.',cycle:'afastamento → retorno → postura → proteção → eclosão'},cycle_state:'away-from-nest',next_cycle_at:worldLoreDateAfter(returnDays),egg_available_at:worldLoreDateAfter(eggDays),reward_json:{type:'unique-egg',name:'Ovo de Fênix',availability:'condicional ao ciclo de reprodução e à sobrevivência da criatura'},visibility:'hinted',player_name:'Presença ígnea lendária',player_description:'O território apresenta sinais de uma criatura de poder extraordinário. A recompensa potencial é incerta e o risco é extremo.',master_notes:'A Fênix está temporariamente afastada do ninho. Retorno estimado em '+returnDays+' dias; postura/ovo disponível em aproximadamente '+eggDays+' dias. O ovo não é garantido: depende do ciclo e da decisão do Mestre.',created_by:createdBy});
+    const returnDays=Math.floor(12+ecologyRng()*34),eggDays=returnDays+Math.floor(2+ecologyRng()*7),postReturnDays=eggDays-returnDays,incubationDays=Math.floor(28+ecologyRng()*42);
+    const phoenixId=uid();entities.push({id:phoenixId,map_id:mapId,region_id:regionId,biome_id:biomeId,name:`Fênix Primordial de ${makeName(ecologyRng)}`,species:'Fênix',entity_kind:'boss',classification:'Lendária',threat_level:10,temperament:'Protetora e territorial',...point(ecologyRng),personality_json:{temperament:'protetora e territorial',intelligence:'ancestral',attitude_to_intruders:'observa a distância e reage à aproximação do ninho',bonding:'não aceita submissão; reconhece respeito e conduta',nest_care:'retorna para proteger o ovo durante o período de incubação'},behavior_json:{territorial:true,patrol:'circular',nest_guarding:true,aggression:'escalonada conforme aproximação e ameaça',retreat:'pode abandonar temporariamente o território para buscar energia'},lifecycle_json:{phase:'away-from-nest',phase_index:0,phases:[{id:'away-from-nest',label:'Afastada do ninho',duration_days:returnDays},{id:'returned-to-nest',label:'Retorno ao ninho',duration_days:postReturnDays},{id:'egg-laid',label:'Postura do ovo',duration_days:1},{id:'protecting-egg',label:'Protegendo o ovo',duration_days:incubationDays},{id:'incubation-complete',label:'Incubação concluída',duration_days:30}],return_in_days:returnDays,egg_available_in_days:eggDays,incubation_days:incubationDays,egg_care:'A Fênix retorna e protege o ovo; a presença de intrusos altera sua reação.',cycle:'afastamento → retorno → postura → proteção → eclosão'},cycle_state:'away-from-nest',next_cycle_at:worldLoreDateAfter(returnDays),egg_available_at:worldLoreDateAfter(eggDays),reward_json:{type:'unique-egg',name:'Ovo de Fênix',availability:'condicional ao ciclo de reprodução e à sobrevivência da criatura'},visibility:'hinted',player_name:'Presença ígnea lendária',player_description:'O território apresenta sinais de uma criatura de poder extraordinário. A recompensa potencial é incerta e o risco é extremo.',master_notes:'A Fênix está temporariamente afastada do ninho. Retorno estimado em '+returnDays+' dias; postura/ovo disponível em aproximadamente '+eggDays+' dias. O ovo não é garantido: depende do ciclo e da decisão do Mestre.',created_by:createdBy});
     addDiscovery({title:'O ninho da Fênix Primordial',discovery_type:'legendary-entity',status:'undiscovered',visibility:'hinted',reveals_json:{entity_ids:[phoenixId]},observation_dc:25,investigation_dc:23,magic_dc:24,conditions_json:{requirements:['alcançar o território sem provocar uma reação fatal','observar os sinais de retorno','sobreviver até o momento adequado']},reward_json:{type:'legendary-egg',description:'Possível ovo de Fênix, condicionado ao ciclo de reprodução e à resolução narrativa.'},player_hint:'Há sinais de que uma entidade ígnea lendária retorna periodicamente a este território.',master_notes:'A identidade, o ciclo de reprodução e a condição do ovo são revelados apenas depois da descoberta validada.'});
-  } else if(danger>=4&&rng()<.72){
+  } else if(danger>=4&&ecologyRng()<.72){
     const names=['Guardião das Profundezas','Colosso de Cinzas','Predador Ancestral','Sentinela do Véu','Devorador de Cristais'];
-    entities.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,name:`${names[Math.floor(rng()*names.length)]} de ${makeName()}`,species:'Entidade territorial',entity_kind:rng()<.65?'boss':'guardian',classification:'Ameaça regional',threat_level:Math.max(5,Math.ceil(danger*1.5)),temperament:['territorial','hostil','protetor','indiferente'][Math.floor(rng()*4)],...point(),personality_json:{temperament:'territorial',intelligence:'instintiva ou elevada',motivation:'proteger território, ninho ou recurso'},behavior_json:{territorial:true,warning_signs:['rastros','alterações ambientais','vocalizações'],reaction:'varia conforme invasão do território'},lifecycle_json:{phase:'stable',seasonal_activity:'variável'},cycle_state:'stable',reward_json:{type:'materials',description:'Recursos e recompensas definidos pelo Mestre após a resolução do encontro.'},visibility:'hinted',player_name:'Presença hostil de grande porte',player_description:'Há sinais de uma criatura ou guardião extremamente perigoso na região.',master_notes:'Entidade gerada automaticamente. O perfil pode ser desenvolvido pelo Mestre antes de um encontro.',created_by:createdBy});
+    entities.push({id:uid(),map_id:mapId,region_id:regionId,biome_id:biomeId,name:`${names[Math.floor(ecologyRng()*names.length)]} de ${makeName(ecologyRng)}`,species:'Entidade territorial',entity_kind:ecologyRng()<.65?'boss':'guardian',classification:'Ameaça regional',threat_level:Math.max(5,Math.ceil(danger*1.5)),temperament:['territorial','hostil','protetor','indiferente'][Math.floor(ecologyRng()*4)],...point(ecologyRng),personality_json:{temperament:'territorial',intelligence:'instintiva ou elevada',motivation:'proteger território, ninho ou recurso'},behavior_json:{territorial:true,warning_signs:['rastros','alterações ambientais','vocalizações'],reaction:'varia conforme invasão do território'},lifecycle_json:{phase:'stable',seasonal_activity:'variável'},cycle_state:'stable',reward_json:{type:'materials',description:'Recursos e recompensas definidos pelo Mestre após a resolução do encontro.'},visibility:'hinted',player_name:'Presença hostil de grande porte',player_description:'Há sinais de uma criatura ou guardião extremamente perigoso na região.',master_notes:'Entidade gerada automaticamente. O perfil pode ser desenvolvido pelo Mestre antes de um encontro.',created_by:createdBy});
   }
-  if(!discoveries.length||rng()<.78){
-    const mentor=rng()<.22;
-    addDiscovery({title:mentor?`O mestre oculto de ${makeName()}`:`Segredo esquecido de ${makeName()}`,discovery_type:mentor?'hidden-mentor':'secret-site',status:'undiscovered',visibility:rng()<.35?'hinted':'hidden',observation_dc:mentor?22:Math.floor(12+rng()*9),investigation_dc:mentor?20:Math.floor(12+rng()*9),magic_dc:mentor?18:Math.floor(rng()*16),conditions_json:mentor?{tests:['observation','investigation'],requirements:['explorar o ponto isolado','demonstrar disciplina ou curiosidade'] }:{tests:['observation','investigation','survival'],requirements:['inspecionar sinais locais','encontrar a entrada ou mecanismo']},reward_json:mentor?{type:'unique-teaching',description:'Aprendizado de uma arte marcial ou técnica singular, sujeito à aprovação do Mestre.'}:{type:'secret-discovery',description:'Local, conhecimento ou recurso incomum.'},player_hint:mentor?'Um ponto aparentemente sem importância parece guardar vestígios de uma presença antiga.':'Há um detalhe discreto na paisagem que não combina com o restante do ambiente.',master_notes:mentor?'Exemplo de descoberta improvável: um mestre isolado no alto de uma elevação modesta ensina uma arte rara. Não revelar sem teste e condição narrativa.':'Segredo gerado proceduralmente; ajustar recompensa e consequências conforme a campanha.'});
+  if(!discoveries.length||discoveryRng()<.78){
+    const mentor=discoveryRng()<.22;
+    addDiscovery({title:mentor?`O mestre oculto de ${makeName(discoveryRng)}`:`Segredo esquecido de ${makeName(discoveryRng)}`,discovery_type:mentor?'hidden-mentor':'secret-site',status:'undiscovered',visibility:discoveryRng()<.35?'hinted':'hidden',observation_dc:mentor?22:Math.floor(12+discoveryRng()*9),investigation_dc:mentor?20:Math.floor(12+discoveryRng()*9),magic_dc:mentor?18:Math.floor(discoveryRng()*16),conditions_json:mentor?{tests:['observation','investigation'],requirements:['explorar o ponto isolado','demonstrar disciplina ou curiosidade'] }:{tests:['observation','investigation','survival'],requirements:['inspecionar sinais locais','encontrar a entrada ou mecanismo']},reward_json:mentor?{type:'unique-teaching',description:'Aprendizado de uma arte marcial ou técnica singular, sujeito à aprovação do Mestre.'}:{type:'secret-discovery',description:'Local, conhecimento ou recurso incomum.'},player_hint:mentor?'Um ponto aparentemente sem importância parece guardar vestígios de uma presença antiga.':'Há um detalhe discreto na paisagem que não combina com o restante do ambiente.',master_notes:mentor?'Exemplo de descoberta improvável: um mestre isolado no alto de uma elevação modesta ensina uma arte rara. Não revelar sem teste e condição narrativa.':'Segredo gerado proceduralmente; ajustar recompensa e consequências conforme a campanha.'});
   }
+  // Culturas também têm seed independente: variar tradições não desloca povos nem civilizações.
+  const cultureRng=worldSeedRandom(worldModuleSeed(seed,'cultures',territory.seed_scope||territory.name));
+  const cultureName=()=>{const a=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha'];const b=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','dun','esh'];return a[Math.floor(cultureRng()*a.length)]+b[Math.floor(cultureRng()*b.length)];};
   // Cultura e influência cultural não são sinônimos de fronteira política. Cada civilização recebe uma área cultural própria, menor e potencialmente sobreposta a outras.
   for(const civ of civilizations){
-    const cx=popCenter.x,cy=popCenter.y,rx=.055+rng()*.075,ry=rx*(.55+rng()*.7),polygon=[];
-    for(let i=0;i<18;i++){const a=(Math.PI*2*i)/18,warp=.78+rng()*.38;polygon.push({x:Math.max(0,Math.min(1,cx+Math.cos(a)*rx*warp)),y:Math.max(0,Math.min(1,cy+Math.sin(a)*ry*warp))});}
-    const language=`${makeName()}ico`,religion=['Tradição dos Ancestrais','Caminho das Três Chamas','Culto das Estrelas','Fé das Águas','Panteão dos Guardiões','Pluralidade de crenças'][Math.floor(rng()*6)];
-    culturalRegions.push({id:uid(),map_id:mapId,region_id:regionId,civilization_id:civ.id,name:`Área cultural ${makeName()}`,culture_name:`Cultura ${makeName()}`,language,religion,traditions_json:['festivais sazonais','transmissão oral de histórias','artesanato regional'],cultural_scope:'regional',polygon_json:JSON.stringify(polygon),visibility:civ.visibility,player_description:`Tradições e costumes associados a ${civ.name}.`,master_notes:'Área de influência cultural procedural. Não representa soberania nem fronteira política.',created_by:createdBy});
+    const cx=popCenter.x,cy=popCenter.y,rx=.055+cultureRng()*.075,ry=rx*(.55+cultureRng()*.7),polygon=[];
+    for(let i=0;i<18;i++){const a=(Math.PI*2*i)/18,warp=.78+cultureRng()*.38;polygon.push({x:Math.max(0,Math.min(1,cx+Math.cos(a)*rx*warp)),y:Math.max(0,Math.min(1,cy+Math.sin(a)*ry*warp))});}
+    const language=`${cultureName()}ico`,religion=['Tradição dos Ancestrais','Caminho das Três Chamas','Culto das Estrelas','Fé das Águas','Panteão dos Guardiões','Pluralidade de crenças'][Math.floor(cultureRng()*6)];
+    const traditionPool=['festivais sazonais','transmissão oral de histórias','artesanato regional','assembleias comunitárias','rotas de peregrinação','hospitalidade ritualizada','memória dos antepassados','celebrações de colheita','navegação por estrelas','cantos de trabalho','juramentos entre clãs','preservação de nascentes','mercados itinerantes','arquitetura adaptada ao clima','observação de ciclos celestes','guarda coletiva de trilhas'];
+    const traditions=[];while(traditions.length<3){const candidate=traditionPool[Math.floor(cultureRng()*traditionPool.length)];if(!traditions.includes(candidate))traditions.push(candidate);}
+    const culturalScope=['local','regional','regional','transregional'][Math.floor(cultureRng()*4)],cultureIdentity=civ.species+' de '+cultureName();
+    culturalRegions.push({id:uid(),map_id:mapId,region_id:regionId,civilization_id:civ.id,name:`Área cultural ${cultureName()}`,culture_name:cultureIdentity,language,religion,traditions_json:traditions,cultural_scope:culturalScope,polygon_json:JSON.stringify(polygon),visibility:civ.visibility,player_description:`Tradições e costumes de ${cultureIdentity}, associados a ${civ.name}.`,master_notes:'Área de influência cultural procedural. Idioma, crenças e tradições são rascunhos revisáveis; não representam soberania nem fronteira política.',created_by:createdBy});
   }
-  const primaryCivilization=civilizations[0]||null;if(primaryCivilization){const majority=populations.find(population=>population.distribution_type==='majority');if(majority){majority.civilization_id=primaryCivilization.id;if(primaryCivilization.civilization_type==='underground'){majority.race=primaryCivilization.species;majority.subrace='Anão Subterrâneo';majority.distribution_type='indigenous';}}}
+  const primaryCivilization=civilizations[0]||null;if(primaryCivilization){const majority=populations.find(population=>['majority','indigenous'].includes(population.distribution_type)&&(primaryCivilization.civilization_type==='underground'||population.race===primaryCivilization.species));if(majority){majority.civilization_id=primaryCivilization.id;if(primaryCivilization.civilization_type==='underground'){majority.race=primaryCivilization.species;majority.subrace='Anão Subterrâneo';majority.distribution_type='indigenous';}}}
   return {civilizations,settlements,networks,nodes,entities,discoveries,populations,culturalRegions};
+}
+function worldGenerateCrossBorderPopulations(seed,mapId,land,createdBy='',raceCatalog=[],context={}){
+  const territories=land?.territories||[],boundary=land?.polygon||[];if(territories.length<2||boundary.length<3)return[];
+  const rng=worldSeedRandom(worldModuleSeed(seed,'peoples',String(land.name||mapId)+':transregional'));
+  if(rng()>.58)return[];
+  const fallback=[{race:'Humano',name:'Povos das Fronteiras'},{race:'Elfo',name:'Elfos Errantes'},{race:'Anão',name:'Clãs Itinerantes'},{race:'Dracônico',name:'Sangue Nômade'}];
+  const catalog=raceCatalog?.length?raceCatalog:fallback,count=rng()>.82?2:1,out=[];
+  const environments=(context.biomes||land.biomes||[]).map(b=>[b.subtype,b.family,b.climate_class,b.climate].filter(Boolean).join(' ')).join(' ').toLowerCase();
+  for(let i=0;i<count;i++){
+    const selected=catalog[Math.floor(rng()*catalog.length)]||fallback[0],distributionPool=['nomadic','seasonal','diaspora','isolated','indigenous'];
+    const distribution_type=distributionPool[Math.floor(rng()*distributionPool.length)],point=worldRandomPointInPolygon(rng,boundary);
+    const radius=clamp(.035+rng()*.12,.02,.2),population_estimate=Math.round(600+rng()*48000);
+    const name=(distribution_type==='nomadic'?'Caravana':distribution_type==='seasonal'?'Povo Sazonal':distribution_type==='diaspora'?'Diáspora':distribution_type==='isolated'?'Enclave Isolado':'Povo Originário')+' de '+['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha'][Math.floor(rng()*8)]+['oria','andor','yss','heim','ara','eth','uun','gard'][Math.floor(rng()*8)];
+    out.push({id:uid(),map_id:mapId,region_id:null,civilization_id:null,name,race:selected.race||'Humano',subrace:selected.name||'',distribution_type,population_estimate,share_percent:0,x:point.x,y:point.y,influence_radius:radius,adaptation:/polar|glacial|tundra/.test(environments)?'Migração e abrigo adaptados a ambientes frios.':/desert|arid|savanna/.test(environments)?'Rotas móveis adaptadas a ambientes secos e sazonais.':'Mobilidade territorial que atravessa fronteiras políticas.',culture_note:'Grupo transregional independente de cidades, reinos e civilizações; sua área de influência pode cruzar vários territórios.',visibility:rng()<.16?'hinted':'public',created_by:createdBy});
+  }
+  return out;
+}
+function worldGenerateCrossBorderPopulationsWithRevisions(seed,mapId,land,createdBy,raceCatalog,context,revisions={}){
+  return worldWithModuleSeedRevisions(revisions,()=>worldGenerateCrossBorderPopulations(seed,mapId,land,createdBy,raceCatalog,context));
+}
+function worldGenerateCrossBorderCulturalRegions(seed,mapId,land,createdBy='',context={}){
+  const territories=land?.territories||[],boundary=land?.polygon||[];
+  if(territories.length<2||boundary.length<3)return[];
+  const rng=worldSeedRandom(worldModuleSeed(seed,'cultures',String(land.name||mapId)+':transregional'));
+  if(rng()>.62)return[];
+  const palette=['#8b72a8','#a27c9c','#6e91a8','#9b8b62'];
+  const cells=worldVoronoiRegions(rng,boundary,Math.max(4,Math.min(7,territories.length)),palette,i=>'Área cultural '+(i+1));
+  const candidates=cells.map(cell=>({cell,area:Math.abs(worldPolygonArea(cell.polygon)),territoryCount:territories.filter(t=>worldPolygonInteriorsOverlap(cell.polygon,t.polygon||[])).length})).filter(item=>item.cell.polygon?.length>=3&&item.territoryCount>=2&&worldPolygonIsSimple(item.cell.polygon)).sort((a,b)=>b.territoryCount-a.territoryCount||a.area-b.area);
+  const chosen=candidates[0]?.cell||{polygon:boundary};
+  const populations=context.populations||[],cultures=context.culturalRegions||[];
+  const leading=[...populations].sort((a,b)=>Number(b.share_percent||0)-Number(a.share_percent||0))[0];
+  const sourceCulture=cultures.find(c=>String(c.religion||'').trim())||cultures[0]||{};
+  const name=String(land.name||'Região')+' — Tradição Transregional';
+  const cultureName=leading?.race?'Tradição '+leading.race+' de '+land.name:'Cultura Transregional de '+land.name;
+  const language=sourceCulture.language||'Língua '+['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha'][Math.floor(rng()*8)]+['ori','andor','yss','heim','ara','eth','uun','gard'][Math.floor(rng()*8)];
+  const religion=sourceCulture.religion||'Tradições espirituais locais';
+  const traditions=['Rotas de troca e parentesco que atravessam fronteiras políticas','Celebrações sazonais compartilhadas por comunidades de diferentes reinos','Narrativas orais preservadas por comunidades migrantes'];
+  if(rng()<.5)traditions.push('Santuários e locais de memória mantidos por comunidades de mais de um território');
+  return[{id:uid(),map_id:mapId,region_id:null,civilization_id:null,name,culture_name:cultureName,language,religion,traditions_json:traditions,cultural_scope:leading?.distribution_type==='diaspora'?'diaspora':'transregional',polygon_json:JSON.stringify(chosen.polygon),visibility:rng()<.18?'hinted':'public',player_description:'Uma tradição cultural que atravessa fronteiras políticas e conecta comunidades de diferentes territórios.',master_notes:'Área cultural gerada independentemente da soberania. A geometria cobre pelo menos dois territórios quando possível; pode atravessar reinos e coexistir com outras camadas.',created_by:createdBy}];
+}
+function worldGenerateCrossBorderCulturalRegionsWithRevisions(seed,mapId,land,createdBy,context,revisions={}){
+  return worldWithModuleSeedRevisions(revisions,()=>worldGenerateCrossBorderCulturalRegions(seed,mapId,land,createdBy,context));
+}
+function worldGenerateSpecialRegions(seed,mapId,land,biomeMix='varied',createdBy='',context={}){
+  const boundary=land?.polygon||[];if(boundary.length<3)return[];
+  const rng=worldSeedRandom(worldModuleSeed(seed,'special_regions',land.name||'continent'));
+  const biomes=context.biomes||land.biomes||[],populations=context.populations||[],cultures=context.culturalRegions||[];
+  const environment=biomes.map(b=>[b.subtype,b.family,b.label,b.climate_class,b.climate].filter(Boolean).join(' ')).join(' ').toLowerCase();
+  const faithSignal=cultures.some(c=>String(c.religion||'').trim());
+  const racialSignal=populations.some(p=>String(p.race||'').trim()||['indigenous','isolated','diaspora'].includes(p.distribution_type));
+  const magicSignal=biomes.some(b=>b.family!=='natural'||Number(b.magic_intensity||0)>=35);
+  const chance=clamp((biomeMix==='natural'?.055:biomeMix==='fantastic'?.62:.28)+(magicSignal?.16:0)+(faithSignal?.07:0)+(racialSignal?.04:0),.02,.88);
+  if(rng()>chance)return[];
+  const count=biomeMix==='fantastic'&&rng()<.34?2:1;
+  const palette=['#8e65b5','#a45c73','#5479a5','#8c8050','#6f8f75','#a46b48'];
+  const cells=worldVoronoiRegions(rng,boundary,Math.max(7,count*6),palette,i=>'Região incomum '+(i+1));
+  if(!cells.length)return[];
+  const landArea=Math.max(1e-9,Math.abs(worldPolygonArea(boundary)));
+  const candidates=cells.map(cell=>({...cell,area:Math.abs(worldPolygonArea(cell.polygon))})).filter(cell=>cell.polygon?.length>=3&&worldPolygonIsSimple(cell.polygon)).sort((a,b)=>a.area-b.area);
+  if(!candidates.length)return[];
+  const types=['anomaly','cursed','divine','demonic','spatial_distortion','dimensional_overlap','forbidden','temporal','sacred','corrupted','physical_law','other'];
+  const labels={anomaly:'Anomalia de',cursed:'Terras Amaldiçoadas de',divine:'Domínio Divino de',demonic:'Domínio Demoníaco de',spatial_distortion:'Distorção Espacial de',dimensional_overlap:'Sobreposição Dimensional de',forbidden:'Terras Proibidas de',temporal:'Anomalia Temporal de',sacred:'Terras Sagradas de',corrupted:'Terras Corrompidas de',physical_law:'Zona de Leis Alteradas de',other:'Região Singular de'};
+  const names=['A Velha','Eclipse','Véu','Coroa','Silêncio','Cicatriz','Limiar','Abismo','Aurora','Último'];
+  const out=[];
+  for(let i=0;i<count;i++){
+    const pick=Math.min(candidates.length-1,Math.floor((.08+rng()*.72)*candidates.length)),cell=candidates.splice(pick,1)[0]||candidates[0];if(!cell)break;
+    let type;
+    if(/infernal|demonic|volcanic|magma|lava/.test(environment)&&rng()<.65)type='demonic';
+    else if(faithSignal&&rng()<.55)type='sacred';
+    else if(racialSignal&&rng()<.18)type='anomaly';
+    else if(/glacial|polar|tundra|temporal/.test(environment)&&rng()<.35)type='temporal';
+    else if(magicSignal&&rng()<.5)type=['anomaly','dimensional_overlap','spatial_distortion','physical_law'][Math.floor(rng()*4)];
+    else type=types[Math.floor(rng()*types.length)];
+    const ratio=cell.area/landArea,scope=ratio>.24?'continental':ratio>.075?'regional':'local';
+    const intensity=clamp(Math.round(24+rng()*72),0,100),danger=clamp(Math.round((type==='demonic'||type==='cursed'||type==='forbidden'?4:2)+rng()*6),0,10);
+    const visibilityRoll=rng(),visibility=['cursed','demonic','forbidden','corrupted'].includes(type)&&visibilityRoll<.58?'secret':visibilityRoll<.2?'hidden':visibilityRoll<.48?'hinted':'public';
+    const title=labels[type]+' '+names[Math.floor(rng()*names.length)]+' '+(land.name||'do continente');
+    const playerDescription=visibility==='public'?'Uma área marcada por '+(type==='sacred'?'uma influência sagrada':type==='temporal'?'alterações no fluxo temporal':type==='demonic'?'uma presença demoníaca':type==='divine'?'uma influência divina':'fenômenos incomuns')+'. Os efeitos variam conforme a região.':visibility==='hinted'?'Há sinais de fenômenos incomuns nesta área, mas sua natureza ainda não foi identificada.':'';
+    out.push({id:uid(),map_id:mapId,region_id:null,name:title,special_type:type,effect_scope:scope,intensity,danger_level:danger,polygon_json:JSON.stringify(cell.polygon),rules_json:{generation:'special-regions-v1',scope,overlaps_allowed:true,territory_independent:true,signals:{biome:magicSignal,climate:biomes.some(b=>!!(b.climate_class||b.climate)),faith:faithSignal,race:racialSignal,population:populations.length>0}},effects_json:{type,intensity,danger_level:danger,environmental_modifier:'procedural-lore',mechanics:'requires-master-definition'},entry_conditions:visibility==='secret'?'Condições de descoberta definidas pelo Mestre.':'Investigar os sinais e compreender a natureza da região.',visibility,player_description:playerDescription,master_notes:'Gerada proceduralmente na camada independente de regiões especiais. Pode atravessar fronteiras políticas e sobrepor biomas, culturas e povos. Sinais ambientais: '+(environment||'não especificados')+'. Grupos populacionais considerados: '+populations.length+'.',created_by:createdBy});
+  }
+  return out;
+}
+function worldGenerateSpecialRegionsWithRevisions(seed,mapId,land,biomeMix,createdBy,context,revisions={}){
+  return worldWithModuleSeedRevisions(revisions,()=>worldGenerateSpecialRegions(seed,mapId,land,biomeMix,createdBy,context));
+}
+function worldGenerationLoreFingerprint(lore={}){
+  const project=(rows,keys)=>(rows||[]).map(row=>Object.fromEntries(keys.map(key=>[key,row[key]??null]))).sort((a,b)=>stableAdminJson(a).localeCompare(stableAdminJson(b)));
+  return {
+    civilizations:project(lore.civilizations,['name','species','civilization_type','population_estimate','government','social_structure','culture','disposition','technology_level','visibility','player_name','player_description','reveal_conditions_json','master_notes']),
+    culturalRegions:project(lore.culturalRegions,['name','culture_name','language','religion','traditions_json','cultural_scope','polygon_json','visibility','player_description','master_notes']),
+    populations:project(lore.populations,['name','race','subrace','distribution_type','population_estimate','share_percent','x','y','influence_radius','adaptation','culture_note','visibility']),
+    settlements:project(lore.settlements,['name','settlement_type','surface_status','concealment','x','y','population_estimate','infrastructure','prosperity','visibility','player_name','player_description','access_conditions','master_notes']),
+    networks:project(lore.networks,['name','network_type','activation_requirement','access_rule','visibility','master_notes']),
+    nodes:project(lore.nodes,['name','pair_key','x','y','status','activation_hint','master_notes']),
+    entities:project(lore.entities,['name','species','entity_kind','classification','threat_level','x','y','temperament','personality_json','behavior_json','lifecycle_json','cycle_state','reward_json','visibility','player_name','player_description','master_notes']),
+    discoveries:project(lore.discoveries,['title','discovery_type','status','visibility','point','observation_dc','investigation_dc','magic_dc','conditions_json','reward_json','player_hint','master_notes']),
+    specialRegions:project(lore.specialRegions,['name','special_type','effect_scope','intensity','danger_level','polygon_json','rules_json','effects_json','entry_conditions','visibility','player_description','master_notes'])
+  };
+}
+function worldBuildGenerationLorePreview(generated,mapId,createdBy,raceCatalog,revisions={}){
+  const preview={civilizations:[],culturalRegions:[],populations:[],settlements:[],networks:[],nodes:[],entities:[],discoveries:[],specialRegions:[]};
+  for(const land of generated.landmasses||[]){
+    const context={biomes:[...(land.biomes||[])],populations:[],culturalRegions:[],civilizations:[]};
+    for(const territory of land.territories||[]){
+      const regionId='preview-region:'+String(land.name)+':'+String(territory.name);
+      const lore=worldGenerateTerritoryLoreWithRevisions(generated.seed,mapId,regionId,{...territory,seed_scope:String(land.name)+':'+String(territory.name)},territory.biomes||[],createdBy,raceCatalog,revisions);
+      for(const key of ['civilizations','culturalRegions','populations','settlements','networks','nodes','entities','discoveries'])preview[key].push(...(lore[key]||[]));
+      context.biomes.push(...(territory.biomes||[]));context.populations.push(...(lore.populations||[]));context.culturalRegions.push(...(lore.culturalRegions||[]));context.civilizations.push(...(lore.civilizations||[]));
+    }
+    const crossBorderPopulations=worldGenerateCrossBorderPopulationsWithRevisions(generated.seed,mapId,land,createdBy,raceCatalog,context,revisions);
+    preview.populations.push(...crossBorderPopulations);context.populations.push(...crossBorderPopulations);
+    const crossBorderCultures=worldGenerateCrossBorderCulturalRegionsWithRevisions(generated.seed,mapId,land,createdBy,context,revisions);
+    preview.culturalRegions.push(...crossBorderCultures);context.culturalRegions.push(...crossBorderCultures);
+    preview.specialRegions.push(...worldGenerateSpecialRegionsWithRevisions(generated.seed,mapId,land,generated.biomeMix,createdBy,context,revisions));
+  }
+  for(const island of generated.islands||[])preview.specialRegions.push(...worldGenerateSpecialRegionsWithRevisions(generated.seed,mapId,island,generated.biomeMix,createdBy,{biomes:[],populations:[],culturalRegions:[]},revisions));
+  return preview;
+}
+function worldGenerateTerritoryLoreWithRevisions(seed,mapId,regionId,territory,biomes,createdBy,raceCatalog,revisions={}){
+  return worldWithModuleSeedRevisions(revisions,()=>worldGenerateTerritoryLore(seed,mapId,regionId,territory,biomes,createdBy,raceCatalog));
 }
 function worldLoreInsertStatements(env,lore,createdBy){
   const out=[];
@@ -1162,12 +1625,54 @@ function worldLoreInsertStatements(env,lore,createdBy){
   for(const n of lore.nodes||[])out.push(env.DB.prepare(`INSERT INTO world_rune_nodes(id,network_id,map_id,settlement_id,name,pair_key,x,y,status,activation_hint,master_notes) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(n.id,n.network_id,n.map_id,n.settlement_id,n.name,n.pair_key,n.x,n.y,n.status,n.activation_hint,n.master_notes));
   for(const e of lore.entities||[])out.push(env.DB.prepare(`INSERT INTO world_entities(id,map_id,region_id,biome_id,name,species,entity_kind,classification,threat_level,x,y,temperament,personality_json,behavior_json,lifecycle_json,cycle_state,next_cycle_at,egg_available_at,reward_json,visibility,player_name,player_description,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(e.id,e.map_id,e.region_id,e.biome_id,e.name,e.species,e.entity_kind,e.classification,e.threat_level,e.x,e.y,e.temperament,JSON.stringify(e.personality_json||{}),JSON.stringify(e.behavior_json||{}),JSON.stringify(e.lifecycle_json||{}),e.cycle_state,e.next_cycle_at||null,e.egg_available_at||null,JSON.stringify(e.reward_json||{}),e.visibility,e.player_name,e.player_description,e.master_notes,createdBy));
   for(const d of lore.discoveries||[])out.push(env.DB.prepare(`INSERT INTO world_discoveries(id,map_id,region_id,biome_id,title,discovery_type,status,visibility,x,y,observation_dc,investigation_dc,magic_dc,conditions_json,reward_json,reveals_json,player_hint,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(d.id,d.map_id,d.region_id,d.biome_id,d.title,d.discovery_type,d.status,d.visibility,d.point.x,d.point.y,d.observation_dc,d.investigation_dc,d.magic_dc,JSON.stringify(d.conditions_json||{}),JSON.stringify(d.reward_json||{}),JSON.stringify(d.reveals_json||{}),d.player_hint,d.master_notes,createdBy));
+  for(const r of lore.specialRegions||[])out.push(env.DB.prepare(`INSERT INTO world_special_regions(id,map_id,region_id,name,special_type,effect_scope,intensity,danger_level,polygon_json,rules_json,effects_json,entry_conditions,visibility,player_description,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(r.id,r.map_id,r.region_id,r.name,r.special_type,r.effect_scope,r.intensity,r.danger_level,r.polygon_json,JSON.stringify(r.rules_json||{}),JSON.stringify(r.effects_json||{}),r.entry_conditions,r.visibility,r.player_description,r.master_notes,createdBy));
   return out;
 }
 
+async function worldMapPhysicalForBiome(env,map){
+  let current=map,depth=0;
+  while(current&&depth++<12){
+    try{const meta=JSON.parse(current.region_data_json||'{}');if(meta?.physical?.temperature&&meta?.physical?.width&&meta?.physical?.height)return meta.physical;}catch{}
+    if(!current.parent_id)break;
+    current=await env.DB.prepare('SELECT id,parent_id,region_data_json FROM world_maps WHERE id=?').bind(current.parent_id).first();
+  }
+  return null;
+}
+
+function worldBioMendHabitatScore(values={}){
+  const fertility=clamp(asInt(values.fertility,50),0,100),climateFit=clamp(asInt(values.climateFit,65),0,100),resourceScore=clamp(asInt(values.resourceScore,55),0,100),biodiversity=clamp(asInt(values.biodiversity,35),0,100),danger=clamp(asInt(values.danger,1),1,5),declinePenalty=clamp(asInt(values.declinePenalty,0),0,25);
+  return clamp(Math.round(fertility*.28+climateFit*.25+resourceScore*.18+biodiversity*.17+(100-danger*12)*.12-declinePenalty),0,100);
+}
+function worldBioMendSeverity(score){
+  const value=clamp(asInt(score,0),0,100);
+  return value>=75?'stable':value>=55?'watch':value>=35?'stressed':'critical';
+}
+function worldBioMendClimateFit(subtype,family,climateClass){
+  const code=String(climateClass||'unknown');
+  if(!code||code==='unknown')return 65;
+  if(['fantastic','mystical','anomalous','legendary','habitat'].includes(family))return 82;
+  const rules={
+    'tropical-forest':c=>c.startsWith('A')?100:c.startsWith('C')?65:30,
+    'temperate-forest':c=>c.startsWith('C')?100:c.startsWith('D')?75:45,
+    'boreal-taiga':c=>c.startsWith('D')?100:(c==='ET'||c==='EF')?70:35,
+    'grassland':c=>c.startsWith('B')||c.startsWith('C')||c.startsWith('D')?92:65,
+    'savanna':c=>c==='Aw'||c==='BS'||c.startsWith('A')?96:50,
+    'arid-desert':c=>c.startsWith('B')?100:25,
+    'wetlands':c=>c.startsWith('A')||c.startsWith('C')?96:42,
+    'alpine-mountains':c=>c==='H'||c.startsWith('D')||c==='ET'?100:55,
+    'tundra':c=>c==='ET'||c==='EF'||c.startsWith('D')?100:35,
+    'glacial-fields':c=>c==='EF'||c==='ET'?100:30,
+    'volcanic-caldera':c=>c==='H'?92:75,
+    'abyssal-chasm':c=>80,
+    'coastal-biome':c=>c.startsWith('A')||c.startsWith('C')?90:60
+  };
+  const score=rules[subtype];
+  return score?score(code):72;
+}
+
 function buildWorldBiomeInsert(env,id,mapId,regionId,biome,createdBy){
-  return env.DB.prepare(`INSERT INTO world_map_biomes(id,map_id,region_id,name,family,subtype,climate,ecology_scale,vegetation_scale,fauna_scale,magic_intensity,danger_level,fertility,visibility,color,polygon_json,traits_json,flora_json,fauna_json,resources_json,player_description,discovery_hint,master_notes,is_primary,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .bind(id,mapId,regionId,safeText(biome.name,120)||'Bioma sem nome',safeText(biome.family,40)||'natural',safeText(biome.subtype,80)||'temperate-forest',safeText(biome.climate,100),safeText(biome.ecology_scale,40)||'normal',safeText(biome.vegetation_scale,40)||'normal',safeText(biome.fauna_scale,40)||'normal',clamp(asInt(biome.magic_intensity),0,100),clamp(asInt(biome.danger_level,1),1,5),clamp(asInt(biome.fertility),0,100),['public','hinted','hidden','secret'].includes(biome.visibility)?biome.visibility:'public',/^#[0-9a-f]{6}$/i.test(biome.color||'')?biome.color:'#5b8065',JSON.stringify(Array.isArray(biome.polygon)?biome.polygon:[]),JSON.stringify(Array.isArray(biome.traits)?biome.traits:[]),JSON.stringify(Array.isArray(biome.flora)?biome.flora:[]),JSON.stringify(Array.isArray(biome.fauna)?biome.fauna:[]),JSON.stringify(Array.isArray(biome.resources)?biome.resources:[]),safeText(biome.player_description,1600),safeText(biome.discovery_hint,1000),safeText(biome.master_notes,3000),biome.is_primary?1:0,createdBy);
+  return env.DB.prepare(`INSERT INTO world_map_biomes(id,map_id,region_id,name,family,subtype,climate,climate_class,mean_temperature,annual_precipitation,moisture_index,altitude_index,slope_index,seasonal_variability,transition_index,ecology_scale,vegetation_scale,fauna_scale,magic_intensity,danger_level,fertility,visibility,color,polygon_json,traits_json,flora_json,fauna_json,resources_json,player_description,discovery_hint,master_notes,is_primary,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .bind(id,mapId,regionId,safeText(biome.name,120)||'Bioma sem nome',safeText(biome.family,40)||'natural',safeText(biome.subtype,80)||'temperate-forest',safeText(biome.climate,100),safeText(biome.climate_class,12)||'unknown',biome.mean_temperature!==null&&biome.mean_temperature!==undefined&&Number.isFinite(Number(biome.mean_temperature))?Number(biome.mean_temperature):null,biome.annual_precipitation!==null&&biome.annual_precipitation!==undefined&&Number.isFinite(Number(biome.annual_precipitation))?Number(biome.annual_precipitation):null,biome.moisture_index!==null&&biome.moisture_index!==undefined&&Number.isFinite(Number(biome.moisture_index))?Number(biome.moisture_index):null,biome.altitude_index!==null&&biome.altitude_index!==undefined&&Number.isFinite(Number(biome.altitude_index))?Number(biome.altitude_index):null,biome.slope_index!==null&&biome.slope_index!==undefined&&Number.isFinite(Number(biome.slope_index))?Number(biome.slope_index):null,biome.seasonal_variability!==null&&biome.seasonal_variability!==undefined&&Number.isFinite(Number(biome.seasonal_variability))?Number(biome.seasonal_variability):null,clamp(asInt(biome.transition_index),0,100),safeText(biome.ecology_scale,40)||'normal',safeText(biome.vegetation_scale,40)||'normal',safeText(biome.fauna_scale,40)||'normal',clamp(asInt(biome.magic_intensity),0,100),clamp(asInt(biome.danger_level,1),1,5),clamp(asInt(biome.fertility),0,100),['public','hinted','hidden','secret'].includes(biome.visibility)?biome.visibility:'public',/^#[0-9a-f]{6}$/i.test(biome.color||'')?biome.color:'#5b8065',JSON.stringify(Array.isArray(biome.polygon)?biome.polygon:[]),JSON.stringify(Array.isArray(biome.traits)?biome.traits:[]),JSON.stringify(Array.isArray(biome.flora)?biome.flora:[]),JSON.stringify(Array.isArray(biome.fauna)?biome.fauna:[]),JSON.stringify(Array.isArray(biome.resources)?biome.resources:[]),safeText(biome.player_description,1600),safeText(biome.discovery_hint,1000),safeText(biome.master_notes,3000),biome.is_primary?1:0,createdBy);
 }
 
 function worldSimulationStatDefaults(civilization){
@@ -1621,6 +2126,26 @@ async function api(request, env) {
   }
 
   const user = await getAuth(request, env);
+
+  // Toda mutação administrativa de conteúdo do Hylex World herda o lock do mapa.
+  // Ações de jogador (coleta e tentativa de exploração) não são edição administrativa.
+  if(user?.role==='master' && path.startsWith('/api/world/') && ['POST','PATCH','PUT','DELETE'].includes(method)
+    && !['/api/world/exploration/attempt'].includes(path)
+    && !/^\/api\/world\/resources\/[^/]+\/harvest$/.test(path)
+    && !['/api/world/generator','/api/world/generator/preview'].includes(path)
+    && !/^\/api\/world\/generator\/preview\/[^/]+$/.test(path)
+    && path!=='/api/world/maps' ) {
+    let mutationData={};
+    try{mutationData=await request.clone().json()||{};}catch{}
+    const mapId=await worldMapIdForAdminMutation(env,path,mutationData);
+    if(mapId){
+      const mapLockError=await adminEditLockError(env,user,'world_map',mapId);
+      if(mapLockError)return mapLockError;
+    }else if(!/^\/api\/world\/maps\/[^/]+$/.test(path)){
+      return fail('Não foi possível identificar o mapa desta alteração para validar a reserva de edição. Atualize o mapa e tente novamente.',409);
+    }
+  }
+
   if (path === '/api/admin/module-diagnostics' && method === 'GET') {
     const authError = requireRole(user, 'master'); if (authError) return authError;
     const checks = [
@@ -1923,6 +2448,7 @@ async function api(request, env) {
     const playerId = decodeURIComponent(adminPlayerSceneMatch[1]);
     const target = await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(playerId).first();
     if (!target) return fail('Conta não encontrada.', 404);
+    const lockError=await adminEditLockError(env,user,'user',playerId);if(lockError)return lockError;
     const data = await bodyJson(request) || {};
     const name = safeText(data.name, 100);
     if (!name) return fail('Informe o nome do personagem de Cena.');
@@ -1996,6 +2522,7 @@ async function api(request, env) {
       LEFT JOIN active_cards ac ON ac.user_id=u.id LEFT JOIN card_catalog cc ON cc.id=ac.card_id
       WHERE u.id=? AND u.role='player'`).bind(playerId).first();
     if (!target) return fail('Jogador não encontrado.', 404);
+    const lockError=await adminEditLockError(env,user,'user',playerId);if(lockError)return lockError;
     const temporaryPassword = generateTemporaryPassword(target.temporary_name);
     const passwordHash = await hashPassword(temporaryPassword);
     await env.DB.batch([
@@ -2232,19 +2759,56 @@ async function api(request, env) {
   // Hylex World — all map editing is restricted to the Master.
   if(path==='/api/world/generator/preview'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;
+    await env.DB.prepare("UPDATE world_generation_previews SET status='expired',updated_at=datetime('now') WHERE status='pending' AND expires_at<=datetime('now')").run();
     const d=await bodyJson(request)||{};
     if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador antes da validação. Abra o gerador atualizado e tente novamente.',400);
-    return json({preview:generateHylexWorld(d)});
+    const generationHash=await sha256(stableAdminJson(d.precomputedGeneration));
+    const preview=generateHylexWorld(d),seed=preview.seed,revisions=worldNormalizeModuleSeedRevisions(d.module_seed_revisions);
+    const raceCatalogRows=await env.DB.prepare('SELECT race,name FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all(),raceCatalog=raceCatalogRows.results||[];
+    preview.lorePreview=worldBuildGenerationLorePreview(preview,'preview:'+seed,user.id,raceCatalog,revisions);
+    const loreHash=await sha256(stableAdminJson(worldGenerationLoreFingerprint(preview.lorePreview)));
+    preview.summary={...preview.summary,populationGroups:preview.lorePreview.populations.length,civilizations:preview.lorePreview.civilizations.length,culturalRegions:preview.lorePreview.culturalRegions.length,settlements:preview.lorePreview.settlements.length,specialRegions:preview.lorePreview.specialRegions.length,entities:preview.lorePreview.entities.length,discoveries:preview.lorePreview.discoveries.length};
+    const config={name:safeText(d.name,100),seed,scale:preview.scale,geography:preview.geography,density:preview.density,biome_mix:preview.biomeMix,extent_value:d.extent_value??'',extent_unit:d.extent_unit||'',module_seed_revisions:revisions,lore_hash:loreHash};
+    let previewId=safeText(d.preview_id,80),existing=null;
+    if(previewId){
+      existing=await env.DB.prepare("SELECT id,status,generation_hash FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
+      if(!existing||existing.status!=='pending')return fail('Esta prévia não está mais pendente. Gere uma nova prévia.',409);
+      const refreshed=await env.DB.prepare("UPDATE world_generation_previews SET seed=?,config_json=?,module_seed_revisions_json=?,generation_hash=?,expires_at=datetime('now','+30 minutes'),updated_at=datetime('now') WHERE id=? AND created_by=? AND status='pending' AND generation_hash=?").bind(seed,JSON.stringify(config),JSON.stringify(revisions),generationHash,previewId,user.id,existing.generation_hash).run();
+      if(!(refreshed.meta?.changes>0))return fail('A prévia foi atualizada em outra solicitação. Gere uma nova prévia antes de continuar.',409);
+    }else{
+      previewId=uid();
+      await env.DB.prepare("INSERT INTO world_generation_previews(id,created_by,seed,config_json,module_seed_revisions_json,generation_hash,expires_at) VALUES(?,?,?,?,?,?,datetime('now','+30 minutes'))").bind(previewId,user.id,seed,JSON.stringify(config),JSON.stringify(revisions),generationHash).run();
+    }
+    return json({preview,preview_id:previewId,expires_in_seconds:1800,module_seed_revisions:revisions});
+  }
+  const worldPreviewDeleteMatch=path.match(/^\/api\/world\/generator\/preview\/([^/]+)$/);
+  if(worldPreviewDeleteMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const previewId=decodeURIComponent(worldPreviewDeleteMatch[1]);
+    const result=await env.DB.prepare("UPDATE world_generation_previews SET status='discarded',updated_at=datetime('now') WHERE id=? AND created_by=? AND status='pending'").bind(previewId,user.id).run();
+    if(!(result.meta?.changes>0))return fail('Prévia não encontrada ou já finalizada.',404);
+    return json({ok:true});
   }
   if(path==='/api/world/generator'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;
     const d=await bodyJson(request)||{};
     if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador antes do salvamento. Abra o gerador atualizado e tente novamente.',400);
+    const previewId=safeText(d.preview_id,80);
+    if(!previewId)return fail('Gere e aprove uma prévia antes de criar o mundo.',409);
+    const pending=await env.DB.prepare("SELECT id,generation_hash,config_json,status,expires_at FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
+    if(!pending||pending.status!=='pending')return fail('A prévia expirou, foi descartada ou já foi utilizada. Gere uma nova prévia.',409);
+    const submittedHash=await sha256(stableAdminJson(d.precomputedGeneration));
+    if(submittedHash!==pending.generation_hash)return fail('Os dados preparados não correspondem à prévia aprovada. Gere a prévia novamente antes de salvar.',409);
     const generated=generateHylexWorld(d);
+    const approvalConfig={name:safeText(d.name,100),seed:generated.seed,scale:generated.scale,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,extent_value:d.extent_value??'',extent_unit:d.extent_unit||'',module_seed_revisions:worldNormalizeModuleSeedRevisions(d.module_seed_revisions)};
+    const raceCatalogRows=await env.DB.prepare('SELECT race,name FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all(),raceCatalog=raceCatalogRows.results||[];
+    const approvalLorePreview=worldBuildGenerationLorePreview(generated,'preview:'+generated.seed,user.id,raceCatalog,approvalConfig.module_seed_revisions);
+    approvalConfig.lore_hash=await sha256(stableAdminJson(worldGenerationLoreFingerprint(approvalLorePreview)));
+    let storedConfig={};try{storedConfig=JSON.parse(pending.config_json||'{}');}catch{}
+    if(stableAdminJson(approvalConfig)!==stableAdminJson(storedConfig))return fail('A geração de lore mudou depois da prévia (por exemplo, o catálogo de raças ou módulos). Gere uma nova prévia antes de aprovar.',409);
     const worldId=uid();
-    const meta={generator:{version:10,algorithm:'HYLEX-WORLD-ENGINE-10',seed:generated.seed,scale:generated.scale,scale_label:generated.scaleLabel,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,biome_patches:generated.summary.biomePatches,biome_classes:generated.summary.biomeClasses,continent_count:generated.summary.continents,island_count:generated.summary.islands,plate_count:generated.summary.plates,grid:generated.summary.grid,hierarchy:{planet:'world_maps',continent:'world_maps',country:'world_map_regions',geographic_region:'region_data_json.geographic_hierarchy',local_area:'region_data_json.geographic_hierarchy',province:'future-political-layer',district:'future-political-layer',locality:'world_settlements',street:'procedural',building:'procedural'},geographic_scale:{model:'absolute-area-estimate-v1',planet_diameter_km:worldV8PlanetDiameterKm(generated.extent),regions:generated.summary.geographicRegions,local_areas:generated.summary.localAreas},generated_at:nowIso(),automatic:true},physical:generated.physical};
-    const raceCatalogRows=await env.DB.prepare('SELECT race,name FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all();const raceCatalog=raceCatalogRows.results||[];
-    const loreTotals={civilizations:0,culturalRegions:0,settlements:0,runeNetworks:0,runeNodes:0,entities:0,discoveries:0,populationGroups:0};
+    const meta={generator:{version:12,algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS',seed:generated.seed,module_seed_version:generated.moduleSeeds.version,module_seed_algorithm:generated.moduleSeeds.algorithm,module_seeds:generated.moduleSeeds.modules,scale:generated.scale,scale_label:generated.scaleLabel,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,biome_patches:generated.summary.biomePatches,biome_classes:generated.summary.biomeClasses,continent_count:generated.summary.continents,island_count:generated.summary.islands,plate_count:generated.summary.plates,grid:generated.summary.grid,hierarchy:{planet:'world_maps',continent:'world_maps',country:'world_map_regions',geographic_region:'region_data_json.geographic_hierarchy',local_area:'region_data_json.geographic_hierarchy',province:'future-political-layer',district:'future-political-layer',locality:'world_settlements',street:'procedural',building:'procedural'},geographic_scale:{model:'absolute-area-estimate-v1',planet_diameter_km:worldV8PlanetDiameterKm(generated.extent),regions:generated.summary.geographicRegions,local_areas:generated.summary.localAreas},generated_at:nowIso(),automatic:true},physical:generated.physical};
+    const loreTotals={civilizations:0,culturalRegions:0,settlements:0,runeNetworks:0,runeNodes:0,entities:0,discoveries:0,populationGroups:0,specialRegions:0};
     const statements=[env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by) VALUES(?,NULL,?,'world','vector',?,'',?,?)`)
       .bind(worldId,generated.name,`Mundo gerado automaticamente. Escala: ${generated.scaleLabel}. Distribuição: ${generated.geography}. Semente: ${generated.seed}.`,JSON.stringify(meta),user.id)];
     for(let i=0;i<generated.landmasses.length;i++){
@@ -2253,30 +2817,56 @@ async function api(request, env) {
       statements.push(env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,notes) VALUES(?,?,?,?,?,?)`)
         .bind(landRegionId,worldId,land.name,JSON.stringify(land.polygon),land.color,`${land.type} gerada proceduralmente.`));
       for(const biome of (land.biomes||[]))statements.push(buildWorldBiomeInsert(env,uid(),worldId,landRegionId,biome,user.id));
-      const childMeta={generator:{version:10,algorithm:'HYLEX-WORLD-ENGINE-10',seed:generated.seed,scale:generated.scale,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,kind:'continent',land_type:land.kind||'continent',parent_world_id:worldId,boundary:land.boundary,detail_seed:`${generated.seed}:${land.name}`,automatic:true},geographic_hierarchy:{version:1,model:'nested-independent-geographic-regions',territories:land.territories.map(t=>({id:t.id,name:t.name,polygon:t.polygon,regions:t.geographicRegions||[]}))}};
+      const childMeta={generator:{version:12,algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS',seed:generated.seed,module_seed_version:generated.moduleSeeds.version,module_seed_algorithm:generated.moduleSeeds.algorithm,module_seeds:generated.moduleSeeds.modules,scale:generated.scale,extent:generated.extent,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,kind:'continent',land_type:land.kind||'continent',parent_world_id:worldId,boundary:land.boundary,detail_seed:`${generated.seed}:${land.name}`,automatic:true},geographic_hierarchy:{version:1,model:'nested-independent-geographic-regions',territories:land.territories.map(t=>({id:t.id,name:t.name,polygon:t.polygon,regions:t.geographicRegions||[]}))}};
       statements.push(env.DB.prepare(`INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by,sort_order) VALUES(?,? ,?,'continent','vector',?,'',?,?,?)`)
         .bind(continentId,worldId,land.name,`${land.type} pertencente a ${generated.name}. Divisões territoriais iniciais geradas automaticamente.`,JSON.stringify(childMeta),user.id,i));
+      const landLoreContext={biomes:[...(land.biomes||[])],populations:[],culturalRegions:[],civilizations:[]};
       for(const territory of land.territories){
         const territoryId=uid();
         statements.push(env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,notes) VALUES(?,?,?,?,?,?)`)
           .bind(territoryId,continentId,territory.name,JSON.stringify(territory.polygon),territory.color,'País / reino inicial, gerado proceduralmente. Subdivisões menores são refinadas por nível de zoom.'));
         let primaryBiomeId=null;
         for(const biome of (territory.biomes||[])){const biomeId=uid();if(biome.is_primary)primaryBiomeId=biomeId;statements.push(buildWorldBiomeInsert(env,biomeId,continentId,territoryId,biome,user.id));}
-        const lore=worldGenerateTerritoryLore(generated.seed,continentId,territoryId,territory,territory.biomes||[],user.id,raceCatalog);
+        const lore=worldGenerateTerritoryLoreWithRevisions(generated.seed,continentId,territoryId,{...territory,seed_scope:String(land.name)+':'+String(territory.name)},territory.biomes||[],user.id,raceCatalog,approvalConfig.module_seed_revisions);
         for(const collection of ['civilizations','settlements','networks','nodes','entities','discoveries'])for(const entry of (lore[collection]||[]))if(Object.prototype.hasOwnProperty.call(entry,'biome_id'))entry.biome_id=primaryBiomeId;
         loreTotals.civilizations+=lore.civilizations.length;loreTotals.settlements+=lore.settlements.length;loreTotals.runeNetworks+=lore.networks.length;loreTotals.runeNodes+=lore.nodes.length;loreTotals.entities+=lore.entities.length;loreTotals.discoveries+=lore.discoveries.length;loreTotals.populationGroups+=lore.populations.length;loreTotals.culturalRegions+=lore.culturalRegions.length;
+        landLoreContext.biomes.push(...(territory.biomes||[]));landLoreContext.populations.push(...lore.populations);landLoreContext.culturalRegions.push(...lore.culturalRegions);landLoreContext.civilizations.push(...lore.civilizations);
         statements.push(...worldLoreInsertStatements(env,lore,user.id));
       }
+      const crossBorderPopulations=worldGenerateCrossBorderPopulationsWithRevisions(generated.seed,continentId,land,user.id,raceCatalog,landLoreContext,approvalConfig.module_seed_revisions);
+      loreTotals.populationGroups+=crossBorderPopulations.length;landLoreContext.populations.push(...crossBorderPopulations);
+      statements.push(...worldLoreInsertStatements(env,{populations:crossBorderPopulations},user.id));
+      const crossBorderCultures=worldGenerateCrossBorderCulturalRegionsWithRevisions(generated.seed,continentId,land,user.id,landLoreContext,approvalConfig.module_seed_revisions);
+      loreTotals.culturalRegions+=crossBorderCultures.length;landLoreContext.culturalRegions.push(...crossBorderCultures);
+      statements.push(...worldLoreInsertStatements(env,{culturalRegions:crossBorderCultures},user.id));
+      const generatedSpecialRegions=worldGenerateSpecialRegionsWithRevisions(generated.seed,continentId,land,generated.biomeMix,user.id,landLoreContext,approvalConfig.module_seed_revisions);
+      loreTotals.specialRegions+=generatedSpecialRegions.length;
+      statements.push(...worldLoreInsertStatements(env,{specialRegions:generatedSpecialRegions},user.id));
     }
     for(let i=0;i<(generated.islands||[]).length;i++){
       const island=generated.islands[i];
       statements.push(env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,notes) VALUES(?,?,?,?,?,?)`)
         .bind(uid(),worldId,island.name,JSON.stringify(island.polygon),island.color,`Ilha ou formação insular gerada proceduralmente; grupo ${i+1}.`));
+      const islandSpecialRegions=worldGenerateSpecialRegionsWithRevisions(generated.seed,worldId,island,generated.biomeMix,user.id,{biomes:[],populations:[],culturalRegions:[]},approvalConfig.module_seed_revisions);
+      loreTotals.specialRegions+=islandSpecialRegions.length;
+      statements.push(...worldLoreInsertStatements(env,{specialRegions:islandSpecialRegions},user.id));
     }
-    // D1 batches are deliberately chunked so large/vast worlds do not exceed statement limits.
-    for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
-    await audit(env,user,'world_map',worldId,'world_generated',{name:generated.name,seed:generated.seed,scale:generated.scale,geography:generated.geography,density:generated.density,landmasses:generated.summary.landmasses,territories:generated.summary.territories,geographicRegions:generated.summary.geographicRegions,localAreas:generated.summary.localAreas,generatorVersion:10,populationModel:'race-population-distribution-v1',populationGroups:loreTotals.populationGroups,continents:generated.summary.continents,islands:generated.summary.islands,biomeMix:generated.biomeMix,biomes:generated.summary.biomes,biomePatches:generated.summary.biomePatches,biomeClasses:generated.summary.biomeClasses,plates:generated.summary.plates,grid:generated.summary.grid,riverSegments:generated.summary.riverSegments,proceduralLore:true,loreTotals});
-    return json({ok:true,id:worldId,name:generated.name,seed:generated.seed,summary:generated.summary,lore:loreTotals,loreGenerated:true},201);
+    // Só reivindica a prévia depois que todo o plano de escrita foi montado em memória.
+    // Duas aprovações concorrentes podem preparar o plano, mas apenas uma chega ao D1.
+    const claim=await env.DB.prepare("UPDATE world_generation_previews SET status='processing',updated_at=datetime('now') WHERE id=? AND created_by=? AND status='pending' AND expires_at>datetime('now')").bind(previewId,user.id).run();
+    if(!(claim.meta?.changes>0))return fail('Esta prévia acabou de ser utilizada ou expirou. Gere outra prévia.',409);
+    try{
+      // D1 batches are deliberately chunked so large/vast worlds do not exceed statement limits.
+      for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
+      await audit(env,user,'world_map',worldId,'world_generated',{name:generated.name,seed:generated.seed,scale:generated.scale,geography:generated.geography,density:generated.density,landmasses:generated.summary.landmasses,territories:generated.summary.territories,geographicRegions:generated.summary.geographicRegions,localAreas:generated.summary.localAreas,generatorVersion:12,seedModel:'module-seeds-v1',populationModel:'race-population-distribution-v1',populationGroups:loreTotals.populationGroups,continents:generated.summary.continents,islands:generated.summary.islands,biomeMix:generated.biomeMix,biomes:generated.summary.biomes,biomePatches:generated.summary.biomePatches,biomeClasses:generated.summary.biomeClasses,plates:generated.summary.plates,grid:generated.summary.grid,riverSegments:generated.summary.riverSegments,proceduralLore:true,loreTotals});
+      const approved=await env.DB.prepare("UPDATE world_generation_previews SET status='approved',approved_world_id=?,updated_at=datetime('now') WHERE id=? AND status='processing'").bind(worldId,previewId).run();
+      if(!(approved.meta?.changes>0))throw new Error('A prévia perdeu o estado de processamento antes da confirmação.');
+      return json({ok:true,id:worldId,name:generated.name,seed:generated.seed,summary:generated.summary,lore:loreTotals,loreGenerated:true},201);
+    }catch(error){
+      try{await env.DB.prepare('DELETE FROM world_maps WHERE id=?').bind(worldId).run();}catch{}
+      try{await env.DB.prepare("UPDATE world_generation_previews SET status=CASE WHEN expires_at>datetime('now') THEN 'pending' ELSE 'expired' END,approved_world_id=NULL,updated_at=datetime('now') WHERE id=? AND status='processing'").bind(previewId).run();}catch{}
+      throw error;
+    }
   }
 
   if (path === '/api/world/maps' && method === 'GET') {
@@ -2284,7 +2874,7 @@ async function api(request, env) {
     const parentId=safeText(url.searchParams.get('parent_id'),80);
     const maps=await env.DB.prepare(`SELECT m.*,p.name AS parent_name FROM world_maps m LEFT JOIN world_maps p ON p.id=m.parent_id ${parentId?'WHERE m.parent_id=?':'WHERE m.parent_id IS NULL'} ORDER BY m.sort_order,m.name`).bind(...(parentId?[parentId]:[])).all();
     const selected=safeText(url.searchParams.get('id'),80);
-    let selectedMap=null,regions=[],markers=[],biomes=[],civilizations=[],culturalRegions=[],specialRegions=[],populationRegions=[],settlements=[],runeNetworks=[],runeNodes=[],entities=[],discoveries=[],discoveryRecords=[],worldEconomy=[],worldResources=[],ecologyProfiles=[],ecologyHistory=[],worldEncounters=[],worldRewards=[],explorationAttempts=[],explorationProgress=[],resourceHarvests=[],rewardClaims=[],worldSimulationState=null,worldCivilizationStats=[],worldPoliticalRelations=[],worldWars=[],worldWarFronts=[],worldTerritoryControl=[],worldTerritoryHistory=[],worldWorldEvents=[],worldSimulationCycles=[];
+    let selectedMap=null,regions=[],markers=[],biomes=[],civilizations=[],culturalRegions=[],specialRegions=[],populationRegions=[],settlements=[],runeNetworks=[],runeNodes=[],entities=[],discoveries=[],discoveryRecords=[],worldEconomy=[],worldResources=[],ecologyProfiles=[],ecologyHistory=[],worldEncounters=[],worldRewards=[],explorationAttempts=[],explorationProgress=[],resourceHarvests=[],rewardClaims=[],worldSimulationState=null,worldCivilizationStats=[],worldPoliticalRelations=[],worldWars=[],worldWarFronts=[],worldTerritoryControl=[],worldTerritoryHistory=[],worldWorldEvents=[],worldSimulationCycles=[],biomendJobs=[],biomendFindings=[];
     if(selected){
       selectedMap=await env.DB.prepare('SELECT * FROM world_maps WHERE id=?').bind(selected).first();
       if(selectedMap?.parent_id){const parent=await env.DB.prepare('SELECT region_data_json FROM world_maps WHERE id=?').bind(selectedMap.parent_id).first();if(parent?.region_data_json){try{const childMeta=JSON.parse(selectedMap.region_data_json||'{}'),parentMeta=JSON.parse(parent.region_data_json||'{}');if(!childMeta.physical&&parentMeta.physical){childMeta.physical=parentMeta.physical;selectedMap.region_data_json=JSON.stringify(childMeta);}}catch{}}}
@@ -2308,29 +2898,29 @@ async function api(request, env) {
         env.DB.prepare('SELECT * FROM world_rewards WHERE map_id=? AND active=1 ORDER BY name').bind(selected).all(),
         env.DB.prepare('SELECT h.*,e.name AS entity_name FROM world_ecology_history h JOIN world_entities e ON e.id=h.entity_id WHERE h.map_id=? ORDER BY h.created_at DESC LIMIT 100').bind(selected).all()
       ]);
-      biomes=(biomeRows.results||[]).filter(b=>user.role==='master'||['public','hinted'].includes(b.visibility)).map(b=>user.role==='master'?b:(b.visibility==='hinted'?{id:b.id,map_id:b.map_id,region_id:b.region_id,name:'Sinais de ecossistema incomum',family:'unknown',subtype:'unidentified',ecology_scale:'unknown',visibility:'hinted',color:'#7b8791',polygon_json:'[]',player_description:b.discovery_hint||'Há algo incomum nesta área.',danger_level:b.danger_level,magic_intensity:null,fertility:null}:{id:b.id,map_id:b.map_id,region_id:b.region_id,name:b.name,family:b.family,subtype:b.subtype,climate:b.climate,ecology_scale:b.ecology_scale,vegetation_scale:b.vegetation_scale,fauna_scale:b.fauna_scale,magic_intensity:b.magic_intensity,danger_level:b.danger_level,fertility:b.fertility,visibility:b.visibility,color:b.color,polygon_json:b.polygon_json,traits_json:b.traits_json,flora_json:b.flora_json,fauna_json:b.fauna_json,resources_json:b.resources_json,player_description:b.player_description,master_notes:''}));
+      biomes=(biomeRows.results||[]).filter(b=>user.role==='master'||['public','hinted'].includes(b.visibility)).map(b=>user.role==='master'?b:(b.visibility==='hinted'?{id:b.id,map_id:b.map_id,region_id:b.region_id,name:'Sinais de ecossistema incomum',family:'unknown',subtype:'unidentified',ecology_scale:'unknown',visibility:'hinted',color:'#7b8791',polygon_json:'[]',player_description:b.discovery_hint||'Há algo incomum nesta área.',danger_level:b.danger_level,magic_intensity:null,fertility:null}:{id:b.id,map_id:b.map_id,region_id:b.region_id,name:b.name,family:b.family,subtype:b.subtype,climate:b.climate,climate_class:b.climate_class,mean_temperature:b.mean_temperature,annual_precipitation:b.annual_precipitation,moisture_index:b.moisture_index,altitude_index:b.altitude_index,slope_index:b.slope_index,seasonal_variability:b.seasonal_variability,transition_index:b.transition_index,ecology_scale:b.ecology_scale,vegetation_scale:b.vegetation_scale,fauna_scale:b.fauna_scale,magic_intensity:b.magic_intensity,danger_level:b.danger_level,fertility:b.fertility,visibility:b.visibility,color:b.color,polygon_json:b.polygon_json,traits_json:b.traits_json,flora_json:b.flora_json,fauna_json:b.fauna_json,resources_json:b.resources_json,player_description:b.player_description,master_notes:''}));
       if(user.role==='master'){
         civilizations=civRows.results||[];culturalRegions=cultureRows.results||[];specialRegions=specialRows.results||[];populationRegions=populationRows.results||[];settlements=settlementRows.results||[];runeNetworks=networkRows.results||[];runeNodes=nodeRows.results||[];entities=entityRows.results||[];discoveries=discoveryRows.results||[];
         worldEconomy=economyRows.results||[];worldResources=resourceRows.results||[];ecologyProfiles=ecologyRows.results||[];worldEncounters=encounterRows.results||[];worldRewards=rewardRows.results||[];ecologyHistory=ecologyHistoryRows.results||[];
         const discoveryIds=discoveries.map(d=>d.id);
         if(discoveryIds.length){const placeholders=discoveryIds.map(()=>'?').join(',');const records=await env.DB.prepare(`SELECT r.*,u.display_name AS recorder FROM world_discovery_records r LEFT JOIN users u ON u.id=r.recorded_by WHERE r.discovery_id IN (${placeholders}) ORDER BY r.created_at DESC`).bind(...discoveryIds).all();discoveryRecords=records.results||[];}
       } else {
-        populationRegions=(populationRows.results||[]).filter(p=>['public','hinted'].includes(p.visibility)).map(p=>p.visibility==='hinted'?{id:p.id,map_id:p.map_id,region_id:p.region_id,race:'Povo não identificado',distribution_type:'unknown',population_estimate:null,share_percent:null,x:p.x,y:p.y,influence_radius:p.influence_radius,visibility:'hinted'}:{id:p.id,map_id:p.map_id,region_id:p.region_id,name:p.name,race:p.race,subrace:p.subrace,distribution_type:p.distribution_type,population_estimate:p.population_estimate,share_percent:p.share_percent,x:p.x,y:p.y,influence_radius:p.influence_radius,visibility:p.visibility,adaptation:p.adaptation,culture_note:p.culture_note});
+        populationRegions=(populationRows.results||[]).filter(p=>['public','hinted'].includes(p.visibility)).map(p=>p.visibility==='hinted'?{id:p.id,map_id:p.map_id,region_id:p.region_id,race:'Povo não identificado',distribution_type:'unknown',population_estimate:null,share_percent:null,x:null,y:null,influence_radius:null,visibility:'hinted'}:{id:p.id,map_id:p.map_id,region_id:p.region_id,name:p.name,race:p.race,subrace:p.subrace,distribution_type:p.distribution_type,population_estimate:p.population_estimate,share_percent:p.share_percent,x:p.x,y:p.y,influence_radius:p.influence_radius,visibility:p.visibility,adaptation:p.adaptation,culture_note:p.culture_note});
         civilizations=(civRows.results||[]).filter(c=>['public','hinted'].includes(c.visibility)).map(c=>c.visibility==='hinted'?{id:c.id,map_id:c.map_id,region_id:c.region_id,name:'Comunidade não identificada',species:'Desconhecida',civilization_type:'unknown',population_estimate:null,disposition:'unknown',visibility:'hinted',player_description:c.player_description||'Há sinais de uma comunidade nesta região.'}:{id:c.id,map_id:c.map_id,region_id:c.region_id,name:c.player_name||c.name,species:c.species,civilization_type:c.civilization_type,population_estimate:c.population_estimate,government:c.government,disposition:c.disposition,visibility:c.visibility,player_description:c.player_description,master_notes:''});
-        culturalRegions=(cultureRows.results||[]).filter(c=>['public','hinted'].includes(c.visibility)).map(c=>c.visibility==='hinted'?{id:c.id,map_id:c.map_id,name:'Tradições locais não identificadas',culture_name:'Cultura não identificada',language:'Desconhecido',religion:'Não identificada',polygon_json:c.polygon_json,visibility:'hinted',player_description:'Há sinais de uma identidade cultural própria nesta área.'}:{id:c.id,map_id:c.map_id,name:c.name,culture_name:c.culture_name,language:c.language,religion:c.religion,traditions_json:c.traditions_json,polygon_json:c.polygon_json,visibility:c.visibility,player_description:c.player_description});
-        specialRegions=(specialRows.results||[]).filter(r=>['public','hinted'].includes(r.visibility)).map(r=>r.visibility==='hinted'?{id:r.id,map_id:r.map_id,name:'Fenômeno não identificado',special_type:'anomaly',effect_scope:r.effect_scope,intensity:null,danger_level:null,polygon_json:r.polygon_json,visibility:'hinted',player_description:r.player_description||'A área apresenta fenômenos incomuns.'}:{id:r.id,map_id:r.map_id,name:r.name,special_type:r.special_type,effect_scope:r.effect_scope,intensity:r.intensity,danger_level:r.danger_level,polygon_json:r.polygon_json,visibility:r.visibility,player_description:r.player_description});
-        settlements=(settlementRows.results||[]).filter(s=>['public','hinted'].includes(s.visibility)).map(s=>s.visibility==='hinted'?{id:s.id,map_id:s.map_id,region_id:s.region_id,name:'Localidade não identificada',settlement_type:'hidden-site',surface_status:'unknown',x:s.x,y:s.y,population_estimate:null,visibility:'hinted',player_description:s.player_description||'Há sinais de ocupação nesta área.'}:{id:s.id,map_id:s.map_id,region_id:s.region_id,name:s.player_name||s.name,settlement_type:s.settlement_type,surface_status:s.surface_status,x:s.x,y:s.y,population_estimate:s.population_estimate,infrastructure:s.infrastructure,prosperity:s.prosperity,visibility:s.visibility,player_description:s.player_description});
-        const allowedNetworks=(networkRows.results||[]).filter(n=>['public','hinted'].includes(n.visibility));const allowedNetworkIds=new Set(allowedNetworks.map(n=>n.id));
+        culturalRegions=(cultureRows.results||[]).filter(c=>['public','hinted'].includes(c.visibility)).map(c=>c.visibility==='hinted'?{id:c.id,map_id:c.map_id,name:'Tradições locais não identificadas',culture_name:'Cultura não identificada',language:'Desconhecido',religion:'Não identificada',polygon_json:'[]',visibility:'hinted',player_description:'Há sinais de uma identidade cultural própria nesta área.'}:{id:c.id,map_id:c.map_id,name:c.name,culture_name:c.culture_name,language:c.language,religion:c.religion,traditions_json:c.traditions_json,polygon_json:c.polygon_json,visibility:c.visibility,player_description:c.player_description});
+        specialRegions=(specialRows.results||[]).filter(r=>['public','hinted'].includes(r.visibility)).map(r=>r.visibility==='hinted'?{id:r.id,map_id:r.map_id,name:'Fenômeno não identificado',special_type:'anomaly',effect_scope:r.effect_scope,intensity:null,danger_level:null,polygon_json:'[]',visibility:'hinted',player_description:r.player_description||'A área apresenta fenômenos incomuns.'}:{id:r.id,map_id:r.map_id,name:r.name,special_type:r.special_type,effect_scope:r.effect_scope,intensity:r.intensity,danger_level:r.danger_level,polygon_json:r.polygon_json,visibility:r.visibility,player_description:r.player_description});
+        settlements=(settlementRows.results||[]).filter(s=>['public','hinted'].includes(s.visibility)).map(s=>s.visibility==='hinted'?{id:s.id,map_id:s.map_id,region_id:s.region_id,name:'Localidade não identificada',settlement_type:'hidden-site',surface_status:'unknown',x:null,y:null,population_estimate:null,visibility:'hinted',player_description:s.player_description||'Há sinais de ocupação nesta área.'}:{id:s.id,map_id:s.map_id,region_id:s.region_id,name:s.player_name||s.name,settlement_type:s.settlement_type,surface_status:s.surface_status,x:s.x,y:s.y,population_estimate:s.population_estimate,infrastructure:s.infrastructure,prosperity:s.prosperity,visibility:s.visibility,player_description:s.player_description});
+        const allowedNetworks=(networkRows.results||[]).filter(n=>['public','hinted'].includes(n.visibility));const allowedNetworkIds=new Set(allowedNetworks.filter(n=>n.visibility==='public').map(n=>n.id));
         runeNetworks=allowedNetworks.map(n=>n.visibility==='hinted'?{id:n.id,map_id:n.map_id,name:'Inscrições incomuns',network_type:'unknown',visibility:'hinted',player_description:'Marcas incomuns aparecem em pontos separados da região.'}:{id:n.id,map_id:n.map_id,name:n.name,network_type:n.network_type,visibility:n.visibility,player_description:n.access_rule});
         runeNodes=(nodeRows.results||[]).filter(n=>allowedNetworkIds.has(n.network_id)).map(n=>({id:n.id,network_id:n.network_id,name:'Inscrição rúnica',x:n.x,y:n.y,status:'unknown',activation_hint:'As marcas parecem reagir a alguma condição específica.'}));
-        entities=(entityRows.results||[]).filter(e=>['public','hinted'].includes(e.visibility)).map(e=>e.visibility==='hinted'?{id:e.id,map_id:e.map_id,region_id:e.region_id,name:e.player_name||'Presença incomum',species:'Desconhecida',entity_kind:'unknown',classification:'Não identificada',threat_level:e.threat_level,x:e.x,y:e.y,visibility:'hinted',player_description:e.player_description||'Há sinais de uma presença poderosa.'}:{id:e.id,map_id:e.map_id,region_id:e.region_id,name:e.player_name||e.name,species:e.species,entity_kind:e.entity_kind,classification:e.classification,threat_level:e.threat_level,x:e.x,y:e.y,visibility:e.visibility,player_description:e.player_description});
-        discoveries=(discoveryRows.results||[]).filter(d=>d.status==='discovered'||['public','hinted'].includes(d.visibility)).map(d=>d.status==='discovered'?{id:d.id,map_id:d.map_id,region_id:d.region_id,title:d.title,discovery_type:d.discovery_type,status:d.status,visibility:'public',x:d.x,y:d.y,observation_dc:d.observation_dc,investigation_dc:d.investigation_dc,magic_dc:d.magic_dc,player_hint:d.player_hint,discovered_at:d.discovered_at}:{id:d.id,map_id:d.map_id,region_id:d.region_id,title:'Descoberta possível',discovery_type:'unknown',status:d.status,visibility:d.visibility,x:d.x,y:d.y,observation_dc:d.observation_dc,investigation_dc:d.investigation_dc,magic_dc:d.magic_dc,player_hint:d.player_hint});
+        entities=(entityRows.results||[]).filter(e=>['public','hinted'].includes(e.visibility)).map(worldPlayerEntityView);
+        discoveries=(discoveryRows.results||[]).filter(d=>d.status==='discovered'||['public','hinted'].includes(d.visibility)).map(d=>d.status==='discovered'?{id:d.id,map_id:d.map_id,region_id:d.region_id,title:d.title,discovery_type:d.discovery_type,status:d.status,visibility:'public',x:d.x,y:d.y,observation_dc:null,investigation_dc:null,magic_dc:null,player_hint:d.player_hint,discovered_at:d.discovered_at}:{id:d.id,map_id:d.map_id,region_id:d.region_id,title:'Descoberta possível',discovery_type:'unknown',status:d.status,visibility:d.visibility,x:null,y:null,observation_dc:null,investigation_dc:null,magic_dc:null,player_hint:d.player_hint});
         worldEconomy=(economyRows.results||[]).map(e=>({id:e.id,map_id:e.map_id,region_id:e.region_id,prosperity_index:e.prosperity_index,food_security:e.food_security,resource_availability:e.resource_availability,infrastructure_index:e.infrastructure_index,trade_access:e.trade_access,crime_index:e.crime_index,stability_index:e.stability_index,population_pressure:e.population_pressure,price_modifier:e.price_modifier,public_summary:e.public_summary}));
-        worldResources=(resourceRows.results||[]).filter(r=>['public','hinted'].includes(r.visibility)).map(r=>r.visibility==='hinted'?({id:r.id,map_id:r.map_id,region_id:r.region_id,biome_id:r.biome_id,name:'Recurso não identificado',category:'misc',abundance:null,stock:r.stock,max_stock:r.max_stock,regeneration_per_day:r.regeneration_per_day,extraction_difficulty:r.extraction_difficulty,unit_value:null,visibility:'hinted',public_description:r.public_description||'Há sinais de um recurso aproveitável nesta área.'}):({id:r.id,map_id:r.map_id,region_id:r.region_id,biome_id:r.biome_id,name:r.name,category:r.category,abundance:r.abundance,stock:r.stock,max_stock:r.max_stock,regeneration_per_day:r.regeneration_per_day,extraction_difficulty:r.extraction_difficulty,unit_value:r.unit_value,visibility:r.visibility,public_description:r.public_description}));
-        const visibleEntityIds=new Set(entities.map(e=>e.id));
-        ecologyProfiles=(ecologyRows.results||[]).filter(ep=>visibleEntityIds.has(ep.entity_id)).map(ep=>({id:ep.id,map_id:ep.map_id,region_id:ep.region_id,biome_id:ep.biome_id,entity_id:ep.entity_id,entity_name:ep.entity_name,species:ep.species,entity_kind:ep.entity_kind,population_estimate:ep.population_estimate,behavior:ep.behavior,activity_state:ep.activity_state,diet:ep.diet,tameness:ep.tameness,population_trend:ep.population_trend,public_summary:ep.public_summary}));
+        worldResources=(resourceRows.results||[]).filter(r=>['public','hinted'].includes(r.visibility)).map(worldPlayerResourceView);
+        const visibleEntities=new Map(entities.map(e=>[e.id,e]));
+        ecologyProfiles=(ecologyRows.results||[]).filter(ep=>visibleEntities.has(ep.entity_id)).map(ep=>worldPlayerEcologyProfileView(ep,visibleEntities.get(ep.entity_id)));
         worldEncounters=(encounterRows.results||[]).filter(e=>e.is_public&&['planned','active','resolved'].includes(e.status)).map(e=>({id:e.id,map_id:e.map_id,region_id:e.region_id,entity_id:e.entity_id,encounter_type:e.encounter_type,status:e.status,difficulty:e.difficulty,player_summary:e.player_summary,outcome:e.status==='resolved'?e.outcome:''}));
-        worldRewards=(rewardRows.results||[]).filter(r=>['public','hinted'].includes(r.visibility)).map(r=>({id:r.id,map_id:r.map_id,region_id:r.region_id,name:r.name,reward_type:r.reward_type,description:r.description,visibility:r.visibility}));
+        worldRewards=(rewardRows.results||[]).filter(r=>['public','hinted'].includes(r.visibility)).map(worldPlayerRewardView);
       }
       const attemptQuery=user.role==='master'
         ? await env.DB.prepare('SELECT a.*,sc.name AS character_name FROM world_exploration_attempts a JOIN scene_characters sc ON sc.id=a.character_id WHERE a.map_id=? ORDER BY a.created_at DESC LIMIT 100').bind(selected).all()
@@ -2372,29 +2962,42 @@ async function api(request, env) {
         worldCivilizationStats=[];worldPoliticalRelations=[];worldTerritoryHistory=[];worldSimulationCycles=[];
       }
     }
-    return json({maps:maps.results||[],selectedMap,regions:regions.results||[],markers:markers.results||[],biomes,civilizations,culturalRegions,specialRegions,populationRegions,settlements,runeNetworks,runeNodes,entities,discoveries,discoveryRecords,worldEconomy,worldResources,ecologyProfiles,ecologyHistory,worldEncounters,worldRewards,explorationAttempts,explorationProgress,resourceHarvests,rewardClaims,worldSimulationState,worldCivilizationStats,worldPoliticalRelations,worldWars,worldWarFronts,worldTerritoryControl,worldTerritoryHistory,worldWorldEvents,worldSimulationCycles});
+    if(selected&&user.role==='master'){biomendJobs=(await env.DB.prepare('SELECT * FROM world_biomend_jobs WHERE map_id=? ORDER BY created_at DESC LIMIT 5').bind(selected).all()).results||[];if(biomendJobs.length)biomendFindings=(await env.DB.prepare("SELECT * FROM world_biomend_findings WHERE job_id=? ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'stressed' THEN 1 WHEN 'watch' THEN 2 ELSE 3 END,health_score ASC LIMIT 60").bind(biomendJobs[0].id).all()).results||[];}
+    const responseMaps=user.role==='master'?(maps.results||[]):(maps.results||[]).map(worldPlayerMapView);const responseRegions=user.role==='master'?(regions.results||[]):(regions.results||[]).map(worldPlayerMapRegionView);return json({maps:responseMaps,selectedMap:user.role==='master'?selectedMap:(selectedMap?worldPlayerMapView(selectedMap):null),regions:responseRegions,markers:user.role==='master'?(markers.results||[]):(markers.results||[]).map(worldPlayerMapMarkerView),biomes,civilizations,culturalRegions,specialRegions,populationRegions,settlements,runeNetworks,runeNodes,entities,discoveries,discoveryRecords,worldEconomy,worldResources,ecologyProfiles,ecologyHistory,worldEncounters,worldRewards,explorationAttempts,explorationProgress,resourceHarvests,rewardClaims,worldSimulationState,worldCivilizationStats,worldPoliticalRelations,worldWars,worldWarFronts,worldTerritoryControl,worldTerritoryHistory,worldWorldEvents,worldSimulationCycles,biomendJobs,biomendFindings});
   }
   if (path === '/api/world/maps' && method === 'POST') {
     const authError=requireRole(user,'master');if(authError)return authError;
     const d=await bodyJson(request)||{};const name=safeText(d.name,100);const level=['world','continent','kingdom','region','city','district','establishment'].includes(d.level)?d.level:'world';
     const parentId=safeText(d.parent_id,80)||null;const style=d.style==='vector'?'vector':'illustrated';const imageUrl=safeImageUrl(d.image_url||'');
     if(!name)return fail('Informe o nome do mapa.');if(!parentId&&level!=='world')return fail('O primeiro nível do atlas deve ser um mapa do mundo.');
-    if(parentId){const parent=await env.DB.prepare('SELECT id,level FROM world_maps WHERE id=?').bind(parentId).first();if(!parent)return fail('Mapa superior não encontrado.',404);const order=['world','continent','kingdom','region','city','district','establishment'];if(order.indexOf(level)!==order.indexOf(parent.level)+1)return fail('O nível do submapa deve ser exatamente o próximo nível hierárquico do mapa superior.');}
-    const id=uid();await env.DB.prepare('INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,created_by) VALUES(?,?,?,?,?,?,?,?)').bind(id,parentId,name,level,style,safeText(d.description,3000),imageUrl,user.id).run();
-    await audit(env,user,'world_map',id,'world_map_created',{name,level,style});return json({ok:true,id},201);
+    if(parentId){const parent=await env.DB.prepare('SELECT id,level FROM world_maps WHERE id=?').bind(parentId).first();if(!parent)return fail('Mapa superior não encontrado.',404);const lockError=await adminEditLockError(env,user,'world_map',parentId);if(lockError)return lockError;const order=['world','continent','kingdom','region','city','district','establishment'];if(order.indexOf(level)!==order.indexOf(parent.level)+1)return fail('O nível do submapa deve ser exatamente o próximo nível hierárquico do mapa superior.');}
+    let regionData={};
+    if(level==='continent'&&d.polygon_text){const raw=String(d.polygon_text).trim().split(/\s+/).filter(Boolean),boundary=[];if(raw.length<3||raw.length>200)return fail('O contorno do continente precisa ter entre 3 e 200 vértices.');for(const pair of raw){const parts=pair.split(',');if(parts.length!==2)return fail('Cada vértice do continente deve usar o formato x,y.');const x=Number(parts[0]),y=Number(parts[1]);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas do continente devem estar entre 0 e 1.');boundary.push({x,y});}if(!worldPolygonIsSimple(boundary))return fail('O contorno do continente precisa ser um polígono simples, sem cruzamentos ou vértices repetidos.');regionData={generator:{kind:'continent',boundary,manual_geometry:true}};}
+    if(level==='continent'&&Array.isArray(regionData.generator?.boundary)){
+      const siblings=(await env.DB.prepare("SELECT id,name,region_data_json FROM world_maps WHERE parent_id=? AND level='continent'").bind(parentId).all()).results||[];
+      for(const sibling of siblings){let siblingBoundary=[];try{siblingBoundary=JSON.parse(sibling.region_data_json||'{}').generator?.boundary||[]}catch{}if(siblingBoundary.length>=3&&worldPolygonInteriorsOverlap(regionData.generator.boundary,siblingBoundary))return fail('O contorno deste continente se sobrepõe ao continente “'+safeText(sibling.name,100)+'”.',409);}
+    }
+    const id=uid();await env.DB.prepare('INSERT INTO world_maps(id,parent_id,name,level,style,description,image_url,region_data_json,created_by) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,parentId,name,level,style,safeText(d.description,3000),imageUrl,JSON.stringify(regionData),user.id).run();
+    await audit(env,user,'world_map',id,'world_map_created',{name,level,style,hasBoundary:Array.isArray(regionData.generator?.boundary)});return json({ok:true,id},201);
   }
   const worldMapUpdateMatch=path.match(/^\/api\/world\/maps\/([^/]+)$/);
   if(worldMapUpdateMatch&&method==='PATCH'){
     const authError=requireRole(user,'master');if(authError)return authError;
     const id=decodeURIComponent(worldMapUpdateMatch[1]),lockError=await adminEditLockError(env,user,'world_map',id);if(lockError)return lockError;
-    const d=await bodyJson(request)||{},existing=await env.DB.prepare('SELECT id,name,description,style,image_url FROM world_maps WHERE id=?').bind(id).first();
+    const d=await bodyJson(request)||{},existing=await env.DB.prepare('SELECT id,parent_id,name,description,style,image_url,level,region_data_json FROM world_maps WHERE id=?').bind(id).first();
     if(!existing)return fail('Mapa não encontrado.',404);
     const name=safeText(d.name,100);if(!name)return fail('Informe o nome do mapa.');
-    const before={name:existing.name,description:existing.description,style:existing.style,image_url:existing.image_url};
-    const after={name,description:safeText(d.description,3000),style:d.style==='vector'?'vector':'illustrated',image_url:safeImageUrl(d.image_url||'')};
+    const before={name:existing.name,description:existing.description,style:existing.style,image_url:existing.image_url,region_data_json:existing.region_data_json};
+    let regionData=(()=>{try{return JSON.parse(existing.region_data_json||'{}')}catch{return {}}})();
+    if(Object.prototype.hasOwnProperty.call(d,'polygon_text')){if(existing.level!=='continent')return fail('Somente o contorno de um continente pode ser editado neste formulário.');const raw=String(d.polygon_text||'').trim().split(/\s+/).filter(Boolean),boundary=[];if(raw.length<3||raw.length>200)return fail('O contorno do continente precisa ter entre 3 e 200 vértices.');for(const pair of raw){const parts=pair.split(',');if(parts.length!==2)return fail('Cada vértice deve usar o formato x,y.');const x=Number(parts[0]),y=Number(parts[1]);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas devem estar entre 0 e 1.');boundary.push({x,y});}if(!worldPolygonIsSimple(boundary))return fail('O contorno do continente precisa ser um polígono simples, sem cruzamentos ou vértices repetidos.');
+      if(existing.parent_id){const siblings=(await env.DB.prepare("SELECT id,name,region_data_json FROM world_maps WHERE parent_id=? AND level='continent' AND id<>?").bind(existing.parent_id,id).all()).results||[];for(const sibling of siblings){let siblingBoundary=[];try{siblingBoundary=JSON.parse(sibling.region_data_json||'{}').generator?.boundary||[]}catch{}if(siblingBoundary.length>=3&&worldPolygonInteriorsOverlap(boundary,siblingBoundary))return fail('O novo contorno se sobrepõe ao continente “'+safeText(sibling.name,100)+'”.',409);}}
+      const territoryRows=(await env.DB.prepare('SELECT id,name,polygon_json FROM world_map_regions WHERE map_id=?').bind(id).all()).results||[];
+      for(const territory of territoryRows){let territoryPolygon=[];try{territoryPolygon=JSON.parse(territory.polygon_json||'[]')}catch{}if(territoryPolygon.length>=3&&!worldPolygonContainedBy(territoryPolygon,boundary))return fail('O novo contorno deixaria o território “'+safeText(territory.name,100)+'” fora do continente. Ajuste os territórios antes de reduzir a fronteira.',409);}
+      regionData={...regionData,generator:{...(regionData.generator||{}),kind:'continent',boundary,manual_geometry:true}};}
+    const after={name,description:safeText(d.description,3000),style:d.style==='vector'?'vector':'illustrated',image_url:safeImageUrl(d.image_url||''),region_data_json:JSON.stringify(regionData)};
     const changeId=uid(),auditId=uid();
     await env.DB.batch([
-      env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,updated_at=datetime('now') WHERE id=?`).bind(after.name,after.description,after.style,after.image_url,id),
+      env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,region_data_json=?,updated_at=datetime('now') WHERE id=?`).bind(after.name,after.description,after.style,after.image_url,after.region_data_json,id),
       env.DB.prepare(`INSERT INTO audit_logs(id,actor_user_id,target_type,target_id,action,details_json) VALUES(?,?,'world_map',?,'world_map_updated',?)`).bind(auditId,user.id,id,JSON.stringify({before,after})),
       env.DB.prepare(`INSERT INTO hv_admin_change_sets(id,actor_user_id,target_type,target_id,action,before_json,after_json,reversible,status) VALUES(?,?,'world_map',?,'world_map_updated',?,?,1,'applied')`).bind(changeId,user.id,id,JSON.stringify(before),JSON.stringify(after))
     ]);
@@ -2465,32 +3068,68 @@ async function api(request, env) {
     return json({ok:true,deletedCount,deletedMaps:deletedMapNames.slice(0,50)});
   }
   if(path==='/api/world/regions'&&method==='POST'){
-    const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const mapId=safeText(d.map_id,80),name=safeText(d.name,100);if(!mapId||!name)return fail('Selecione o mapa e informe o nome da região.');
-    let polygon=[];try{if(Array.isArray(d.polygon))polygon=d.polygon.slice(0,200).map(p=>({x:clamp(Number(p.x)||0,0,1),y:clamp(Number(p.y)||0,0,1)}));else if(d.polygon_text)polygon=String(d.polygon_text).trim().split(/\s+/).slice(0,200).map(pair=>{const [x,y]=pair.split(',').map(Number);return{x:clamp(x||0,0,1),y:clamp(y||0,0,1)}}).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));}catch{}
-    const mapRow=await env.DB.prepare('SELECT region_data_json FROM world_maps WHERE id=?').bind(mapId).first();if(!mapRow)return fail('Mapa não encontrado.',404);
-    if(polygon.length<3){
-      const shapeRng=worldSeedRandom(`${mapId}:${name}`),meta=(()=>{try{return JSON.parse(mapRow.region_data_json||'{}')}catch{return {}}})();
-      const boundary=meta.generator?.boundary;
-      let cx=.18+shapeRng()*.64,cy=.18+shapeRng()*.64;
-      if(Array.isArray(boundary)&&boundary.length>=3){let tries=0;while(!worldPointInPolygon({x:cx,y:cy},boundary)&&tries<500){cx=.08+shapeRng()*.84;cy=.08+shapeRng()*.84;tries++;}}
-      polygon=worldMakeLandmass(shapeRng,cx,cy,.075+shapeRng()*.12,.075+shapeRng()*.12,10,.18);
-      if(Array.isArray(boundary)&&boundary.length>=3)polygon=worldClipConvex(polygon,boundary);
-      if(polygon.length<3)polygon=worldMakeLandmass(shapeRng,.5,.5,.06,.06,8,.12);
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),name=safeText(d.name,100);
+    if(!mapId||!name)return fail('Selecione o mapa e informe o nome do território.');
+    const mapRow=await env.DB.prepare('SELECT id,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();
+    if(!mapRow)return fail('Mapa não encontrado.',404);
+    const createLockError=await adminEditLockError(env,user,'world_map',mapId);if(createLockError)return createLockError;
+    let polygon=[];
+    if(d.polygon_text){const raw=String(d.polygon_text).trim().split(/\s+/).filter(Boolean);if(raw.length<3||raw.length>200)return fail('O contorno precisa ter entre 3 e 200 vértices.');for(const pair of raw){const parts=pair.split(',');if(parts.length!==2)return fail('Cada vértice deve usar o formato x,y.');const x=Number(parts[0]),y=Number(parts[1]);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas devem estar entre 0 e 1.');polygon.push({x,y});}if(!worldPolygonIsSimple(polygon))return fail('O território precisa ser um polígono simples, sem cruzamentos ou vértices repetidos.');}
+    else if(Array.isArray(d.polygon)){polygon=d.polygon.slice(0,200).map(p=>({x:Number(p?.x),y:Number(p?.y)}));if(polygon.length<3||polygon.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1||p.y<0||p.y>1)||!worldPolygonIsSimple(polygon))return fail('A geometria enviada é inválida ou possui cruzamentos.');}
+    if(!polygon.length){const shapeRng=worldSeedRandom(mapId+':'+name),meta=(()=>{try{return JSON.parse(mapRow.region_data_json||'{}')}catch{return {}}})();const boundary=meta.generator?.boundary;let cx=.18+shapeRng()*.64,cy=.18+shapeRng()*.64;if(Array.isArray(boundary)&&boundary.length>=3){let tries=0;while(!worldPointInPolygon({x:cx,y:cy},boundary)&&tries<500){cx=.08+shapeRng()*.84;cy=.08+shapeRng()*.84;tries++;}if(tries>=500)return fail('Não foi possível encontrar uma área válida dentro do continente para o território.');}let rx=.075+shapeRng()*.12,ry=.075+shapeRng()*.12;for(let attempt=0;attempt<12;attempt++){polygon=worldMakeLandmass(shapeRng,cx,cy,rx,ry,10,.18);if(!Array.isArray(boundary)||boundary.length<3||worldPolygonContainedBy(polygon,boundary))break;rx*=.72;ry*=.72;}if(Array.isArray(boundary)&&boundary.length>=3&&!worldPolygonContainedBy(polygon,boundary))return fail('Não foi possível gerar um território dentro do contorno do continente. Ajuste o contorno ou desenhe o território manualmente.');}
+    if(!worldPolygonIsSimple(polygon))return fail('O território precisa ser um polígono simples, sem cruzamentos ou vértices repetidos.');const parentMeta=(()=>{try{return JSON.parse(mapRow.region_data_json||'{}')}catch{return {}}})();const parentBoundary=parentMeta.generator?.boundary;if(Array.isArray(parentBoundary)&&!worldPolygonContainedBy(polygon,parentBoundary))return fail('O território precisa permanecer dentro do contorno do continente.');
+    const existingRegions=(await env.DB.prepare('SELECT id,name,polygon_json FROM world_map_regions WHERE map_id=?').bind(mapId).all()).results||[];
+    let overlappingRegion=worldFindOverlappingTerritory(polygon,existingRegions);
+    if(overlappingRegion&&!d.polygon_text&&!Array.isArray(d.polygon)){
+      const placementRng=worldSeedRandom(mapId+':'+name+':placement:'+existingRegions.length);let placed=false;
+      for(let attempt=0;attempt<96;attempt++){
+        const radius=.12*Math.pow(.86,Math.floor(attempt/12)),cx=.04+placementRng()*.92,cy=.04+placementRng()*.92;
+        if(Array.isArray(parentBoundary)&&parentBoundary.length>=3&&!worldPointInPolygon({x:cx,y:cy},parentBoundary))continue;
+        const candidate=worldMakeLandmass(placementRng,cx,cy,radius,radius*(.72+placementRng()*.4),10,.18);
+        if(!worldPolygonIsSimple(candidate))continue;
+        if(Array.isArray(parentBoundary)&&parentBoundary.length>=3&&!worldPolygonContainedBy(candidate,parentBoundary))continue;
+        if(worldFindOverlappingTerritory(candidate,existingRegions))continue;
+        polygon=candidate;overlappingRegion=null;placed=true;break;
+      }
+      if(!placed)return fail('Não foi possível encontrar uma área livre para este território. Desenhe um contorno em uma região sem sobreposição.',409);
     }
-    const id=uid();await env.DB.prepare(`INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,wealth,security,development,commerce,cost_of_living,crime,resources_text,government,currency,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,mapId,name,JSON.stringify(polygon),/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000)).run();
-    await audit(env,user,'world_region',id,'world_region_created',{mapId,name});return json({ok:true,id},201);
+    if(overlappingRegion)return fail('Este território se sobrepõe ou fica dentro de “'+safeText(overlappingRegion.name,100)+'”. Territórios do mesmo mapa podem compartilhar fronteiras, mas não ocupar a mesma área.',409);
+    const id=uid();await env.DB.prepare('INSERT INTO world_map_regions(id,map_id,name,polygon_json,color,wealth,security,development,commerce,cost_of_living,crime,resources_text,government,currency,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,mapId,name,JSON.stringify(polygon),/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000)).run();
+    await audit(env,user,'world_region',id,'world_region_created',{mapId,name,vertices:polygon.length});return json({ok:true,id},201);
   }
   const worldRegionUpdateMatch=path.match(/^\/api\/world\/regions\/([^/]+)$/);
-  if(worldRegionUpdateMatch&&method==='PATCH'){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldRegionUpdateMatch[1]);const d=await bodyJson(request)||{};const name=safeText(d.name,100);if(!name)return fail('Informe o nome da região.');await env.DB.prepare(`UPDATE world_map_regions SET name=?,color=?,wealth=?,security=?,development=?,commerce=?,cost_of_living=?,crime=?,resources_text=?,government=?,currency=?,notes=? WHERE id=?`).bind(name,/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000),id).run();return json({ok:true});}
+  if(worldRegionUpdateMatch&&method==='PATCH'){
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldRegionUpdateMatch[1]),d=await bodyJson(request)||{},name=safeText(d.name,100);if(!name)return fail('Informe o nome do território.');
+    const existing=await env.DB.prepare('SELECT id,map_id,name,polygon_json FROM world_map_regions WHERE id=?').bind(id).first();if(!existing)return fail('Território não encontrado.',404);
+    const lockError=await adminEditLockError(env,user,'world_map',existing.map_id);if(lockError)return lockError;
+    let polygon=null;if(Object.prototype.hasOwnProperty.call(d,'polygon_text')){const raw=String(d.polygon_text||'').trim().split(/\s+/).filter(Boolean);if(raw.length<3||raw.length>200)return fail('O contorno precisa ter entre 3 e 200 vértices.');polygon=[];for(const pair of raw){const parts=pair.split(',');if(parts.length!==2)return fail('Cada vértice deve usar o formato x,y.');const x=Number(parts[0]),y=Number(parts[1]);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas devem estar entre 0 e 1.');polygon.push({x,y});}}
+    if(polygon&&!worldPolygonIsSimple(polygon))return fail('O território precisa ser um polígono simples, sem cruzamentos ou vértices repetidos.');const parentMap=await env.DB.prepare('SELECT region_data_json FROM world_maps WHERE id=?').bind(existing.map_id).first();let parentBoundary=null;try{parentBoundary=JSON.parse(parentMap?.region_data_json||'{}').generator?.boundary||null}catch{}if(polygon&&Array.isArray(parentBoundary)&&!worldPolygonContainedBy(polygon,parentBoundary))return fail('O território precisa permanecer dentro do contorno do continente.');
+    if(polygon){const otherRegions=(await env.DB.prepare('SELECT id,name,polygon_json FROM world_map_regions WHERE map_id=? AND id<>?').bind(existing.map_id,id).all()).results||[];const overlap=worldFindOverlappingTerritory(polygon,otherRegions);if(overlap)return fail('Este território se sobrepõe ou fica dentro de “'+safeText(overlap.name,100)+'”. Territórios do mesmo mapa podem compartilhar fronteiras, mas não ocupar a mesma área.',409);}
+    const color=/^#[0-9a-f]{6}$/i.test(d.color||'')?d.color:'#6d3b68',geometry=polygon?JSON.stringify(polygon):existing.polygon_json;
+    const update=await env.DB.prepare('UPDATE world_map_regions SET name=?,polygon_json=?,color=?,wealth=?,security=?,development=?,commerce=?,cost_of_living=?,crime=?,resources_text=?,government=?,currency=?,notes=? WHERE id=? AND map_id=?').bind(name,geometry,color,clamp(asInt(d.wealth),0,100),clamp(asInt(d.security,50),0,100),clamp(asInt(d.development),0,100),clamp(asInt(d.commerce),0,100),clamp(asInt(d.cost_of_living),0,100),clamp(asInt(d.crime),0,100),safeText(d.resources_text,1000),safeText(d.government,150),safeText(d.currency,80),safeText(d.notes,2000),id,existing.map_id).run();
+    if(!(update.meta?.changes>0))return fail('O território mudou durante a edição. Atualize o mapa e tente novamente.',409);
+    await audit(env,user,'world_region',id,'world_region_updated',{mapId:existing.map_id,before:{name:existing.name,polygon_json:existing.polygon_json},after:{name,polygon_json:geometry},vertices:polygon?.length||null});return json({ok:true,vertices:polygon?.length||null});
+  }
   const worldRegionMatch=path.match(/^\/api\/world\/regions\/([^/]+)$/);
-  if(worldRegionMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;await env.DB.prepare('DELETE FROM world_map_regions WHERE id=?').bind(decodeURIComponent(worldRegionMatch[1])).run();return json({ok:true});}
+  if(worldRegionMatch&&method==='DELETE'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const id=decodeURIComponent(worldRegionMatch[1]),existing=await env.DB.prepare('SELECT id,map_id,name FROM world_map_regions WHERE id=?').bind(id).first();
+    if(!existing)return fail('Território não encontrado.',404);
+    const lockError=await adminEditLockError(env,user,'world_map',existing.map_id);if(lockError)return lockError;
+    const deleted=await env.DB.prepare('DELETE FROM world_map_regions WHERE id=? AND map_id=?').bind(id,existing.map_id).run();
+    if(!(deleted.meta?.changes>0))return fail('O território mudou durante a exclusão. Atualize o mapa e tente novamente.',409);
+    await audit(env,user,'world_region',id,'world_region_deleted',{mapId:existing.map_id,name:existing.name});
+    return json({ok:true});
+  }
   if(path==='/api/world/biomes/generate'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;
     const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80);
     if(!mapId)return fail('Selecione o mapa para gerar os biomas.');
-    const map=await env.DB.prepare('SELECT id,name,level,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();
+    const map=await env.DB.prepare('SELECT id,parent_id,name,level,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();
     if(!map)return fail('Mapa não encontrado.',404);
     let meta={};try{meta=JSON.parse(map.region_data_json||'{}')||{};}catch{meta={};}
+    const physical=await worldMapPhysicalForBiome(env,map);
     const seed=safeText(meta.generator?.seed,80)||`HYLEX-MAP-${mapId}`;
     const density=['compact','standard','vast'].includes(meta.generator?.density)?meta.generator.density:'standard';
     const mix=['natural','varied','fantastic'].includes(d.biome_mix)?d.biome_mix:(['natural','varied','fantastic'].includes(meta.generator?.biome_mix)?meta.generator.biome_mix:'varied');
@@ -2502,7 +3141,7 @@ async function api(request, env) {
       if(existing.has(region.id)){skipped++;continue;}
       let boundary=[];try{boundary=JSON.parse(region.polygon_json||'[]')}catch{}
       if(!Array.isArray(boundary)||boundary.length<3){skipped++;continue;}
-      const patches=worldGenerateBiomePatches(seed,boundary,region.name,density,mix,map.level==='world'?'macro':'regional');
+      const patches=worldGenerateBiomePatches(seed,boundary,region.name,density,mix,map.level==='world'?'macro':'regional',physical);
       for(const biome of patches){statements.push(buildWorldBiomeInsert(env,uid(),mapId,region.id,biome,user.id));created++;}
     }
     for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
@@ -2519,12 +3158,14 @@ async function api(request, env) {
     if(!region)return fail('O território selecionado não pertence a este mapa.',404);
     let boundary=[];try{boundary=JSON.parse(region.polygon_json||'[]')}catch{}
     if(!Array.isArray(boundary)||boundary.length<3)return fail('O território não possui uma geometria válida.');
+    const map=await env.DB.prepare('SELECT id,parent_id,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();const physical=await worldMapPhysicalForBiome(env,map);
     const id=uid(),rng=worldSeedRandom(`${id}:${regionId}:manual-biome`),xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
     let center=null;for(let i=0;i<2500&&!center;i++){const p={x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY)};if(worldPointInPolygon(p,boundary))center=p;}
     if(!center)center={x:boundary.reduce((a,p)=>a+p.x,0)/boundary.length,y:boundary.reduce((a,p)=>a+p.y,0)/boundary.length};
     let polygon=worldMakeLandmass(rng,center.x,center.y,Math.max(.005,(maxX-minX)*(.2+rng()*.25)),Math.max(.005,(maxY-minY)*(.2+rng()*.25)),10,.22);
     polygon=worldClipConvex(polygon,boundary);if(polygon.length<3)polygon=boundary;
-    const biome={...preset,name:safeText(d.name,120)||`${preset.label} de ${region.name}`,polygon,visibility:preset.visibility==='secret'?'secret':(['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:(preset.visibility||'public')),ecology_scale:['microscópica','minúscula','normal','grande','gigantesca','colossal','titânica','variável'].includes(d.ecology_scale)?d.ecology_scale:preset.ecologyScale,danger_level:clamp(asInt(d.danger_level,preset.dangerLevel),1,5),magic_intensity:clamp(asInt(d.magic_intensity,preset.magicIntensity),0,100),fertility:clamp(asInt(d.fertility,preset.fertility),0,100),player_description:safeText(d.player_description,1600)||preset.description,discovery_hint:preset.hint,master_notes:safeText(d.master_notes,3000)||preset.masterNotes,is_primary:0};
+    const climate=worldClimateMetricsForPolygon(`${mapId}:${id}`,polygon,physical);
+    const biome={...preset,...climate,name:safeText(d.name,120)||`${preset.label} de ${region.name}`,climate:climate.sample_count?`${climate.climate_class} · ${climate.climate_label}`:preset.climate,polygon,visibility:preset.visibility==='secret'?'secret':(['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:(preset.visibility||'public')),ecology_scale:['microscópica','minúscula','normal','grande','gigantesca','colossal','titânica','variável'].includes(d.ecology_scale)?d.ecology_scale:preset.ecologyScale,danger_level:clamp(asInt(d.danger_level,preset.dangerLevel),1,5),magic_intensity:clamp(asInt(d.magic_intensity,preset.magicIntensity),0,100),fertility:clamp(asInt(d.fertility,preset.fertility),0,100),player_description:safeText(d.player_description,1600)||preset.description,discovery_hint:preset.hint,master_notes:safeText(d.master_notes,3000)||preset.masterNotes,is_primary:0};
     await buildWorldBiomeInsert(env,id,mapId,regionId,biome,user.id).run();
     await audit(env,user,'world_biome',id,'world_biome_created',{mapId,regionId,subtype:biome.id,visibility:biome.visibility});
     return json({ok:true,id},201);
@@ -2561,8 +3202,8 @@ async function api(request, env) {
       let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}
       if(!Array.isArray(polygon)||polygon.length<3){skipped++;continue;}
       const biomeRows=await env.DB.prepare('SELECT * FROM world_map_biomes WHERE map_id=? AND region_id=? ORDER BY is_primary DESC,name').bind(mapId,region.id).all();
-      const biomes=(biomeRows.results||[]).map(b=>({id:b.id,subtype:b.subtype,is_primary:b.is_primary,family:b.family,danger_level:b.danger_level,label:b.name}));
-      const lore=worldGenerateTerritoryLore(seed,mapId,region.id,{name:region.name,polygon},biomes,user.id,raceCatalog);
+      const biomes=(biomeRows.results||[]).map(b=>({id:b.id,subtype:b.subtype,is_primary:b.is_primary,family:b.family,danger_level:b.danger_level,label:b.name,climate_class:b.climate_class,mean_temperature:b.mean_temperature,annual_precipitation:b.annual_precipitation,moisture_index:b.moisture_index,altitude_index:b.altitude_index,seasonal_variability:b.seasonal_variability,transition_index:b.transition_index}));
+      const lore=worldGenerateTerritoryLoreWithRevisions(seed,mapId,region.id,{name:region.name,polygon,seed_scope:String(map.name)+':'+String(region.name)},biomes,user.id,raceCatalog,worldModuleSeedRevisionsFromManifest(meta.generator?.module_seeds));
       statements.push(...worldLoreInsertStatements(env,lore,user.id));generated++;
       for(const key of Object.keys(summary))summary[key]+=(lore[{civilizations:'civilizations',settlements:'settlements',runeNetworks:'networks',runeNodes:'nodes',entities:'entities',discoveries:'discoveries',populationGroups:'populations',culturalRegions:'culturalRegions'}[key]]||[]).length;
     }
@@ -2584,7 +3225,8 @@ async function api(request, env) {
   if(worldPopulationMatch&&method==='PATCH'){
     const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldPopulationMatch[1]),d=await bodyJson(request)||{},old=await env.DB.prepare('SELECT * FROM world_population_regions WHERE id=?').bind(id).first();if(!old)return fail('Distribuição populacional não encontrada.',404);
     const type=['indigenous','majority','minority','diaspora','nomadic','seasonal','isolated'].includes(d.distribution_type)?d.distribution_type:old.distribution_type,visibility=['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:old.visibility;
-    await env.DB.prepare(`UPDATE world_population_regions SET name=?,race=?,subrace=?,distribution_type=?,population_estimate=?,share_percent=?,x=?,y=?,influence_radius=?,adaptation=?,culture_note=?,visibility=?,updated_at=datetime('now') WHERE id=?`).bind(safeText(d.name,140)||old.name,safeText(d.race,100)||old.race,safeText(d.subrace,100),type,clamp(asInt(d.population_estimate,old.population_estimate),0,2147483647),clamp(Number(d.share_percent??old.share_percent)||0,0,100),clamp(Number(d.x??old.x),0,1),clamp(Number(d.y??old.y),0,1),clamp(Number(d.influence_radius??old.influence_radius),0,1),safeText(d.adaptation,1000),safeText(d.culture_note,1200),visibility,id).run();
+    const civilizationId=d.civilization_id!==undefined?(safeText(d.civilization_id,80)||null):old.civilization_id;if(civilizationId&&!await env.DB.prepare('SELECT id FROM world_civilizations WHERE id=? AND map_id=?').bind(civilizationId,old.map_id).first())return fail('Civilização não encontrada neste mapa.',404);
+    await env.DB.prepare(`UPDATE world_population_regions SET name=?,race=?,subrace=?,distribution_type=?,population_estimate=?,share_percent=?,x=?,y=?,influence_radius=?,adaptation=?,culture_note=?,visibility=?,civilization_id=?,updated_at=datetime('now') WHERE id=?`).bind(safeText(d.name,140)||old.name,safeText(d.race,100)||old.race,safeText(d.subrace,100),type,clamp(asInt(d.population_estimate,old.population_estimate),0,2147483647),clamp(Number(d.share_percent??old.share_percent)||0,0,100),clamp(Number(d.x??old.x),0,1),clamp(Number(d.y??old.y),0,1),clamp(Number(d.influence_radius??old.influence_radius),0,1),safeText(d.adaptation,1000),safeText(d.culture_note,1200),visibility,civilizationId,id).run();
     await audit(env,user,'world_population_region',id,'world_population_region_updated',{race:d.race||old.race,visibility});return json({ok:true});
   }
   if(worldPopulationMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldPopulationMatch[1]);await env.DB.prepare('DELETE FROM world_population_regions WHERE id=?').bind(id).run();await audit(env,user,'world_population_region',id,'world_population_region_deleted',{});return json({ok:true});}
@@ -2644,8 +3286,7 @@ async function api(request, env) {
     const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const mapId=safeText(d.map_id,80),regionId=safeText(d.region_id,80),name=safeText(d.name,140);if(!mapId||!regionId||!name)return fail('Mapa, território e nome do assentamento são obrigatórios.');
     const region=await env.DB.prepare('SELECT polygon_json FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,mapId).first();if(!region)return fail('Território não pertence ao mapa selecionado.',404);
     const civilizationId=safeText(d.civilization_id,80)||null;if(civilizationId&&!await env.DB.prepare('SELECT id FROM world_civilizations WHERE id=? AND map_id=?').bind(civilizationId,mapId).first())return fail('Civilização não encontrada neste mapa.',404)
-    let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}const rng=worldSeedRandom(`${mapId}:${regionId}:${name}:settlement`),pos=worldRandomPointInPolygon(rng,polygon);
-    const x=Number.isFinite(Number(d.x))?clamp(Number(d.x),0,1):pos.x,y=Number.isFinite(Number(d.y))?clamp(Number(d.y),0,1):pos.y,id=uid();
+    let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}if(!Array.isArray(polygon)||polygon.length<3)return fail('O território não possui uma geometria válida.');const hasX=d.x!==undefined&&d.x!==null&&String(d.x).trim()!=='',hasY=d.y!==undefined&&d.y!==null&&String(d.y).trim()!=='';if(hasX!==hasY)return fail('Informe as coordenadas X e Y juntas.');const rng=worldSeedRandom(`${mapId}:${regionId}:${name}:settlement`),pos=worldRandomPointInPolygon(rng,polygon);const x=hasX?Number(d.x):pos.x,y=hasY?Number(d.y):pos.y;if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas precisam estar entre 0 e 1.');if(!worldPointInPolygon({x,y},polygon))return fail('A posição do assentamento precisa ficar dentro do território selecionado.');const id=uid();
     const types=['metropolis','city','town','village','outpost','ruins','underground-city','camp','sanctuary','hidden-site'];
     const states=['inhabited','abandoned','ruins','hidden','underground','nomadic','sealed'],concealments=['none','disguised','underground','magical','illusory','remote','sealed'];
     await env.DB.prepare(`INSERT INTO world_settlements(id,map_id,region_id,civilization_id,name,settlement_type,surface_status,concealment,x,y,population_estimate,infrastructure,prosperity,visibility,player_name,player_description,access_conditions,master_notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,mapId,regionId,civilizationId,name,types.includes(d.settlement_type)?d.settlement_type:'village',states.includes(d.surface_status)?d.surface_status:'inhabited',concealments.includes(d.concealment)?d.concealment:'none',x,y,clamp(asInt(d.population_estimate),0,2147483647),clamp(asInt(d.infrastructure),0,100),clamp(asInt(d.prosperity),0,100),['public','hinted','hidden','secret'].includes(d.visibility)?d.visibility:'public',safeText(d.player_name,140),safeText(d.player_description,1200),safeText(d.access_conditions,1000),safeText(d.master_notes,3000),user.id).run();
@@ -2655,8 +3296,13 @@ async function api(request, env) {
   if(worldSettlementMatch&&method==='PATCH'){
     const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldSettlementMatch[1]),d=await bodyJson(request)||{},old=await env.DB.prepare('SELECT * FROM world_settlements WHERE id=?').bind(id).first();if(!old)return fail('Assentamento não encontrado.',404);
     const allowed=(v,list,fallback)=>list.includes(v)?v:fallback;
-    await env.DB.prepare(`UPDATE world_settlements SET name=?,settlement_type=?,surface_status=?,concealment=?,population_estimate=?,infrastructure=?,prosperity=?,visibility=?,player_name=?,player_description=?,access_conditions=?,master_notes=?,updated_at=datetime('now') WHERE id=?`).bind(safeText(d.name,140)||old.name,allowed(d.settlement_type,['metropolis','city','town','village','outpost','ruins','underground-city','camp','sanctuary','hidden-site'],old.settlement_type),allowed(d.surface_status,['inhabited','abandoned','ruins','hidden','underground','nomadic','sealed'],old.surface_status),allowed(d.concealment,['none','disguised','underground','magical','illusory','remote','sealed'],old.concealment),clamp(asInt(d.population_estimate,old.population_estimate),0,2147483647),clamp(asInt(d.infrastructure,old.infrastructure),0,100),clamp(asInt(d.prosperity,old.prosperity),0,100),allowed(d.visibility,['public','hinted','hidden','secret'],old.visibility),safeText(d.player_name,140),safeText(d.player_description,1200),safeText(d.access_conditions,1000),safeText(d.master_notes,3000),id).run();
-    await audit(env,user,'world_settlement',id,'world_settlement_updated',{visibility:d.visibility||old.visibility});return json({ok:true});
+    const regionId=Object.prototype.hasOwnProperty.call(d,'region_id')?safeText(d.region_id,80):old.region_id;const region=await env.DB.prepare('SELECT polygon_json FROM world_map_regions WHERE id=? AND map_id=?').bind(regionId,old.map_id).first();if(!region)return fail('Território não pertence ao mapa do assentamento.',404);
+    let polygon=[];try{polygon=JSON.parse(region.polygon_json||'[]');}catch{}if(!Array.isArray(polygon)||polygon.length<3)return fail('O território não possui uma geometria válida.');
+    const hasX=d.x!==undefined&&d.x!==null&&String(d.x).trim()!=='',hasY=d.y!==undefined&&d.y!==null&&String(d.y).trim()!=='';if(hasX!==hasY)return fail('Informe as coordenadas X e Y juntas.');
+    const x=hasX?Number(d.x):Number(old.x),y=hasY?Number(d.y):Number(old.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return fail('As coordenadas precisam estar entre 0 e 1.');if(!worldPointInPolygon({x,y},polygon))return fail('A posição do assentamento precisa ficar dentro do território selecionado.');
+    const civilizationId=Object.prototype.hasOwnProperty.call(d,'civilization_id')?safeText(d.civilization_id,80)||null:old.civilization_id;if(civilizationId&&!await env.DB.prepare('SELECT id FROM world_civilizations WHERE id=? AND map_id=?').bind(civilizationId,old.map_id).first())return fail('Civilização não encontrada neste mapa.',404);
+    await env.DB.prepare(`UPDATE world_settlements SET region_id=?,civilization_id=?,name=?,settlement_type=?,surface_status=?,concealment=?,x=?,y=?,population_estimate=?,infrastructure=?,prosperity=?,visibility=?,player_name=?,player_description=?,access_conditions=?,master_notes=?,updated_at=datetime('now') WHERE id=?`).bind(regionId,civilizationId,safeText(d.name,140)||old.name,allowed(d.settlement_type,['metropolis','city','town','village','outpost','ruins','underground-city','camp','sanctuary','hidden-site'],old.settlement_type),allowed(d.surface_status,['inhabited','abandoned','ruins','hidden','underground','nomadic','sealed'],old.surface_status),allowed(d.concealment,['none','disguised','underground','magical','illusory','remote','sealed'],old.concealment),x,y,clamp(asInt(d.population_estimate,old.population_estimate),0,2147483647),clamp(asInt(d.infrastructure,old.infrastructure),0,100),clamp(asInt(d.prosperity,old.prosperity),0,100),allowed(d.visibility,['public','hinted','hidden','secret'],old.visibility),safeText(d.player_name,140),safeText(d.player_description,1200),safeText(d.access_conditions,1000),safeText(d.master_notes,3000),id).run();
+    await audit(env,user,'world_settlement',id,'world_settlement_updated',{before:{region_id:old.region_id,x:old.x,y:old.y},after:{region_id:regionId,x,y,visibility:d.visibility||old.visibility}});return json({ok:true,x,y,region_id:regionId});
   }
   if(worldSettlementMatch&&method==='DELETE'){const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(worldSettlementMatch[1]);await env.DB.prepare('DELETE FROM world_settlements WHERE id=?').bind(id).run();await audit(env,user,'world_settlement',id,'world_settlement_deleted',{});return json({ok:true});}
 
@@ -2789,6 +3435,106 @@ async function api(request, env) {
     return json({ok:true,days,regions:(regions.results||[]).length});
   }
 
+
+  if(path==='/api/world/biomend/start'&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80);if(!mapId)return fail('Selecione um mapa para iniciar o BioMend.');
+    const map=await env.DB.prepare('SELECT id,parent_id,region_data_json FROM world_maps WHERE id=?').bind(mapId).first();if(!map)return fail('Mapa não encontrado.',404);
+    const active=await env.DB.prepare("SELECT id,status,total,processed FROM world_biomend_jobs WHERE map_id=? AND status IN ('queued','processing') ORDER BY created_at DESC LIMIT 1").bind(mapId).first();
+    if(active)return json({ok:true,job:active,reused:true});
+    const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM world_map_biomes WHERE map_id=?').bind(mapId).first();
+    const total=Math.max(0,Number(count?.total||0)),id=uid(),initialStatus=total?'queued':'completed';
+    const inserted=await env.DB.prepare("INSERT OR IGNORE INTO world_biomend_jobs(id,map_id,created_by,status,total,processed,summary_json,completed_at) VALUES(?,?,?,?,?,0,'{}',CASE WHEN ?='completed' THEN datetime('now') ELSE NULL END)").bind(id,mapId,user.id,initialStatus,total,initialStatus).run();
+    if(!(inserted.meta?.changes>0)){
+      const concurrent=await env.DB.prepare("SELECT id,map_id,status,total,processed FROM world_biomend_jobs WHERE map_id=? AND status IN ('queued','processing') ORDER BY created_at DESC LIMIT 1").bind(mapId).first();
+      if(concurrent)return json({ok:true,job:concurrent,reused:true});
+      return fail('Não foi possível iniciar o diagnóstico BioMend. Tente novamente.',409);
+    }
+    await audit(env,user,'world_map',mapId,'world_biomend_started',{jobId:id,total,status:initialStatus});
+    return json({ok:true,job:{id,map_id:mapId,status:initialStatus,total,processed:0},reused:false},201);
+  }
+  const worldBioMendStepMatch=path.match(/^\/api\/world\/biomend\/([^/]+)\/step$/);
+  if(worldBioMendStepMatch&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const jobId=decodeURIComponent(worldBioMendStepMatch[1]),job=await env.DB.prepare('SELECT * FROM world_biomend_jobs WHERE id=?').bind(jobId).first();
+    if(!job)return fail('Processamento BioMend não encontrado.',404);
+    if(job.status==='completed')return json({ok:true,completed:true,job});
+    if(!['queued','processing'].includes(job.status))return fail('Este processamento não pode ser retomado.',409);
+    const map=await env.DB.prepare('SELECT id,parent_id,region_data_json FROM world_maps WHERE id=?').bind(job.map_id).first();if(!map)return fail('Mapa não encontrado.',404);
+    const physical=await worldMapPhysicalForBiome(env,map),cursor=String(job.cursor_id||'');
+    const biomeRows=await env.DB.prepare("SELECT b.*,COALESCE(NULLIF(b.polygon_json,'[]'),r.polygon_json,'[]') AS effective_polygon_json FROM world_map_biomes b LEFT JOIN world_map_regions r ON r.id=b.region_id WHERE b.map_id=? AND b.id>? ORDER BY b.id LIMIT 12").bind(job.map_id,cursor).all();
+    const rows=biomeRows.results||[];
+    if(!rows.length){
+      await env.DB.prepare("UPDATE world_biomend_jobs SET status='completed',completed_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND cursor_id=? AND status IN ('queued','processing')").bind(jobId,cursor).run();
+      const latest=await env.DB.prepare('SELECT * FROM world_biomend_jobs WHERE id=?').bind(jobId).first();return json({ok:true,completed:true,job:latest});
+    }
+    const [ecologyRows,resourceRows,economyRows]=await Promise.all([
+      env.DB.prepare("SELECT biome_id,region_id,COUNT(*) AS species_count,SUM(population_estimate) AS population_total,SUM(CASE WHEN activity_state='declining' THEN 1 ELSE 0 END) AS declining_count FROM world_ecology_profiles WHERE map_id=? GROUP BY biome_id,region_id").bind(job.map_id).all(),
+      env.DB.prepare("SELECT region_id,COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS cap FROM world_resources WHERE map_id=? AND active=1 AND category IN ('food','herb','water') GROUP BY region_id").bind(job.map_id).all(),
+      env.DB.prepare("SELECT region_id,resource_availability,food_security FROM world_region_economy WHERE map_id=?").bind(job.map_id).all()
+    ]);
+    const ecologyByBiome=new Map((ecologyRows.results||[]).map(x=>[String(x.biome_id||'')+':'+String(x.region_id||''),x]));
+    const resourcesByRegion=new Map((resourceRows.results||[]).map(x=>[x.region_id,x]));
+    const economyByRegion=new Map((economyRows.results||[]).map(x=>[x.region_id,x]));
+    let summary={stable:0,watch:0,stressed:0,critical:0};try{summary={...summary,...JSON.parse(job.summary_json||'{}')};}catch{}
+    const statements=[];
+    for(const biome of rows){
+      let polygon=[];try{polygon=JSON.parse(biome.effective_polygon_json||'[]');}catch{}
+      const climate=worldClimateMetricsForPolygon(job.map_id+':'+biome.id,polygon,physical);
+      const climateClass=climate.sample_count?climate.climate_class:(biome.climate_class||'unknown');
+      const climateFit=worldBioMendClimateFit(biome.subtype,biome.family,climateClass);
+      const ecology=ecologyByBiome.get(String(biome.id)+':'+String(biome.region_id||''))||{species_count:0,declining_count:0};
+      const resource=resourcesByRegion.get(biome.region_id),economy=economyByRegion.get(biome.region_id);
+      const resourceScore=Number(resource?.cap||0)>0?clamp(Math.round(Number(resource.stock||0)/Number(resource.cap)*100),0,100):clamp(asInt(economy?.resource_availability,55),0,100);
+      const speciesCount=Number(ecology.species_count||0),decliningCount=Number(ecology.declining_count||0);
+      const biodiversity=clamp(35+speciesCount*12,0,100),declinePenalty=Math.min(25,decliningCount*10);
+      const fertility=clamp(asInt(biome.fertility,50),0,100),danger=clamp(asInt(biome.danger_level,1),1,5);
+      const health=worldBioMendHabitatScore({fertility,climateFit,resourceScore,biodiversity,danger,declinePenalty});
+      const severity=worldBioMendSeverity(health);
+      const recommendations=[];
+      if(climateFit<60)recommendations.push('Revisar a compatibilidade climática e preservar micro-habitats adequados ao bioma.');
+      if(fertility<45)recommendations.push('Recuperar fertilidade e cobertura vegetal com espécies nativas deste ambiente.');
+      if(resourceScore<35)recommendations.push('Proteger fontes de água e limitar temporariamente a extração de recursos essenciais.');
+      if(biodiversity<50)recommendations.push('Restabelecer corredores ecológicos e habitats para espécies nativas.');
+      if(decliningCount>0)recommendations.push('Revisar pressões locais e dependências de habitat das populações em declínio.');
+      if(Number(climate.transition_index||0)>50)recommendations.push('Preservar o mosaico ambiental e evitar intervenções uniformes nas zonas de transição.');
+      if(!recommendations.length)recommendations.push('Manter o monitoramento e preservar as condições ecológicas atuais.');
+      const proposedFertility=health<55?Math.min(100,fertility+(health<35?12:6)):fertility;
+      const findingId=uid();
+      statements.push(env.DB.prepare("INSERT OR IGNORE INTO world_biomend_findings(id,job_id,map_id,biome_id,region_id,biome_name,climate_class,health_score,climate_fit,resource_score,biodiversity_score,severity,recommendations_json,proposed_fertility) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(findingId,jobId,job.map_id,biome.id,biome.region_id,biome.name,climateClass,health,climateFit,resourceScore,biodiversity,severity,JSON.stringify(recommendations),proposedFertility));
+      summary[severity]=(summary[severity]||0)+1;
+    }
+    await env.DB.batch(statements);
+    const nextCursor=rows[rows.length-1].id,processed=Math.min(Number(job.total||0),Number(job.processed||0)+rows.length),completed=processed>=Number(job.total||0);
+    const update=await env.DB.prepare("UPDATE world_biomend_jobs SET cursor_id=?,processed=?,findings_count=findings_count+?,summary_json=?,status=?,completed_at=CASE WHEN ?=1 THEN datetime('now') ELSE completed_at END,updated_at=datetime('now') WHERE id=? AND cursor_id=? AND status IN ('queued','processing')").bind(nextCursor,processed,rows.length,JSON.stringify(summary),completed?'completed':'processing',completed?1:0,jobId,cursor).run();
+    if(!(update.meta?.changes>0)){const latest=await env.DB.prepare('SELECT * FROM world_biomend_jobs WHERE id=?').bind(jobId).first();return json({ok:true,concurrent:true,completed:latest?.status==='completed',job:latest});}
+    if(completed)await audit(env,user,'world_map',job.map_id,'world_biomend_completed',{jobId,processed,summary});
+    const latest=await env.DB.prepare('SELECT * FROM world_biomend_jobs WHERE id=?').bind(jobId).first();
+    return json({ok:true,completed,processed,total:job.total,job:latest,summary});
+  }
+  const worldBioMendFindingMatch=path.match(/^\/api\/world\/biomend\/findings\/([^/]+)\/(apply|dismiss)$/);
+  if(worldBioMendFindingMatch&&method==='POST'){
+    const authError=requireRole(user,'master');if(authError)return authError;
+    const findingId=decodeURIComponent(worldBioMendFindingMatch[1]),action=worldBioMendFindingMatch[2];
+    const finding=await env.DB.prepare("SELECT f.*,b.fertility,b.master_notes FROM world_biomend_findings f JOIN world_map_biomes b ON b.id=f.biome_id WHERE f.id=?").bind(findingId).first();
+    if(!finding)return fail('Recomendação BioMend não encontrada.',404);
+    if(finding.status!=='pending')return fail('Esta recomendação já foi processada.',409);
+    if(action==='dismiss'){
+      const result=await env.DB.prepare("UPDATE world_biomend_findings SET status='dismissed',updated_at=datetime('now') WHERE id=? AND status='pending'").bind(findingId).run();
+      if(!(result.meta?.changes>0))return fail('A recomendação foi alterada por outra operação.',409);
+      await audit(env,user,'world_biomend_finding',findingId,'world_biomend_dismissed',{biomeId:finding.biome_id});return json({ok:true,status:'dismissed'});
+    }
+    const fertility=Math.max(clamp(asInt(finding.fertility,50),0,100),clamp(asInt(finding.proposed_fertility,50),0,100));
+    const note=safeText(finding.master_notes||'',2400)+'\n[BioMend] Recuperação aprovada pelo Mestre em '+nowIso()+'. Fertilidade ajustada de '+finding.fertility+' para '+fertility+'.';
+    const results=await env.DB.batch([
+      env.DB.prepare("UPDATE world_map_biomes SET fertility=?,master_notes=?,updated_at=datetime('now') WHERE id=? AND EXISTS(SELECT 1 FROM world_biomend_findings WHERE id=? AND status='pending')").bind(fertility,note,finding.biome_id,findingId),
+      env.DB.prepare("UPDATE world_biomend_findings SET status='applied',applied_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND status='pending'").bind(findingId)
+    ]);
+    if(!(results?.[0]?.meta?.changes>0))return fail('A recomendação foi aplicada ou alterada em outra operação.',409);
+    await audit(env,user,'world_biomend_finding',findingId,'world_biomend_applied',{biomeId:finding.biome_id,fertilityBefore:finding.fertility,fertilityAfter:fertility});
+    return json({ok:true,status:'applied',fertility});
+  }
+
   if(path==='/api/world/ecology/generate'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;
     const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80);if(!mapId)return fail('Selecione um mapa.');
@@ -2833,34 +3579,44 @@ async function api(request, env) {
     const d=await bodyJson(request)||{},mapId=safeText(d.map_id,80),days=clamp(asInt(d.days,1),1,365);
     if(!mapId)return fail('Selecione um mapa.');
     const map=await env.DB.prepare('SELECT id FROM world_maps WHERE id=?').bind(mapId).first();if(!map)return fail('Mapa não encontrado.',404);
-    const profiles=await env.DB.prepare(`SELECT ep.*,b.fertility,b.magic_intensity,b.danger_level,e.name AS entity_name FROM world_ecology_profiles ep JOIN world_entities e ON e.id=ep.entity_id LEFT JOIN world_map_biomes b ON b.id=ep.biome_id WHERE ep.map_id=? ORDER BY ep.id`).bind(mapId).all();
+    const profiles=await env.DB.prepare('SELECT ep.*,b.fertility,b.magic_intensity,b.danger_level,b.subtype AS biome_subtype,b.family AS biome_family,b.climate_class,b.seasonal_variability,b.moisture_index,e.name AS entity_name FROM world_ecology_profiles ep JOIN world_entities e ON e.id=ep.entity_id LEFT JOIN world_map_biomes b ON b.id=ep.biome_id WHERE ep.map_id=? ORDER BY ep.id').bind(mapId).all();
+    const [resourceRows,economyRows]=await Promise.all([
+      env.DB.prepare("SELECT region_id,COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS cap FROM world_resources WHERE map_id=? AND active=1 AND category IN ('food','herb','water') GROUP BY region_id").bind(mapId).all(),
+      env.DB.prepare('SELECT region_id,food_security,resource_availability FROM world_region_economy WHERE map_id=?').bind(mapId).all()
+    ]);
+    const resourcesByRegion=new Map((resourceRows.results||[]).map(x=>[x.region_id,x]));
+    const economyByRegion=new Map((economyRows.results||[]).map(x=>[x.region_id,x]));
     let increased=0,decreased=0,extinct=0,unchanged=0;
+    const statements=[];
     for(const profile of profiles.results||[]){
-      const [economy,resources]=await Promise.all([
-        env.DB.prepare('SELECT food_security,resource_availability FROM world_region_economy WHERE region_id=?').bind(profile.region_id).first(),
-        env.DB.prepare(`SELECT COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(max_stock),0) AS cap FROM world_resources WHERE region_id=? AND active=1 AND category IN ('food','herb','water')`).bind(profile.region_id).first()
-      ]);
-      const food=Number(economy?.food_security??50),stockCap=Number(resources?.cap||0),foodStock=Number(resources?.stock||0),foodSupply=stockCap>0?clamp(Math.round(foodStock/stockCap*100),0,100):food;
-      const fertility=Number(profile.fertility??50),danger=Number(profile.danger_level??0),magic=Number(profile.magic_intensity??0);
-      const habitatScore=clamp(Math.round(fertility*.42+food*.28+foodSupply*.20+Math.min(100,magic)*.10-danger*2),0,100);
+      const economy=economyByRegion.get(profile.region_id),resources=resourcesByRegion.get(profile.region_id);
+      const food=Number(economy?.food_security??50),stockCap=Number(resources?.cap||0),foodStock=Number(resources?.stock||0),foodSupply=stockCap>0?clamp(Math.round(foodStock/stockCap*100),0,100):clamp(asInt(economy?.resource_availability,food),0,100);
+      const fertility=clamp(asInt(profile.fertility,50),0,100),danger=clamp(asInt(profile.danger_level,1),1,5),magic=clamp(asInt(profile.magic_intensity,0),0,100);
+      const climateFit=worldBioMendClimateFit(profile.biome_subtype,profile.biome_family,profile.climate_class);
+      const moisture=clamp(asInt(profile.moisture_index,55),0,100),seasonality=clamp(asInt(profile.seasonal_variability,35),0,100);
+      const habitatScore=clamp(Math.round(fertility*.32+food*.20+foodSupply*.15+climateFit*.18+moisture*.08+magic*.07-danger*2),0,100);
       const before=Math.max(0,Number(profile.population_estimate||0)),rate=clamp(Number(profile.reproduction_rate||0),0,100)/10000;
       const environmentalFactor=clamp((habitatScore-22)/45,-1,1.6);
       const stressLoss=habitatScore<28?before*((28-habitatScore)/10000)*days:0;
-      const rawDelta=before*rate*environmentalFactor*days-stressLoss;
+      const behavior=String(profile.behavior||'').toLowerCase(),seasonalAdaptation=behavior==='migratory'?.25:behavior==='passive'?.65:1;
+      const seasonalStress=Math.max(0,seasonality-60)*.04*seasonalAdaptation;
+      const climateMultiplier=clamp(climateFit/75,.55,1.25);
+      const rawDelta=before*rate*environmentalFactor*days*climateMultiplier-stressLoss-before*(seasonalStress/10000)*days;
       let after=clamp(Math.round(before+rawDelta),0,2147483647);
       if(before>0&&after===before&&habitatScore<18)after=Math.max(0,before-1);
       const delta=after-before,trend=delta>0?'growing':delta<0?'declining':'stable';
       let activity=profile.activity_state;
       if(after===0){activity='extinct';extinct++;}
-      else if(habitatScore<20&&delta<0)activity='declining';
-      else if(activity==='declining'&&habitatScore>=45)activity='active';
+      else if((habitatScore<20||climateFit<28)&&delta<0)activity='declining';
+      else if(activity==='declining'&&habitatScore>=45&&climateFit>=50)activity='active';
       if(delta>0)increased++;else if(delta<0)decreased++;else unchanged++;
-      const note=habitatScore<25?'Estresse ambiental: baixa fertilidade, alimento ou condições do habitat.':habitatScore>72?'Condições favoráveis de habitat e disponibilidade de recursos.':'Condições ambientais relativamente estáveis.';
-      await env.DB.prepare(`UPDATE world_ecology_profiles SET population_estimate=?,population_trend=?,activity_state=?,last_simulated_at=datetime('now'),updated_at=datetime('now') WHERE id=?`).bind(after,trend,activity,profile.id).run();
-      await env.DB.prepare(`INSERT INTO world_ecology_history(id,map_id,profile_id,entity_id,days_advanced,population_before,population_after,population_delta,habitat_score,trend_before,trend_after,simulation_note,advanced_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uid(),mapId,profile.id,profile.entity_id,days,before,after,delta,habitatScore,profile.population_trend||'stable',trend,note,user.id).run();
+      const note=climateFit<40?'Estresse climático: o bioma apresenta baixa compatibilidade entre clima, habitat e espécie.':seasonalStress>.5?'Pressão sazonal elevada; espécies migratórias recebem maior tolerância.':habitatScore<25?'Estresse ambiental: baixa fertilidade, alimento ou condições do habitat.':habitatScore>72?'Condições favoráveis de habitat e disponibilidade de recursos.':'Condições ambientais relativamente estáveis.';
+      statements.push(env.DB.prepare("UPDATE world_ecology_profiles SET population_estimate=?,population_trend=?,activity_state=?,last_simulated_at=datetime('now'),updated_at=datetime('now') WHERE id=?").bind(after,trend,activity,profile.id));
+      statements.push(env.DB.prepare('INSERT INTO world_ecology_history(id,map_id,profile_id,entity_id,days_advanced,population_before,population_after,population_delta,habitat_score,trend_before,trend_after,simulation_note,advanced_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(uid(),mapId,profile.id,profile.entity_id,days,before,after,delta,habitatScore,profile.population_trend||'stable',trend,note,user.id));
     }
-    await audit(env,user,'world_map',mapId,'world_ecology_cycle_advanced',{days,profiles:(profiles.results||[]).length,increased,decreased,extinct});
-    return json({ok:true,days,profiles:(profiles.results||[]).length,increased,decreased,unchanged,extinct});
+    for(let offset=0;offset<statements.length;offset+=80)await env.DB.batch(statements.slice(offset,offset+80));
+    await audit(env,user,'world_map',mapId,'world_ecology_cycle_advanced',{days,profiles:(profiles.results||[]).length,increased,decreased,extinct,climateIntegrated:true});
+    return json({ok:true,days,profiles:(profiles.results||[]).length,increased,decreased,unchanged,extinct,climateIntegrated:true});
   }
 
   // Política, guerras, pontos de conflito e simulação temporal do Hylex World.
@@ -3189,6 +3945,7 @@ async function api(request, env) {
     if(!targetId)return fail('Selecione uma conta para adicionar como Mestre.');
     const target=await env.DB.prepare("SELECT id,status FROM users WHERE id=? AND status='active'").bind(targetId).first();
     if(!target)return fail('A conta selecionada não existe ou está suspensa.',404);
+    const lockError=await adminEditLockError(env,user,'user',targetId);if(lockError)return lockError;
     const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM hv_platform_admins WHERE status='active'").first();
     if(Number(count?.n||0)>=3)return fail('O limite de três Mestres ativos já foi atingido.',409);
     try{
@@ -3204,6 +3961,7 @@ async function api(request, env) {
     const id=decodeURIComponent(platformAdminMatch[1]);
     const target=await env.DB.prepare('SELECT pa.*,u.display_name FROM hv_platform_admins pa JOIN users u ON u.id=pa.user_id WHERE pa.id=?').bind(id).first();
     if(!target)return fail('Acesso de Mestre não encontrado.',404);
+    const lockError=await adminEditLockError(env,user,'user',target.user_id);if(lockError)return lockError;
     if(target.access_level==='owner')return fail('O responsável principal não pode ser removido.',403);
     await env.DB.prepare('DELETE FROM hv_platform_admins WHERE id=? AND access_level=\'master\'').bind(id).run();
     await audit(env,user,'platform_admin',id,'platform_master_removed',{userId:target.user_id,displayName:target.display_name});
@@ -3214,6 +3972,7 @@ async function api(request, env) {
     const id=decodeURIComponent(platformAdminMatch[1]),d=await bodyJson(request)||{},status=d.status==='suspended'?'suspended':'active';
     const target=await env.DB.prepare('SELECT * FROM hv_platform_admins WHERE id=?').bind(id).first();
     if(!target)return fail('Acesso de Mestre não encontrado.',404);
+    const lockError=await adminEditLockError(env,user,'user',target.user_id);if(lockError)return lockError;
     if(target.access_level==='owner'&&status!=='active')return fail('O responsável principal não pode ser suspenso.',403);
     try{await env.DB.prepare("UPDATE hv_platform_admins SET status=?,updated_at=datetime('now') WHERE id=? AND access_level='master'").bind(status,id).run();}
     catch{return fail('Não é possível ativar: o limite de três Mestres ativos foi atingido.',409);}
@@ -3224,7 +3983,8 @@ async function api(request, env) {
   if(path==='/api/admin/edit-locks'&&method==='GET'){
     const authError=requireRole(user,'master');if(authError)return authError;
     await env.DB.prepare("DELETE FROM hv_admin_edit_locks WHERE expires_at<=datetime('now')").run();
-    const rows=await env.DB.prepare(`SELECT l.*,u.display_name AS holder_name,u.username AS holder_username
+    const rows=await env.DB.prepare(`SELECT l.id,l.target_type,l.target_id,l.holder_user_id,l.expires_at,l.created_at,l.updated_at,
+      u.display_name AS holder_name,u.username AS holder_username
       FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id WHERE l.expires_at>datetime('now')
       ORDER BY l.target_type,l.target_id`).all();
     return json({locks:rows.results||[]});
@@ -3239,11 +3999,14 @@ async function api(request, env) {
     const id=uid(),token=uid();
     await env.DB.prepare(`INSERT INTO hv_admin_edit_locks(id,target_type,target_id,holder_user_id,lock_token,expires_at)
       VALUES(?,?,?,?,?,datetime('now','+12 minutes'))
-      ON CONFLICT(target_type,target_id) DO UPDATE SET id=excluded.id,holder_user_id=excluded.holder_user_id,lock_token=excluded.lock_token,
+      ON CONFLICT(target_type,target_id) DO UPDATE SET
+        id=CASE WHEN hv_admin_edit_locks.holder_user_id=excluded.holder_user_id THEN hv_admin_edit_locks.id ELSE excluded.id END,
+        holder_user_id=excluded.holder_user_id,lock_token=excluded.lock_token,
         expires_at=excluded.expires_at,updated_at=datetime('now')
       WHERE hv_admin_edit_locks.expires_at<=datetime('now') OR hv_admin_edit_locks.holder_user_id=excluded.holder_user_id`)
       .bind(id,targetType,targetId,user.id,token).run();
-    const lock=await env.DB.prepare(`SELECT l.*,u.display_name AS holder_name FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id WHERE l.target_type=? AND l.target_id=?`).bind(targetType,targetId).first();
+    const lock=await env.DB.prepare(`SELECT l.id,l.target_type,l.target_id,l.holder_user_id,l.expires_at,l.created_at,l.updated_at,u.display_name AS holder_name
+      FROM hv_admin_edit_locks l JOIN users u ON u.id=l.holder_user_id WHERE l.target_type=? AND l.target_id=?`).bind(targetType,targetId).first();
     if(!lock||lock.holder_user_id!==user.id)return fail(`Registro reservado por ${lock?.holder_name||'outro Mestre'}.`,423);
     await audit(env,user,'admin_lock',id,'admin_edit_lock_acquired',{targetType,targetId,expiresAt:lock.expires_at});
     return json({ok:true,lock});
@@ -3274,19 +4037,20 @@ async function api(request, env) {
     const change=await env.DB.prepare("SELECT * FROM hv_admin_change_sets WHERE id=? AND status='applied' AND reversible=1").bind(id).first();
     if(!change)return fail('Esta alteração não existe, já foi revertida ou não permite reversão automática.',409);
     const lockError=await adminEditLockError(env,user,change.target_type,change.target_id);if(lockError)return lockError;
+    const ownedLockError=await adminEditLockOwnedError(env,user,change.target_type,change.target_id);if(ownedLockError)return ownedLockError;
     let before,after;try{before=JSON.parse(change.before_json);after=JSON.parse(change.after_json);}catch{return fail('Snapshots de reversão inválidos.',409);}
     const statements=[];
     if(change.action==='world_map_updated'&&change.target_type==='world_map'){
-      const current=await env.DB.prepare('SELECT name,description,style,image_url FROM world_maps WHERE id=?').bind(change.target_id).first();
-      const fields=['name','description','style','image_url'];
+      const current=await env.DB.prepare('SELECT name,description,style,image_url,region_data_json FROM world_maps WHERE id=?').bind(change.target_id).first();
+      const fields=['name','description','style','image_url','region_data_json'];
       const currentSnapshot=Object.fromEntries(fields.map(k=>[k,current?.[k]]));
       if(!current||stableAdminJson(currentSnapshot)!==stableAdminJson(after)){
         await env.DB.prepare("UPDATE hv_admin_change_sets SET status='conflict' WHERE id=? AND status='applied'").bind(id).run();
         await audit(env,user,'admin_change_set',id,'admin_change_revert_conflict',{targetType:change.target_type,targetId:change.target_id});
         return fail('Os metadados do mapa mudaram depois desta edição. A reversão foi bloqueada para preservar alterações mais recentes.',409);
       }
-      statements.push(env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,updated_at=datetime('now') WHERE id=?`)
-        .bind(before.name,before.description,before.style,before.image_url,change.target_id));
+      statements.push(env.DB.prepare(`UPDATE world_maps SET name=?,description=?,style=?,image_url=?,region_data_json=?,updated_at=datetime('now') WHERE id=?`)
+        .bind(before.name,before.description,before.style,before.image_url,before.region_data_json,change.target_id));
     } else if(change.action==='role_updated'&&change.target_type==='role'){
       const current=await env.DB.prepare('SELECT * FROM hv_roles WHERE id=?').bind(change.target_id).first();
       const fields=['name','description','category','mode_scope','organization_key','hierarchy_order','display_section','is_functional','daily_salary','stack_salary','active'];
@@ -3332,6 +4096,8 @@ async function api(request, env) {
   if(path==='/api/admin/roles'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};
     const id=safeText(d.id,80)||uid(),name=safeText(d.name,80),category=['administrative','hierarchical','functional'].includes(d.category)?d.category:'functional';
+    const existingRole=await env.DB.prepare('SELECT id FROM hv_roles WHERE id=?').bind(id).first();
+    if(existingRole){const lockError=await adminEditLockError(env,user,'role',id);if(lockError)return lockError;}
     const modeScope=['scene','card','both'].includes(d.mode_scope)?d.mode_scope:'both';
     if(!name)return fail('Informe o nome do cargo.');
     if(category==='administrative')return fail('Cargos administrativos da plataforma não podem ser criados aqui. O Mestre é definido pela conta.');
@@ -3412,6 +4178,8 @@ async function api(request, env) {
     const mode=['scene','card','shared'].includes(d.mode)?d.mode:'shared',org=safeText(d.organization_key,80)||'shared';
     const [target,role]=await Promise.all([env.DB.prepare("SELECT id FROM users WHERE id=? AND status='active'").bind(userId).first(),env.DB.prepare('SELECT * FROM hv_roles WHERE id=? AND active=1').bind(roleId).first()]);
     if(!target||!role)return fail('Conta ou cargo não encontrado.',404);
+    const userLockError=await adminEditLockError(env,user,'user',userId);if(userLockError)return userLockError;
+    const roleLockError=await adminEditLockError(env,user,'role',roleId);if(roleLockError)return roleLockError;
     if(role.mode_scope!=='both'&&(mode==='shared'||role.mode_scope!==mode))return fail('Esse cargo não está disponível nessa modalidade.');
     const id=uid();await env.DB.prepare('INSERT OR IGNORE INTO hv_user_roles(id,user_id,role_id,mode,organization_key,granted_by) VALUES(?,?,?,?,?,?)').bind(id,userId,roleId,mode,org,user.id).run();
     // Mantém a tabela antiga apenas como compatibilidade durante a transição; ela não é a fonte de permissões nem de remuneração.
@@ -3422,6 +4190,8 @@ async function api(request, env) {
   if(accountRoleDelete&&method==='DELETE'){
     const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(accountRoleDelete[1]);
     const row=await env.DB.prepare('SELECT user_id,role_id FROM hv_user_roles WHERE id=?').bind(id).first();if(!row)return fail('Vínculo não encontrado.',404);
+    const userLockError=await adminEditLockError(env,user,'user',row.user_id);if(userLockError)return userLockError;
+    const roleLockError=await adminEditLockError(env,user,'role',row.role_id);if(roleLockError)return roleLockError;
     await env.DB.batch([env.DB.prepare('DELETE FROM hv_user_roles WHERE id=?').bind(id),env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE user_id=? AND role_id=?').bind(row.user_id,row.role_id)]);
     await audit(env,user,'user_role',id,'role_unassigned',{userId:row.user_id,roleId:row.role_id});return json({ok:true});
   }
@@ -3443,6 +4213,7 @@ async function api(request, env) {
     if(!name)return fail('Informe o nome do cargo.');
     const existingRole=await env.DB.prepare('SELECT id,category FROM hv_roles WHERE id=? OR name=? COLLATE NOCASE ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END LIMIT 1').bind(requestedId,name,requestedId).first();
     if(existingRole?.category==='functional')return fail('Cargos funcionais não devem ser cadastrados pela folha salarial. Use Cargos e permissões.');
+    if(existingRole){const lockError=await adminEditLockError(env,user,'role',existingRole.id);if(lockError)return lockError;}
     const id=existingRole?.id||requestedId;
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO hv_roles(id,name,description,category,mode_scope,organization_key,hierarchy_order,display_section,is_functional,daily_salary,stack_salary,active) VALUES(?,?,'Cargo remunerado do HAREX BANK.','hierarchical','card','card',?,?,0,?,?,1)
@@ -3457,13 +4228,16 @@ async function api(request, env) {
   if(path==='/api/harex/payroll/assignments'&&method==='POST'){
     const authError=requireRole(user,'master');if(authError)return authError;const d=await bodyJson(request)||{};const userId=safeText(d.user_id,80),roleId=safeText(d.role_id,80);
     const [target,role]=await Promise.all([env.DB.prepare("SELECT id FROM users WHERE id=? AND status='active'").bind(userId).first(),env.DB.prepare('SELECT * FROM hv_roles WHERE id=? AND active=1').bind(roleId).first()]);
-    if(!target||!role)return fail('Conta ou cargo não encontrado.',404);if(role.category!=='hierarchical')return fail('A folha salarial aceita somente cargos hierárquicos. Atribua cargos funcionais em Cargos e permissões.');if(!['card','both'].includes(role.mode_scope))return fail('Esse cargo não pode ser vinculado ao HAREX BANK Card.',400);
+    if(!target||!role)return fail('Conta ou cargo não encontrado.',404);
+    const userLockError=await adminEditLockError(env,user,'user',userId);if(userLockError)return userLockError;
+    const roleLockError=await adminEditLockError(env,user,'role',roleId);if(roleLockError)return roleLockError;
+    if(role.category!=='hierarchical')return fail('A folha salarial aceita somente cargos hierárquicos. Atribua cargos funcionais em Cargos e permissões.');if(!['card','both'].includes(role.mode_scope))return fail('Esse cargo não pode ser vinculado ao HAREX BANK Card.',400);
     const id=uid();await env.DB.prepare("INSERT OR IGNORE INTO hv_user_roles(id,user_id,role_id,mode,organization_key,granted_by) VALUES(?,?,?,'card','card',?)").bind(id,userId,roleId,user.id).run();
     await env.DB.prepare('INSERT OR IGNORE INTO harex_user_pay_roles(id,user_id,role_id,granted_by) VALUES(?,?,?,?)').bind(id,userId,roleId,user.id).run();return json({ok:true});
   }
   const payRoleDelete=path.match(/^\/api\/harex\/payroll\/assignments\/([^/]+)$/);
   if(payRoleDelete&&method==='DELETE'){
-    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(payRoleDelete[1]);const row=await env.DB.prepare('SELECT user_id,role_id FROM hv_user_roles WHERE id=?').bind(id).first();if(row)await env.DB.batch([env.DB.prepare('DELETE FROM hv_user_roles WHERE id=?').bind(id),env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE user_id=? AND role_id=?').bind(row.user_id,row.role_id)]);else await env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE id=?').bind(id).run();return json({ok:true});
+    const authError=requireRole(user,'master');if(authError)return authError;const id=decodeURIComponent(payRoleDelete[1]);const row=await env.DB.prepare('SELECT user_id,role_id FROM hv_user_roles WHERE id=?').bind(id).first();if(row){const userLockError=await adminEditLockError(env,user,'user',row.user_id);if(userLockError)return userLockError;const roleLockError=await adminEditLockError(env,user,'role',row.role_id);if(roleLockError)return roleLockError;await env.DB.batch([env.DB.prepare('DELETE FROM hv_user_roles WHERE id=?').bind(id),env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE user_id=? AND role_id=?').bind(row.user_id,row.role_id)]);}else await env.DB.prepare('DELETE FROM harex_user_pay_roles WHERE id=?').bind(id).run();return json({ok:true});
   }
   if(path==='/api/harex/whatsapp-list'&&method==='GET'){
     const authError=requireRole(user,'master');if(authError)return authError;

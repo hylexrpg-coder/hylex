@@ -1,0 +1,28 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const server=fs.readFileSync('src/index.js','utf8');
+const match=server.match(/function worldGenerateCrossBorderPopulations\(seed,mapId,land,createdBy='',raceCatalog=\[\],context=\{\}\)\{[\s\S]*?\n\}/);
+assert(match,'cross-border population generator must exist');
+const stubs=`
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const worldModuleSeed=(seed,module,scope)=>seed+'|'+module+'|'+scope;
+const worldSeedRandom=()=>()=>0.1;
+const worldRandomPointInPolygon=()=>({x:.45,y:.5});
+let uidCounter=0;const uid=()=>String(++uidCounter);
+`;
+const generate=new Function(stubs+match[0]+';return worldGenerateCrossBorderPopulations;')();
+const groups=generate('seed','continent',{name:'Asterion',polygon:[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}],territories:[{name:'Norte'},{name:'Sul'}]},'master',[{race:'Elfo',name:'Elfos Errantes'}],{biomes:[{family:'natural',climate_class:'Cfb'}]});
+assert.equal(groups.length,1);
+const group=groups[0];
+assert.equal(group.map_id,'continent');
+assert.equal(group.region_id,null,'transregional peoples must not be assigned to one country');
+assert.equal(group.civilization_id,null,'transregional peoples must not require a civilization');
+assert.equal(group.race,'Elfo');
+assert.equal(group.subrace,'Elfos Errantes');
+assert(['nomadic','seasonal','diaspora','isolated','indigenous'].includes(group.distribution_type));
+assert.equal(group.share_percent,0,'a cross-border group must not distort a single territory resident percentage');
+assert(group.influence_radius>.02&&group.influence_radius<=.2);
+assert.equal(group.x,.45);assert.equal(group.y,.5);
+assert(server.includes("worldModuleSeed(seed,'peoples',String(land.name||mapId)+':transregional')"),'transregional peoples must have their own scoped seed');
+console.log('world-cross-border-populations: peoples can exist across territories without political ownership.');
