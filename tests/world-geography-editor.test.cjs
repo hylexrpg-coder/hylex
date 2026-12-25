@@ -48,7 +48,7 @@ assert(app.includes('geometryEditor.dragVertexIndex!==null'), 'existing vertices
 assert(app.includes('data-world-geometry-remove-vertex'), 'editor must allow removing a selected vertex');
 assert(app.includes('geometryEditor.selectedVertexIndex===geometryEditor.points.indexOf(p)'), 'selected vertex must be visually distinguished');
 
-assert(app.includes('const geometryTargetOptions=config.canSeeHidden?'), 'editor target choices must be evaluated before rendering the panel');
+assert(app.includes('const geometryTargetOptions=config.canSeeHidden&&!config.readOnly?'), 'editor target choices must be evaluated before rendering the panel');
 assert(app.includes('<select data-world-geometry-target>${geometryTargetOptions}</select>'), 'editor panel must render the computed target choices');
 
 assert(app.includes('continentBoundary:boundary||[]'), 'explorer must carry the selected continent boundary separately from fallback land polygons');
@@ -64,10 +64,10 @@ assert(server.includes('function worldPolygonContainedBy(polygon,boundary)'), 't
 assert(server.includes('worldPolygonContainedBy(polygon,boundary)'), 'automatic territory generation must respect concave continent boundaries');
 assert(server.includes("const lockError=await adminEditLockError(env,user,'world_map',parentId)"), 'creating submaps must respect parent map edit locks');
 assert(server.includes('worldPolygonInteriorsOverlap(regionData.generator.boundary,siblingBoundary)'), 'sibling continent boundaries must not overlap');
-assert(server.includes('territoryRows=await env.DB.prepare'), 'continent boundary edits must inspect existing territories');
+assert(server.includes("SELECT id,name,polygon_json FROM world_map_regions WHERE map_id=?"), 'continent boundary edits must inspect existing territories');
 assert(server.includes('worldPolygonContainedBy(territoryPolygon,boundary)'), 'continent boundary edits must preserve containment of existing territories');
 assert(server.includes('world_region_deleted'), 'territory deletion must be audited');
 
 assert(server.includes('O território precisa permanecer dentro do contorno do continente.'), 'manual territory edits must remain inside the continent');
 
-assert(server.includes('return true;\n}\nfunction worldClipHalfPlane'), 'containment helper must finish after sampling polygon edges');
+assert(server.includes('return true;\n}\nfunction worldPointOnPolygonBoundary'), 'containment helper must finish after sampling polygon edges');

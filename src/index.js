@@ -926,7 +926,14 @@ function cookieHeader(value, maxAge) {
   return `${COOKIE_NAME}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
 async function bodyJson(request) {
-  try { return await request.json(); } catch { return null; }
+  try {
+    if (request.headers.get('x-hylex-content-encoding') === 'gzip') {
+      if (typeof DecompressionStream !== 'function' || !request.body) return null;
+      const decompressed = request.body.pipeThrough(new DecompressionStream('gzip'));
+      return await new Response(decompressed).json();
+    }
+    return await request.json();
+  } catch { return null; }
 }
 async function getAuth(request, env) {
   const token = cookieValue(request, COOKIE_NAME);
@@ -989,6 +996,7 @@ async function worldMapIdForAdminMutation(env,path,data={}) {
   const supplied=safeText(data?.map_id,80);
   const mapMatch=path.match(/^\/api\/world\/maps\/([^/]+)$/);
   if(mapMatch)return decodeURIComponent(mapMatch[1]);
+  if(path==='\/api\/world\/biomes\/generate')return supplied||null;
   const specs=[
     [/^\/api\/world\/biomes\/([^/]+)$/, 'world_map_biomes'],
     [/^\/api\/world\/populations\/([^/]+)$/, 'world_population_regions'],

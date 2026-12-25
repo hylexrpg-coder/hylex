@@ -45,11 +45,11 @@ const revisedPeopleScopedSeed=server.withRevisions({peoples:1},()=>server.worldM
 assert.notEqual(revisedPeopleScopedSeed,basePeopleScopedSeed,'lore generation must apply module revisions inside its generation scope');
 assert.equal(server.worldModuleSeed(root,'peoples','territory:alpha'),basePeopleScopedSeed,'lore module revision scope must be restored after generation');
 
-assert.deepEqual(serverManifest.modules.peoples.dependencies, ['territories','biomes'], 'peoples depend on geography and biomes');
-assert.deepEqual(serverManifest.modules.civilizations.dependencies, ['territories'], 'civilizations remain independent of optional people and settlement associations');
+assert.deepEqual(Array.from(serverManifest.modules.peoples.dependencies), ['territories','biomes'], 'peoples depend on geograph');
+assert.deepEqual(Array.from(serverManifest.modules.civilizations.dependencies), ['territories'], 'civilizations remain independent of optional people and settlement associations');
 
-assert.deepEqual(serverManifest.modules.cultures.dependencies, ['civilizations','peoples'], 'cultures can use optional civilization and people context');
-assert.deepEqual(serverManifest.modules.special_regions.dependencies, ['continents','biomes','climate','peoples','cultures'], 'special regions depend on geography, environment and lore layers');
+assert.deepEqual(Array.from(serverManifest.modules.cultures.dependencies), ['civilizations','peoples'], 'cultures can use optional civilization and people context');
+assert.deepEqual(Array.from(serverManifest.modules.special_regions.dependencies), ['continents','biomes','climate','peoples','cultures'], 'special regions depend on geography, environment and lore layers');
 
 assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed(root, 'geology', 'continent:alpha'), 'scoped modules must receive independent seeds');
 assert.notEqual(server.worldModuleSeed(root, 'geology'), server.worldModuleSeed('ANOTHER-ROOT', 'geology'), 'different root seeds must yield different module seeds');
@@ -73,7 +73,7 @@ for (const path of files) {
   assert(source.includes('moduleSeeds:worldBuildModuleSeedManifest(seed)'), path + ': generated payload must expose the module seed manifest');
 }
 const serverSource = fs.readFileSync('src/index.js', 'utf8');
-assert(serverSource.includes("worldModuleSeed(seed,'civilizations',territory.seed_scope||territory.name)"), 'initial civilization and lore generation must use a continent-scoped module seed');
+assert(serverSource.includes("worldModuleSeed(seed,'civilizations',scope)"), 'initial civilization and lore generation must use a continent-scoped module seed');
 assert(serverSource.includes("worldModuleSeed(seed,'settlements',scope)"), 'settlements must use their own independent seed');
 assert(serverSource.includes("worldModuleSeed(seed,'ecology',scope)"), 'ecology entities must use their own independent seed');
 assert(serverSource.includes("worldModuleSeed(seed,'discoveries',scope)"), 'discoveries must use their own independent seed');
@@ -90,7 +90,7 @@ const appDependenciesMatch=appSource.match(/const dependencies=\{([^;]+)\};/);
 assert(appDependenciesMatch,'UI module dependency map must exist');
 const appDependencies=new Function('return ({'+appDependenciesMatch[1]+'})')();
 assert.deepEqual(Object.keys(appDependencies).sort(),moduleKeys.slice().sort(),'UI must expose every server seed module');
-for(const key of moduleKeys)assert.deepEqual(appDependencies[key],serverManifest.modules[key].dependencies,'UI dependencies must match server manifest for '+key);
+for(const key of moduleKeys)assert.deepEqual(Array.from(appDependencies[key]),Array.from(serverManifest.modules[key].dependencies),'UI dependencies must match server manifest for '+key);
 
 for (const [key,label] of [['peoples','Povos e raças'],['civilizations','Civilizações'],['ecology','Ecologia'],['cultures','Culturas'],['discoveries','Descobertas']]) {
   assert(appSource.includes("['"+key+"','"+label+"']"), 'preview must expose independent regeneration for '+key);

@@ -19,8 +19,9 @@ assert(previewBlock.includes("status='pending'"), 'preview must be persisted as 
 assert(previewBlock.includes("datetime('now','+30 minutes')"), 'preview must expire');
 assert(previewBlock.includes('created_by=?'), 'preview update must be owner-scoped');
 assert(previewBlock.includes('worldBuildGenerationLorePreview'), 'preview must generate peoples, cultures, civilizations and special regions before approval');
-assert(previewBlock.includes('worldGenerateCrossBorderCulturalRegionsWithRevisions'), 'preview must include cultures that cross political borders');
-
+const lorePreviewBuilder=server.slice(server.indexOf('function worldBuildGenerationLorePreview('),server.indexOf('function worldGenerateTerritoryLoreWithRevisions('));
+assert(lorePreviewBuilder.includes('worldGenerateCrossBorderCulturalRegionsWithRevisions'), 'preview must include cultures that cross political borders');
+assert(previewBlock.includes('worldBuildGenerationLorePreview'), 'preview route must invoke the lore preview builder');
 assert(previewBlock.includes('preview.lorePreview='), 'preview response must carry the generated lore layers');
 assert(previewBlock.includes('lore_hash:loreHash'), 'preview must bind its lore output to the approval record');
 assert(server.includes('function worldGenerationLoreFingerprint(lore={})'), 'preview/approval lore fingerprint must be deterministic and explicit');
