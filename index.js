@@ -926,7 +926,14 @@ function cookieHeader(value, maxAge) {
   return `${COOKIE_NAME}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
 async function bodyJson(request) {
-  try { return await request.json(); } catch { return null; }
+  try {
+    if (request.headers.get('x-hylex-content-encoding') === 'gzip') {
+      if (typeof DecompressionStream !== 'function' || !request.body) return null;
+      const decompressed = request.body.pipeThrough(new DecompressionStream('gzip'));
+      return await new Response(decompressed).json();
+    }
+    return await request.json();
+  } catch { return null; }
 }
 async function getAuth(request, env) {
   const token = cookieValue(request, COOKIE_NAME);
@@ -989,6 +996,7 @@ async function worldMapIdForAdminMutation(env,path,data={}) {
   const supplied=safeText(data?.map_id,80);
   const mapMatch=path.match(/^\/api\/world\/maps\/([^/]+)$/);
   if(mapMatch)return decodeURIComponent(mapMatch[1]);
+  if(path==='\/api\/world\/biomes\/generate')return supplied||null;
   const specs=[
     [/^\/api\/world\/biomes\/([^/]+)$/, 'world_map_biomes'],
     [/^\/api\/world\/populations\/([^/]+)$/, 'world_population_regions'],
@@ -2754,7 +2762,10 @@ async function api(request, env) {
     await env.DB.prepare("UPDATE world_generation_previews SET status='expired',updated_at=datetime('now') WHERE status='pending' AND expires_at<=datetime('now')").run();
     const d=await bodyJson(request)||{};
     if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador antes da validação. Abra o gerador atualizado e tente novamente.',400);
-    const generationHash=await sha256(stableAdminJson(d.precomputedGeneration));
+    // O payload foi serializado pelo cliente em ordem determinística. Ordenar
+    // recursivamente cada chave aqui duplicava trabalho sobre rasters e centenas
+    // de milhares de pontos, excedendo o orçamento de CPU do Worker.
+    const generationHash=await sha256(JSON.stringify(d.precomputedGeneration));
     const preview=generateHylexWorld(d),seed=preview.seed,revisions=worldNormalizeModuleSeedRevisions(d.module_seed_revisions);
     const raceCatalogRows=await env.DB.prepare('SELECT race,name FROM race_subraces WHERE is_active=1 ORDER BY race,sort_order,name').all(),raceCatalog=raceCatalogRows.results||[];
     preview.lorePreview=worldBuildGenerationLorePreview(preview,'preview:'+seed,user.id,raceCatalog,revisions);
@@ -2789,7 +2800,7 @@ async function api(request, env) {
     if(!previewId)return fail('Gere e aprove uma prévia antes de criar o mundo.',409);
     const pending=await env.DB.prepare("SELECT id,generation_hash,config_json,status,expires_at FROM world_generation_previews WHERE id=? AND created_by=? AND expires_at>datetime('now')").bind(previewId,user.id).first();
     if(!pending||pending.status!=='pending')return fail('A prévia expirou, foi descartada ou já foi utilizada. Gere uma nova prévia.',409);
-    const submittedHash=await sha256(stableAdminJson(d.precomputedGeneration));
+    const submittedHash=await sha256(JSON.stringify(d.precomputedGeneration));
     if(submittedHash!==pending.generation_hash)return fail('Os dados preparados não correspondem à prévia aprovada. Gere a prévia novamente antes de salvar.',409);
     const generated=generateHylexWorld(d);
     const approvalConfig={name:safeText(d.name,100),seed:generated.seed,scale:generated.scale,geography:generated.geography,density:generated.density,biome_mix:generated.biomeMix,extent_value:d.extent_value??'',extent_unit:d.extent_unit||'',module_seed_revisions:worldNormalizeModuleSeedRevisions(d.module_seed_revisions)};
