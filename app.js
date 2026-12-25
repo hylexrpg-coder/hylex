@@ -25,6 +25,14 @@ async function api(path, options = {}) {
     if (options.body && typeof options.body !== 'string' && !isFormData) {
       opts.headers['content-type'] = 'application/json';
       opts.body = JSON.stringify(options.body);
+      const compressWorldRequest = ['/api/world/generator/preview', '/api/world/generator'].includes(path)
+        && Boolean(options.body.precomputedGeneration);
+      if (compressWorldRequest) {
+        if (typeof CompressionStream !== 'function') throw new Error('Este navegador não oferece compressão GZIP.');
+        const compressedStream = new Blob([opts.body]).stream().pipeThrough(new CompressionStream('gzip'));
+        opts.body = await new Response(compressedStream).arrayBuffer();
+        opts.headers['x-hylex-content-encoding'] = 'gzip';
+      }
     }
     const response = await fetch(path, opts);
     const data = await response.json().catch(() => ({}));
@@ -997,8 +1005,11 @@ function worldMapExplorerMarkup(map,landRegions=[],overlayRegions=[],markers=[],
       <div class="world-explorer-control-group" role="toolbar" aria-label="Controles do mapa">
         <button type="button" class="world-control-btn active" data-world-view-mode="map" title="Mapa plano">${icon('map',15)} <span>Mapa</span></button>
         <button type="button" class="world-control-btn" data-world-globe-toggle title="Abrir globo tridimensional">${icon('globe',15)} <span>Globo 3D</span></button>
-        <button type="button" class="world-control-btn active" data-world-population-toggle title="Mostrar ou ocultar distribuição de povos">${icon('users',15)} <span>Povos</span></button>
-        <button type="button" class="world-control-btn active" data-world-special-toggle title="Mostrar ou ocultar regiões especiais">${icon('sparkles',15)} <span>Especiais</span></button>
+        <button type="button" class="world-control-btn" data-world-population-toggle title="Mostrar ou ocultar distribuição de povos">${icon('users',15)} <span>Povos</span></button>
+        <button type="button" class="world-control-btn active" data-world-biome-toggle title="Mostrar ou ocultar biomas">${icon('layers',15)} <span>Biomas</span></button>
+        <button type="button" class="world-control-btn" data-world-culture-toggle title="Mostrar ou ocultar culturas">${icon('users',15)} <span>Culturas</span></button>
+        <button type="button" class="world-control-btn active" data-world-region-toggle title="Mostrar ou ocultar territórios">${icon('map',15)} <span>Territórios</span></button>
+        <button type="button" class="world-control-btn" data-world-special-toggle title="Mostrar ou ocultar regiões especiais">${icon('sparkles',15)} <span>Especiais</span></button>
         <label class="world-climate-control"><span>Clima</span><select class="world-control-btn world-control-select" data-world-climate-layer aria-label="Camada climática" ${physical?.climateModel==='planetary-climate-v2'?'':'disabled'}><option value="off">Desativado</option><option value="temperature">Temperatura anual</option><option value="spring">Primavera</option><option value="summer">Verão</option><option value="autumn">Outono</option><option value="winter">Inverno</option><option value="precipitation">Precipitação</option><option value="moisture">Umidade</option><option value="wind">Ventos</option><option value="currents">Correntes oceânicas</option></select></label>
         <span class="world-control-separator"></span>
         <button type="button" class="world-control-btn square" data-world-zoom="out" aria-label="Diminuir zoom">−</button>
@@ -1155,7 +1166,7 @@ function initWorldMapExplorer(root=document){
   const detailLabel=explorer.querySelector('#world-detail-state'),progressLabel=explorer.querySelector('#world-map-detail-progress'),zoomLabel=explorer.querySelector('#world-zoom-label');
   const features=worldMapGenerateFeatures(config),geo=worldMapFeatureGeo(config),coasts=(config.landPolygons||[]).map((p,i)=>worldMapCoast(p,worldSeedNumber(config.seed)+i*91));
   const baseRegions=worldMapDetailParents(config.regions||[],config.majorRegions||[]);
-  const view={zoom:1,panX:0,panY:0,mode:'map',showPopulations:true,showSpecialRegions:true,climateLayer:'off',rotation:[0,-8],globeScale:1,pointers:new Map(),drag:null,pinch:null,ignoreClick:false,dpr:1,width:0,height:0,fit:1,texture:null,textureBounds:null,textureStage:-1,buildingStage:-1,textureJob:0,textureTimer:0,lastRender:0,detail:{stage:1,target:1,busy:false,states:[],districts:[],localities:[],streets:[],buildings:[],urbanKey:''}};
+  const view={zoom:1,panX:0,panY:0,mode:'map',showPopulations:false,showBiomes:true,showCultures:false,showRegions:true,showSpecialRegions:false,climateLayer:'off',rotation:[0,-8],globeScale:1,pointers:new Map(),drag:null,pinch:null,ignoreClick:false,dpr:1,width:0,height:0,fit:1,texture:null,textureBounds:null,textureStage:-1,buildingStage:-1,textureJob:0,textureTimer:0,lastRender:0,detail:{stage:1,target:1,busy:false,states:[],districts:[],localities:[],streets:[],buildings:[],urbanKey:''}};
   let destroyed=false,resizeObserver=null,globeModeRequest=0;
   let globe3D=null,globe3DLoading=null,orbitVelocity={x:0,y:0},orbitFrame=0,orbitLastTime=0;
   const geometryEditor={active:false,pointerId:null,dragVertexIndex:null,selectedVertexIndex:null,points:[],target:'new-region'};
@@ -1285,12 +1296,13 @@ function initWorldMapExplorer(root=document){
         overlayContext.globalAlpha=.88;overlayContext.strokeStyle=color;overlayContext.lineWidth=3;overlayContext.setLineDash([10,7]);overlayContext.stroke();overlayContext.setLineDash([]);
       }
     }
-    for(const culture of config.culturalRegions||[]){
+    if(view.showCultures)for(const culture of config.culturalRegions||[]){
       if(!config.canSeeHidden&&['hidden','secret'].includes(culture.visibility))continue;
       if(!pathPoly(culture.polygon))continue;
       overlayContext.globalAlpha=.16;overlayContext.fillStyle='#b58bd8';overlayContext.fill();
       overlayContext.globalAlpha=.82;overlayContext.strokeStyle='#d6b8ef';overlayContext.lineWidth=2.5;overlayContext.setLineDash([8,7]);overlayContext.stroke();overlayContext.setLineDash([]);
     }
+    if(view.showBiomes)for(const biome of config.biomes||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(biome.visibility))continue;if(!pathPoly(biome.polygon))continue;overlayContext.globalAlpha=.19;overlayContext.fillStyle=biome.color||'#6f8b6c';overlayContext.fill();overlayContext.globalAlpha=.72;overlayContext.strokeStyle=biome.color||'#a8c49a';overlayContext.lineWidth=1.2;overlayContext.stroke();}
     if(view.showPopulations){
       for(const pop of config.populationRegions||[]){
         if(!config.canSeeHidden&&['hidden','secret'].includes(pop.visibility))continue;
@@ -1320,9 +1332,9 @@ function initWorldMapExplorer(root=document){
     const d=view.dpr;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,view.width,view.height);const t=mapTransform(),screenScale=Math.max(.1,t.scale);ctx.setTransform(d*t.scale,0,0,d*t.scale,d*t.left,d*t.top);drawOcean(ctx);const climate=climateRaster();if(climate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(climate,0,0,1000,560);ctx.restore();}
     ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');
     drawFallbackLand(ctx,screenScale);if(view.texture&&view.textureBounds){const b=view.textureBounds;ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);}const landClimate=climateRaster();if(landClimate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(landClimate,0,0,1000,560);ctx.restore();}
-    for(const biome of config.biomes||[]){ctx.beginPath();worldMapTracePolygon(ctx,biome.polygon);ctx.fillStyle=biome.color||'#6f8b6c';ctx.globalAlpha=biome.visibility==='secret'?.12:.17;ctx.fill();ctx.globalAlpha=1;}
+    if(view.showBiomes)for(const biome of config.biomes||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(biome.visibility))continue;ctx.beginPath();worldMapTracePolygon(ctx,biome.polygon);ctx.fillStyle=biome.color||'#6f8b6c';ctx.globalAlpha=.14;ctx.fill();ctx.globalAlpha=1;}
     if(view.showSpecialRegions){for(const special of config.specialRegions||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(special.visibility))continue;const palette={cursed:'#8f4b9e',divine:'#e8c86c',demonic:'#c34e54',spatial_distortion:'#55b7c8',dimensional_overlap:'#8a78d6',forbidden:'#d77d42',temporal:'#7b9dd1',sacred:'#e6d7a2',corrupted:'#7f9b4f',physical_law:'#d2a15f',anomaly:'#b56ac2',other:'#a58bba'};ctx.beginPath();worldMapTracePolygon(ctx,special.polygon);ctx.fillStyle=palette[special.type]||palette.other;ctx.globalAlpha=special.visibility==='hinted'?.07:.16+Math.min(.12,special.intensity/500);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=palette[special.type]||palette.other;ctx.lineWidth=(1.5+special.intensity/50)/screenScale;ctx.setLineDash([8/screenScale,4/screenScale]);ctx.stroke();ctx.setLineDash([]);if(view.zoom>=2.4){const c=special.polygon.reduce((v,p)=>({x:v.x+p.x/special.polygon.length,y:v.y+p.y/special.polygon.length}),{x:0,y:0});ctx.font=`${10/screenScale}px system-ui`;ctx.textAlign='center';ctx.lineWidth=2.8/screenScale;ctx.strokeStyle='rgba(5,13,20,.9)';ctx.fillStyle='#fff0d5';ctx.strokeText(special.name,c.x*1000,c.y*560);ctx.fillText(special.name,c.x*1000,c.y*560);}}}
-    for(const culture of config.culturalRegions||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(culture.visibility))continue;ctx.beginPath();worldMapTracePolygon(ctx,culture.polygon);ctx.fillStyle='#b58bd8';ctx.globalAlpha=culture.visibility==='hinted'?.055:.095;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(208,174,238,.72)';ctx.lineWidth=1.1/screenScale;ctx.setLineDash([7/screenScale,5/screenScale]);ctx.stroke();ctx.setLineDash([]);}
+    if(view.showCultures)for(const culture of config.culturalRegions||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(culture.visibility))continue;ctx.beginPath();worldMapTracePolygon(ctx,culture.polygon);ctx.fillStyle='#b58bd8';ctx.globalAlpha=culture.visibility==='hinted'?.055:.095;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(208,174,238,.72)';ctx.lineWidth=1.1/screenScale;ctx.setLineDash([7/screenScale,5/screenScale]);ctx.stroke();ctx.setLineDash([]);}
     const z=view.zoom;
     if(z>=1.08){for(const lake of features.lakes){ctx.beginPath();ctx.ellipse(lake.x*1000,lake.y*560,lake.rx*1000,lake.ry*560,-.2,0,Math.PI*2);ctx.fillStyle='#3a8290';ctx.fill();ctx.strokeStyle='#9fc8c3';ctx.lineWidth=.65/screenScale;ctx.stroke();}}
     if(z>=1.02){for(const river of features.rivers){ctx.beginPath();river.points.forEach((p,i)=>i?ctx.lineTo(p.x*1000,p.y*560):ctx.moveTo(p.x*1000,p.y*560));ctx.strokeStyle='#2f7489';ctx.lineWidth=(river.width+1.3)/screenScale;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();ctx.strokeStyle='#8ac6ca';ctx.lineWidth=(river.width*.72)/screenScale;ctx.stroke();}}
@@ -1331,8 +1343,8 @@ function initWorldMapExplorer(root=document){
     ctx.restore();
     // A divisão administrativa é progressiva: países, estados, distritos e assentamentos.
     const drawRegionSet=(items,stroke,fill,lineWidth,dash,labelAt,labelColor='#f5edcf')=>{ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');for(const r of items||[]){if(!r.polygon?.length)continue;ctx.beginPath();worldMapTracePolygon(ctx,r.polygon);ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=lineWidth/screenScale;ctx.setLineDash(dash.map(v=>v/screenScale));ctx.stroke();ctx.setLineDash([]);if(z>=labelAt){const c=r.labelPoint||r.polygon.reduce((a,v)=>({x:a.x+v.x/r.polygon.length,y:a.y+v.y/r.polygon.length}),{x:0,y:0});if(pointOnLand(c)){ctx.font=`${11/screenScale}px system-ui`;ctx.textAlign='center';ctx.lineWidth=2.8/screenScale;ctx.strokeStyle='rgba(5,13,20,.88)';ctx.fillStyle=labelColor;ctx.strokeText(r.name,c.x*1000,c.y*560);ctx.fillText(r.name,c.x*1000,c.y*560);}}}ctx.restore();};
-    if(z>=1.08)drawRegionSet(config.majorRegions||[],'rgba(224,224,195,.42)','rgba(231,213,167,.008)',.62,[2,4],1.42,'#f2e4bd');
-    if(z>=1.55){drawRegionSet(config.regions?.length?config.regions:[], 'rgba(244,229,189,.78)','rgba(231,213,167,.025)',z>4?.65:1.05,[5,4],2.15);}
+    if(view.showRegions&&z>=1.08)drawRegionSet(config.majorRegions||[],'rgba(224,224,195,.42)','rgba(231,213,167,.008)',.62,[2,4],1.42,'#f2e4bd');
+    if(view.showRegions&&z>=1.55){drawRegionSet(config.regions?.length?config.regions:[], 'rgba(244,229,189,.78)','rgba(231,213,167,.025)',z>4?.65:1.05,[5,4],2.15);}
     if(view.detail.stage>=2&&z>=3.1)drawRegionSet(view.detail.states,'rgba(246,216,153,.82)','rgba(234,196,121,.035)',.9,[4,3],5.0,'#fff0c8');
     if(view.detail.stage>=3&&z>=7.2)drawRegionSet(view.detail.districts,'rgba(194,225,211,.76)','rgba(144,195,177,.035)',.7,[2,3],10.5,'#d9f2e7');
     if(z>=3.2){ctx.save();ctx.strokeStyle='rgba(218,190,132,.8)';ctx.lineWidth=.9/screenScale;ctx.setLineDash([3/screenScale,2/screenScale]);for(const road of features.roads){ctx.beginPath();ctx.moveTo(road.a.x*1000,road.a.y*560);ctx.quadraticCurveTo((road.a.x+road.b.x)*500+18/screenScale,(road.a.y+road.b.y)*280-10/screenScale,road.b.x*1000,road.b.y*560);ctx.stroke();}ctx.restore();}
@@ -1448,6 +1460,9 @@ function initWorldMapExplorer(root=document){
   explorer.querySelectorAll('[data-world-view-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.worldViewMode)));
   explorer.querySelector('[data-world-globe-toggle]')?.addEventListener('click',()=>setMode(view.mode==='globe'?'map':'globe'));
   explorer.querySelector('[data-world-population-toggle]')?.addEventListener('click',event=>{view.showPopulations=!view.showPopulations;event.currentTarget.classList.toggle('active',view.showPopulations);refreshGlobeOverlayTexture();render();});
+  explorer.querySelector('[data-world-biome-toggle]')?.addEventListener('click',event=>{view.showBiomes=!view.showBiomes;event.currentTarget.classList.toggle('active',view.showBiomes);refreshGlobeOverlayTexture();render();});
+  explorer.querySelector('[data-world-culture-toggle]')?.addEventListener('click',event=>{view.showCultures=!view.showCultures;event.currentTarget.classList.toggle('active',view.showCultures);refreshGlobeOverlayTexture();render();});
+  explorer.querySelector('[data-world-region-toggle]')?.addEventListener('click',event=>{view.showRegions=!view.showRegions;event.currentTarget.classList.toggle('active',view.showRegions);render();});
   explorer.querySelector('[data-world-special-toggle]')?.addEventListener('click',event=>{view.showSpecialRegions=!view.showSpecialRegions;event.currentTarget.classList.toggle('active',view.showSpecialRegions);refreshGlobeOverlayTexture();render();});
   explorer.querySelector('[data-world-climate-layer]')?.addEventListener('change',event=>{view.climateLayer=event.currentTarget.value;updateClimateLegend();const label=climateLayerLabel();status(label,view.climateLayer==='off'?'Camadas climáticas desativadas.':'Camada climática ativa: '+label.toLowerCase()+'.');refreshGlobeOverlayTexture();render();});
   explorer.querySelector('[data-world-fullscreen]')?.addEventListener('click',toggleFullscreen);
