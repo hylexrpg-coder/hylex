@@ -1,6 +1,38 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const zlib = require('node:zlib');
+
+async function testJsonRequestDecoding() {
+  const bodyJsonStart = serverSource.indexOf('async function bodyJson(request) {');
+  const bodyJsonEnd = serverSource.indexOf('\nasync function getAuth(', bodyJsonStart);
+  assert(bodyJsonStart >= 0 && bodyJsonEnd > bodyJsonStart, 'Worker JSON request decoder should exist');
+
+  const decoderContext = { DecompressionStream, Response };
+  vm.createContext(decoderContext);
+  vm.runInContext(serverSource.slice(bodyJsonStart, bodyJsonEnd), decoderContext);
+  const expected = { route: '/api/world/generator/preview', generation: { seed: 'gzip-round-trip', values: [1, 2, 3] } };
+  const compressed = zlib.gzipSync(Buffer.from(JSON.stringify(expected)));
+  const gzipRequest = new Request('https://hylex.test/api/world/generator/preview', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-hylex-content-encoding': 'gzip' },
+    body: compressed
+  });
+  assert.deepStrictEqual(await decoderContext.bodyJson(gzipRequest), expected, 'Worker should restore the exact JSON from gzip bytes');
+
+  const plainRequest = new Request('https://hylex.test/api/world/generator/preview', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(expected)
+  });
+  assert.deepStrictEqual(await decoderContext.bodyJson(plainRequest), expected, 'Worker should keep accepting uncompressed JSON');
+
+  const invalidRequest = new Request('https://hylex.test/api/world/generator/preview', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-hylex-content-encoding': 'gzip' },
+    body: Buffer.from('not a gzip payload')
+  });
+  assert.equal(await decoderContext.bodyJson(invalidRequest), null, 'Worker should reject invalid gzip safely');
+  console.log('GZIP request decoder: round-trip, plain JSON and invalid payload passed.');
+}
 
 const serverSource = fs.readFileSync('src/index.js', 'utf8');
 const serverStart = serverSource.indexOf('function worldSeedRandom(');
@@ -53,6 +85,16 @@ for (const density of ['compact', 'standard', 'vast']) {
   const result = generatedMessage.result;
   const workerPayloadBytes = Buffer.byteLength(JSON.stringify(result));
 
+console.log(`${density} - TOTAL: ${workerPayloadBytes} bytes`);
+console.log('MAIORES CAMPOS:', Object.entries(result)
+  .map(([key, value]) => [key, Buffer.byteLength(JSON.stringify(value))])
+  .sort((a, b) => b[1] - a[1])
+  .slice(0, 10));
+console.log('PHYSICAL:', Object.entries(result.physical || {})
+  .map(([key, value]) => [key, Buffer.byteLength(JSON.stringify(value))])
+  .sort((a, b) => b[1] - a[1])
+  .slice(0, 10));
+  
   const expected = server.generateHylexWorld(payload);
   assert.equal(result.moduleSeeds?.version, 1, `${density}: worker returns the module seed manifest`);
   assert.equal(result.moduleSeeds?.root_seed, payload.seed, `${density}: manifest preserves the root seed`);
@@ -118,7 +160,12 @@ for (const density of ['compact', 'standard', 'vast']) {
   assert.equal(accepted.summary.territories, result.summary.territories);
   assert.equal(accepted.summary.riverSegments, result.summary.riverSegments);
   assert(accepted.physicalFeatures.rivers.length > 0, `${density}: server reconstructs physical feature indexes`);
-  assert(workerPayloadBytes < 900_000, `${density}: prepared generation should remain practical for API submission`);
+  const compressedPayload = zlib.gzipSync(Buffer.from(JSON.stringify(result)));
+  const compressedPayloadBytes = compressedPayload.byteLength;
+  const restoredPayload = JSON.parse(zlib.gunzipSync(compressedPayload).toString('utf8'));
+  assert.deepStrictEqual(restoredPayload, JSON.parse(JSON.stringify(result)), `${density}: gzip transport must preserve the complete prepared generation`);
+  console.log(`${density} - GZIP: ${compressedPayloadBytes} bytes`);
+  assert(compressedPayloadBytes < 900_000, `${density}: compressed generation should remain practical for API submission`);
 
   assert.throws(
     () => server.generateHylexWorld({ ...payload, seed: `${payload.seed}-wrong`, precomputedGeneration: result }),
@@ -197,9 +244,14 @@ for (const geography of ['islands', 'supercontinent']) {
   }
 }
 
-console.log('Hylex World Engine Worker tests passed: full-generation parity in 3 resolutions, 8 progress stages, climate/biome rasters and patches, server payload validation, island and supercontinent modes.');
+testJsonRequestDecoding().then(() => {
+  console.log('Hylex World Engine Worker tests passed: full-generation parity in 3 resolutions, 8 progress stages, climate/biome rasters and patches, server payload validation, island and supercontinent modes.');
+}).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
 
 assert(serverSource.includes("if(!d.precomputedGeneration)return fail('A geração planetária deve ser preparada no navegador"), 'API preview/save must require the prepared browser-worker payload');
-assert(serverSource.includes("algorithm:'HYLEX-WORLD-ENGINE-11'"), 'saved world metadata should identify generator version 11');
+assert(serverSource.includes("algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS'"), 'saved world metadata should identify generator version 11');
 assert(!serverSource.includes('worldMakeOrganicLandmass') && !serverSource.includes('worldGenerateLandLayout'), 'the obsolete radial splash generator must be removed');
 console.log('Hylex World Engine API guard passed: prepared browser payload required and legacy radial generator removed.');
