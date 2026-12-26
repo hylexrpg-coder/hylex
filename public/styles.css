@@ -1657,12 +1657,6 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .world-engine-progress-track>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--hylex-accent),#4cc6a0);transition:width .22s ease}
 .world-engine-progress>small{color:var(--muted);line-height:1.5}
 
-/* Hylex Maps — Three.js real 3D globe layer */
-.world-map-stage{position:relative;isolation:isolate}.world-map-stage .world-globe-webgl{position:absolute;inset:0;width:100%;height:100%;display:none;z-index:1;outline:none}.world-map-stage #world-map-canvas{position:relative;z-index:2;background:transparent}.world-map-stage #world-map-canvas[style*="opacity: 0"]{background:transparent}
-
-/* Hylex Maps — Three.js real 3D globe layer */
-.world-map-stage{position:relative;isolation:isolate}.world-map-stage .world-globe-webgl{position:absolute;inset:0;width:100%;height:100%;display:none;z-index:1;outline:none}.world-map-stage #world-map-canvas{position:relative;z-index:2;background:transparent}.world-map-stage #world-map-canvas[style*="opacity: 0"]{background:transparent}
-
 /* Hylex Maps — climate layer controls */
 .world-climate-control{display:inline-flex;align-items:center;gap:5px;color:#a9c7d1;font-size:10px;font-weight:800;letter-spacing:.35px}
 .world-control-select{max-width:174px;min-width:126px;padding-right:24px;color:#e5f0f2;appearance:auto}
