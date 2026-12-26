@@ -290,13 +290,51 @@ function worldV8Noise(v,waves){let n=0;for(const w of waves)n+=Math.sin(v.x*w.x+
 function worldV8Heap(){const data=[];return{push(item){let i=data.length;data.push(item);while(i){const p=(i-1)>>1;if(data[p].value<=item.value)break;data[i]=data[p];i=p;}data[i]=item;},pop(){if(!data.length)return null;const root=data[0],last=data.pop();if(data.length){let i=0;while(true){let l=i*2+1,r=l+1;if(l>=data.length)break;let c=r<data.length&&data[r].value<data[l].value?r:l;if(data[c].value>=last.value)break;data[i]=data[c];i=c;}data[i]=last;}return root;},get length(){return data.length;}};}
 function worldV8SmoothRing(points){if(points.length<8)return points;let out=[];for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length];out.push({x:a.x*.75+b.x*.25,y:a.y*.75+b.y*.25},{x:a.x*.25+b.x*.75,y:a.y*.25+b.y*.75});}return out;}
 function worldV8ComponentPolygon(cells,mask,w,h){
-  const edges=[],key=(x,y)=>`${x},${y}`;
-  for(const index of cells){const x=index%w,y=Math.floor(index/w);if(y===0||!mask[index-w])edges.push({a:[x,y],b:[x+1,y]});if(x===w-1||!mask[index+1])edges.push({a:[x+1,y],b:[x+1,y+1]});if(y===h-1||!mask[index+w])edges.push({a:[x+1,y+1],b:[x,y+1]});if(x===0||!mask[index-1])edges.push({a:[x,y+1],b:[x,y]});}
-  const outgoing=new Map();edges.forEach((e,i)=>{const k=key(...e.a);if(!outgoing.has(k))outgoing.set(k,[]);outgoing.get(k).push(i);});const used=new Uint8Array(edges.length),loops=[];
-  for(let first=0;first<edges.length;first++){if(used[first])continue;const loop=[];let edge=first,guard=0,start=key(...edges[first].a);while(edge>=0&&!used[edge]&&guard++<edges.length+5){used[edge]=1;const e=edges[edge];loop.push({x:e.a[0]/w,y:e.a[1]/h});const end=key(...e.b);if(end===start)break;const options=(outgoing.get(end)||[]).filter(i=>!used[i]);if(!options.length){edge=-1;break;}edge=options[0];}
-    if(loop.length>=3){let reduced=loop.filter((p,i)=>{const a=loop[(i+loop.length-1)%loop.length],b=loop[(i+1)%loop.length];return Math.abs((p.x-a.x)*(b.y-p.y)-(p.y-a.y)*(b.x-p.x))>1e-10;});if(reduced.length>=3){const area=Math.abs(worldPolygonArea(reduced));loops.push({polygon:reduced,area});}}
+  if(!Array.isArray(cells)||!cells.length||!mask||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1)return[];
+  const edges=[],key=(x,y)=>y*w+x;
+  for(const index of cells){
+    const x=index%w,y=Math.floor(index/w);
+    if(y===0||!mask[index-w])edges.push({a:[x,y],b:[x+1,y]});
+    if(x===w-1||!mask[index+1])edges.push({a:[x+1,y],b:[x+1,y+1]});
+    if(y===h-1||!mask[index+w])edges.push({a:[x+1,y+1],b:[x,y+1]});
+    if(x===0||!mask[index-1])edges.push({a:[x,y+1],b:[x,y]});
   }
-  loops.sort((a,b)=>b.area-a.area);const polygon=loops[0]?.polygon||[];return polygon;
+  const outgoing=new Map();
+  edges.forEach((edge,index)=>{const vertex=key(...edge.a);if(!outgoing.has(vertex))outgoing.set(vertex,[]);outgoing.get(vertex).push(index);});
+  // Mantém a terra sempre à direita do percurso. Em vértices ambíguos
+  // (contato diagonal), prioriza curva à direita, reta, curva à esquerda.
+  const direction=edge=>edge.b[0]>edge.a[0]?0:edge.b[1]>edge.a[1]?1:edge.b[0]<edge.a[0]?2:3;
+  const turnRank=turn=>turn===1?0:turn===0?1:turn===3?2:3;
+  const used=new Uint8Array(edges.length),loops=[];
+  for(let first=0;first<edges.length;first++){
+    if(used[first])continue;
+    const loop=[],start=key(...edges[first].a);
+    let edgeIndex=first,closed=false,guard=0;
+    while(edgeIndex>=0&&!used[edgeIndex]&&guard++<=edges.length){
+      const edge=edges[edgeIndex];
+      used[edgeIndex]=1;
+      loop.push({x:edge.a[0]/w,y:edge.a[1]/h});
+      const end=key(...edge.b);
+      if(end===start){closed=true;break;}
+      const incoming=direction(edge);
+      const options=(outgoing.get(end)||[]).filter(index=>!used[index]);
+      if(!options.length)break;
+      options.sort((a,b)=>turnRank((direction(edges[a])-incoming+4)%4)-turnRank((direction(edges[b])-incoming+4)%4));
+      edgeIndex=options[0];
+    }
+    // Um contorno aberto não pode ser fechado artificialmente pelo Canvas:
+    // isso cria os grandes cortes retos que atravessam o oceano.
+    if(!closed||loop.length<3)continue;
+    const reduced=loop.filter((point,index)=>{
+      const previous=loop[(index+loop.length-1)%loop.length],next=loop[(index+1)%loop.length];
+      return Math.abs((point.x-previous.x)*(next.y-point.y)-(point.y-previous.y)*(next.x-point.x))>1e-10;
+    });
+    if(reduced.length<3)continue;
+    const area=Math.abs(worldPolygonArea(reduced));
+    if(area>1e-12)loops.push({polygon:reduced,area});
+  }
+  loops.sort((a,b)=>b.area-a.area);
+  return loops[0]?.polygon||[];
 }
 function worldV8Components(mask,w,h){const visited=new Uint8Array(mask.length),components=[];for(let start=0;start<mask.length;start++){if(!mask[start]||visited[start])continue;const cells=[],queue=[start];visited[start]=1;for(let q=0;q<queue.length;q++){const idx=queue[q],x=idx%w,y=Math.floor(idx/w);cells.push(idx);const ns=[];if(x>0)ns.push(idx-1);if(x<w-1)ns.push(idx+1);if(y>0)ns.push(idx-w);if(y<h-1)ns.push(idx+w);for(const n of ns)if(mask[n]&&!visited[n]){visited[n]=1;queue.push(n);}}components.push(cells);}return components.sort((a,b)=>b.length-a.length);}
 function worldV8PartitionTerritories(cells,w,h,count,seed,parentPolygon){
