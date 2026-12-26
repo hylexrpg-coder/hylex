@@ -1,3 +1,5 @@
+import './world-geography-contract.js';
+const worldGeoContract=globalThis.HylexWorldGeo;
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
 const state = { user: null, profile: null, preferences: {theme_key:'crimson',accent_color:'',ui_zoom:100}, page: 'dashboard', mode: localStorage.getItem('hylex.mode') === 'card' ? 'card' : 'scene', inventoryTargetCharacter: '', walletStatementUser: '', walletStatementPeriod: 'daily', walletStatementData: null, harexPayrollData: null, harexClosingData: null, academyUrl: '', bootstrapConfigured: false, mediaConfigured: false, schemaReady: null, missingTables: [], missingColumns: [], cardDetails: null, ruleFocus: null, ruleCategoryFocus: null, ruleEditId: null, ruleCategoryEditId: null, rulesCategories: [], canManageRules: false, players: [], characters: [], characterAbilities: [], inventoryItems: [], sceneList: [], rules: [], createdPlayerCredential: null, selectedPlayerId: '', playerDetailTab: 'profile', playerCardOwnershipId: '', playerDetail: null, raceSubraces: [], sceneProfileId: '', sceneProfileTab: 'profile', sceneItemDetailsId: '', inventoryItemDetailsId: '', showInventoryForm: false, showSceneCreateForm: false, showSubraceForm: false, showSecretForm: false, showCardCatalogForm: false, showCardOwnershipForm: false, showCardSkillSheetForm: false, showCardTreeForm:false, showCardTreeNodeForm:false, showCardTreeEdgeForm:false, selectedCardTreeId:'', petDetailsId: '', selectedWorldMapId:'', worldZoom:1, worldMarkerPicking:false, harexTargetPlayer:'', roleEditLockId:'', adminLocks:[] };
@@ -932,10 +934,12 @@ function worldMapNormalizePolygon(value){
     if(Array.isArray(point)){x=Number(point[0]);y=Number(point[1]);}
     else if(point&&typeof point==='object'){x=Number(point.x??point.longitude??point.lng??point.lon);y=Number(point.y??point.latitude??point.lat);}
     if(!Number.isFinite(x)||!Number.isFinite(y))continue;
-    if((x<0||x>1||y<0||y>1)&&x>=-180&&x<=180&&y>=-90&&y<=90){x=(x+180)/360;y=(90-y)/180;}
+    if((x<0||x>1||y<0||y>1)&&x>=-180&&x<=180&&y>=-90&&y<=90){const n=worldGeoContract.geoToNormalized(x,y);x=n.x;y=n.y;}
+    else { x=((x%1)+1)%1; }
+    if(y<0||y>1)continue;
     points.push({x,y});
   }
-  return points.length>=3?points:[];
+  try{return worldGeoContract.normalizedRing(points);}catch{return [];}
 }
 function worldMapNormalizePolygonCollection(values){
   if(!Array.isArray(values)||!values.length)return [];
@@ -946,7 +950,7 @@ function worldMapNormalizePolygonCollection(values){
 }
 function worldBiomeSvgMarkup(biomes=[]){return (biomes||[]).map(b=>{const pts=worldParsePolygon(b.polygon_json);if(pts.length<3)return '';const secret=['hidden','secret'].includes(b.visibility);return `<g class="world-biome-shape ${secret?'is-secret':''}"><polygon points="${worldPolygonPoints(pts)}" fill="${esc(b.color||'#5b8065')}" fill-opacity="${secret?'.28':'.48'}" stroke="${secret?'#d6a0d7':'#e9f3dc'}" stroke-opacity=".9" stroke-width="2" stroke-dasharray="${secret?'7 5':'3 4'}" stroke-linejoin="round"><title>${esc(b.name||'Bioma')}</title></polygon></g>`;}).join('');}
 function worldSeedNumber(value){let h=2166136261;for(const c of String(value||'hylex')){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
-function worldPointInside(point,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>point.y)!==(b.y>point.y))&&(point.x<(b.x-a.x)*(point.y-a.y)/(b.y-a.y+1e-12)+a.x))inside=!inside;}return inside;}
+function worldPointInside(point,poly){try{return worldGeoContract.pointInNormalizedRing(point,poly);}catch{return false;}}
 function worldCartographyMarkup(boundaries,seed='hylex'){
   if(!Array.isArray(boundaries)||!boundaries.length)return '';
   boundaries=boundaries.filter(poly=>Array.isArray(poly)&&poly.length>=3);if(!boundaries.length)return '';
@@ -1045,9 +1049,9 @@ function worldMapCoast(poly,seed){
   }
   return out;
 }
-function worldMapTracePolygon(ctx,poly,close=true){if(!poly?.length)return;ctx.moveTo(poly[0].x*1000,poly[0].y*560);for(let i=1;i<poly.length;i++)ctx.lineTo(poly[i].x*1000,poly[i].y*560);if(close)ctx.closePath();}
+function worldMapTracePolygon(ctx,poly,close=true){if(!poly?.length)return;let pieces;try{pieces=worldGeoContract.splitNormalizedRing(poly);}catch{return;}for(const ring of pieces){ctx.moveTo(ring[0].x*1000,ring[0].y*560);for(let i=1;i<ring.length;i++)ctx.lineTo(ring[i].x*1000,ring[i].y*560);if(close)ctx.closePath();}}
 function worldMapRandomPoint(poly,rng){for(let i=0;i<180;i++){const p={x:.015+rng()*.97,y:.02+rng()*.96};if(worldPointInside(p,poly))return p;}return poly.reduce((a,p)=>({x:a.x+p.x/poly.length,y:a.y+p.y/poly.length}),{x:0,y:0});}
-function worldMapPolygonArea(poly){let area=0;for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];area+=a.x*b.y-b.x*a.y;}return Math.abs(area/2);}
+function worldMapPolygonArea(poly){try{return worldGeoContract.normalizedRingArea(poly);}catch{return 0;}}
 function worldMapSeededRandom(seedText){let seed=worldSeedNumber(seedText);return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 function worldMapClipHalfPlane(poly,nx,ny,c){if(!poly.length)return[];const out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],da=nx*a.x+ny*a.y-c,db=nx*b.x+ny*b.y-c,ina=da<=1e-9,inb=db<=1e-9;if(ina)out.push(a);if(ina!==inb){const t=da/(da-db);out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});}}return out;}
 function worldMapRandomPointIn(poly,rng,landPolygons=[]){if(!Array.isArray(poly)||poly.length<3)return{x:.5,y:.5};const xs=poly.map(p=>p.x),ys=poly.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);const onLand=p=>!landPolygons.length||landPolygons.some(land=>worldPointInside(p,land));for(let i=0;i<260;i++){const p={x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY)};if(worldPointInside(p,poly)&&onLand(p))return p;}const center=poly.reduce((sum,p)=>({x:sum.x+p.x/poly.length,y:sum.y+p.y/poly.length}),{x:0,y:0});if(worldPointInside(center,poly)&&onLand(center))return center;for(const p of poly){if(onLand(p))return{x:p.x,y:p.y};}return center;}
@@ -1137,12 +1141,12 @@ function worldMapGenerateFeatures(config){
   }
   return features;
 }
-function worldMapNormalizedToGeo(point){return{longitude:Number(point?.x)*360-180,latitude:90-Number(point?.y)*180};}
-function worldMapGeoToNormalized(longitude,latitude){return{x:(Number(longitude)+180)/360,y:(90-Number(latitude))/180};}
-function worldMapGeoToSphere(longitude,latitude,radius=1){const lon=Number(longitude)*Math.PI/180,lat=Number(latitude)*Math.PI/180,cosLat=Math.cos(lat);return{x:-radius*cosLat*Math.cos(lon),y:radius*Math.sin(lat),z:radius*cosLat*Math.sin(lon)};}
-function worldMapSphereUvToNormalized(u,v){return{x:((Number(u)+.5)%1+1)%1,y:1-Number(v)};}
+function worldMapNormalizedToGeo(point){return worldGeoContract.normalizedToGeo(point);}
+function worldMapGeoToNormalized(longitude,latitude){return worldGeoContract.geoToNormalized(longitude,latitude);}
+function worldMapGeoToSphere(longitude,latitude,radius=1){return worldGeoContract.geoToSphere(longitude,latitude,radius);}
+function worldMapSphereUvToNormalized(u,v){return worldGeoContract.sphereUvToNormalized(u,v);}
 function worldMapFeatureGeo(config){
-  const feature=value=>{const poly=worldMapNormalizePolygon(value);if(poly.length<3)return null;const ring=poly.map(p=>{const geo=worldMapNormalizedToGeo(p);return[geo.longitude,geo.latitude];});ring.push([...ring[0]]);return {type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[ring]}};};
+  const feature=value=>{const poly=worldMapNormalizePolygon(value);if(poly.length<3)return null;const pieces=worldGeoContract.splitNormalizedRing(poly).map(ring=>[worldGeoContract.ringToGeoJson(ring)]);if(!pieces.length)return null;return {type:'Feature',properties:{},geometry:pieces.length===1?{type:'Polygon',coordinates:pieces[0]}:{type:'MultiPolygon',coordinates:pieces}};};
   const collection=values=>(Array.isArray(values)?values:[]).map(feature).filter(Boolean);
   return {
     land:{type:'FeatureCollection',features:collection(config.landPolygons)},
