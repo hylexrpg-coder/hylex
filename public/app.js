@@ -1385,7 +1385,7 @@ function worldGeneratorPreviewMarkup(data,previewId='',revisions={}){
   const islandRegions=(data.islands||[]).map((l,i)=>({id:`island-${i}`,name:l.name,color:l.color,notes:'Ilha',polygon_json:JSON.stringify(l.polygon)}));
   const topRegions=[...landRegions,...islandRegions];
   const allRegions=(data.landmasses||[]).flatMap((l,li)=>(l.territories||[]).map((t,ti)=>({id:`country-${li}-${ti}`,name:t.name,color:t.color,polygon_json:JSON.stringify(t.polygon)})));
-  const allBiomes=(data.landmasses||[]).flatMap(l=>[...(l.biomes||[]),...(l.territories||[]).flatMap(t=>t.biomes||[])].map(b=>({...b,polygon_json:JSON.stringify(b.polygon)})));
+  const allBiomes=(data.landmasses||[]).flatMap(l=>{const territoryBiomes=(l.territories||[]).flatMap(t=>t.biomes||[]);const source=territoryBiomes.length?territoryBiomes:(l.biomes||[]);return source.map(b=>({...b,polygon_json:JSON.stringify(b.polygon)}));});
   const extentValue=Number(data.extent?.value||0).toLocaleString('pt-BR');
   const extentUnit=({'km':'km','million-km':'milhões de km','au':'UA','light-year':'anos-luz'})[data.extent?.unit]||'km';
   const previewMap={name:data.name,level:'world',readOnly:true,isPreview:true,region_data_json:JSON.stringify({generator:{version:12,algorithm:'HYLEX-WORLD-ENGINE-12-MODULE-SEEDS',seed:data.seed,module_seeds:data.moduleSeeds?.modules||{},scale:data.scale,density:data.density,geography:data.geography},physical:data.physical})};
