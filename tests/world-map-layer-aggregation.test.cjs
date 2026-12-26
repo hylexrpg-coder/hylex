@@ -29,6 +29,10 @@ assert(app.includes("erosion:worldMapDecodeByteGrid(physical.erosion)"),'terrain
 assert(app.includes("worldMapSamplePhysical(grid,'erosion',nx,ny)"),'terrain texture must use erosion data for surface detail');
 assert(app.includes('micro=worldMapNoise(nx*(frequency*7.2),ny*(frequency*7.2),seed+4919)'),'terrain texture must include fine-scale surface variation');
 assert(app.includes('function drawPersistentTerritoryBoundaries('),'administrative boundaries must be a dedicated persistent map layer');
+assert(app.includes('worldMapBuildBiomeRaster(physicalTerrain)'),'biomes must render from the global ecological raster');
+assert(app.includes('worldMapBuildHydrologyRaster(physicalTerrain)'),'rivers and lakes must render as water surfaces');
+assert(app.includes("if(view.activeLayer==='oceans')return(config.physical?.oceanRegions||[]).map"),'the atlas must have independent sea/ocean regions');
+assert(app.includes('<option value="oceans">Mares e oceanos</option>'),'the atlas must expose a dedicated oceans layer');
 assert(app.includes('drawPersistentTerritoryBoundaries(ctx,config.regions,screenScale'),'persistent territory boundaries must render independently of the selected thematic layer');
 assert(app.includes("target.strokeStyle='rgba(224,218,190,.84)'"),'persistent borders must remain legible on top of thematic fills');
 assert(app.includes("ctx.globalAlpha=.38;ctx.fill();ctx.globalAlpha=1;"),'biome themes must use translucent fills rather than replacing the terrain');
