@@ -1104,7 +1104,7 @@ function worldMapBuildPopulationCells(landPolygons,populations,seed){
           const end=key(...current.b);if(end===start)break;
           const options=(outgoing.get(end)||[]).filter(index=>!used[index]);if(!options.length){edge=-1;break;}edge=options[0];
         }
-        if(loop.length>=3){const area=Math.abs(worldMapPolygonArea(loop));if(area>1e-7)loops.push({polygon:loop,area});}
+        if(loop.length>=3){const signedArea=loop.reduce((sum,p,index)=>{const next=loop[(index+1)%loop.length];return sum+p.x*next.y-next.x*p.y;},0)/2;if(signedArea>1e-7)loops.push({polygon:loop,area:signedArea});}
       }
       loops.sort((a,b)=>b.area-a.area);
       const pop=sites[siteIndex],hue=worldSeedNumber(pop.race||pop.name||String(siteIndex))%360;
@@ -1145,7 +1145,8 @@ function worldMapBuildUnassignedCultureAreas(landPolygons,cultures){
         const end=key(...current.b);if(end===start)break;
         const options=(outgoing.get(end)||[]).filter(index=>!used[index]);if(!options.length){edge=-1;break;}edge=options[0];
       }
-      if(loop.length>=3&&worldMapPolygonArea(loop)>.000025){fragment++;result.push({id:'uncultured-'+landIndex+'-'+fragment,name:'Sem cultura definida · Área '+fragment,color:'#92999d',polygon:loop,empty:true,landIndex});}
+      const signedArea=loop.reduce((sum,p,index)=>{const next=loop[(index+1)%loop.length];return sum+p.x*next.y-next.x*p.y;},0)/2;
+      if(loop.length>=3&&signedArea>.000025){fragment++;result.push({id:'uncultured-'+landIndex+'-'+fragment,name:'Sem cultura definida · Área '+fragment,color:'#92999d',polygon:loop,empty:true,landIndex});}
     }
   });
   return result;
