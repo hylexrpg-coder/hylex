@@ -53,6 +53,50 @@ vm.createContext(server);
 vm.runInContext(serverSource.slice(serverStart, serverEnd), server);
 
 const workerSource = fs.readFileSync('public/world-generator.worker.js', 'utf8');
+
+const contourHelper = source => {
+  const start = source.indexOf('function worldV8ComponentPolygon(');
+  const end = source.indexOf('\nfunction worldV8Components', start);
+  assert(start >= 0 && end > start, 'raster contour helper should exist');
+  return source.slice(start, end);
+};
+assert.equal(contourHelper(serverSource), contourHelper(workerSource), 'server and browser worker must use the same closed-contour tracer');
+function verifyContourTracing(source, label) {
+  const area = points => {
+    let result = 0;
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i], b = points[(i + 1) % points.length];
+      result += a.x * b.y - b.x * a.y;
+    }
+    return result / 2;
+  };
+  const scope = { worldPolygonArea: area };
+  vm.createContext(scope);
+  vm.runInContext(contourHelper(source), scope);
+  const shapes = [
+    ['rectangle', ['####....', '####....', '####....']],
+    ['notched coastline', ['###.....', '#.......', '#####...', '...##...', '...###..']],
+    ['enclosed lake', ['######..', '#....#..', '#....#..', '######..']]
+  ];
+  for (const [name, rows] of shapes) {
+    const height = rows.length, width = rows[0].length;
+    const mask = new Uint8Array(width * height), cells = [];
+    rows.forEach((row, y) => [...row].forEach((value, x) => {
+      if (value === '#') { mask[y * width + x] = 1; cells.push(y * width + x); }
+    }));
+    const polygon = scope.worldV8ComponentPolygon(cells, mask, width, height);
+    assert(polygon.length >= 4, label + '/' + name + ': closed outline must be produced');
+    for (let i = 0; i < polygon.length; i++) {
+      const a = polygon[i], b = polygon[(i + 1) % polygon.length];
+      const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
+      assert(dx < 1e-9 || dy < 1e-9, label + '/' + name + ': contour edges must follow cell boundaries without diagonal closure chords');
+    }
+    assert(Math.abs(area(polygon)) > 1e-6, label + '/' + name + ': contour area must be valid');
+  }
+}
+verifyContourTracing(serverSource, 'server');
+verifyContourTracing(workerSource, 'worker');
+
 function runWorker(payload) {
   const messages = [];
   const sandbox = {
