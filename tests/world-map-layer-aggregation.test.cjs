@@ -20,7 +20,7 @@ assert(app.includes('data-world-index-item'),'side-index entries must be interac
 assert(app.includes('function focusLayerItem(item)'),'selecting an index entry must navigate to that map area');
 assert(app.includes('function worldMapBuildPopulationCells('),'population distribution must be partitioned into visible map areas');
 const coastStart=app.indexOf('function worldMapCoast(poly,seed){');
-const coastEnd=app.indexOf('\\nfunction worldMapTracePolygon',coastStart);
+const coastEnd=app.indexOf('\nfunction worldMapTracePolygon',coastStart);
 assert(coastStart>=0&&coastEnd>coastStart,'coastline smoothing helper must exist');
 const coastSource=app.slice(coastStart,coastEnd);
 const coastHelper=new Function('worldMapHash',coastSource+';return worldMapCoast;')(()=>.5);
