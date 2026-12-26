@@ -2,13 +2,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
+const worldGeoContract = require('../public/world-geography-contract.js');
 
 async function testJsonRequestDecoding() {
   const bodyJsonStart = serverSource.indexOf('async function bodyJson(request) {');
   const bodyJsonEnd = serverSource.indexOf('\nasync function getAuth(', bodyJsonStart);
   assert(bodyJsonStart >= 0 && bodyJsonEnd > bodyJsonStart, 'Worker JSON request decoder should exist');
 
-  const decoderContext = { DecompressionStream, Response };
+  const decoderContext = { DecompressionStream, Response, worldGeoContract };
   vm.createContext(decoderContext);
   vm.runInContext(serverSource.slice(bodyJsonStart, bodyJsonEnd), decoderContext);
   const expected = { route: '/api/world/generator/preview', generation: { seed: 'gzip-round-trip', values: [1, 2, 3] } };
@@ -45,6 +46,7 @@ const server = {
   safeText: (value, max = 5000) => String(value ?? '').trim().slice(0, max),
   uid: () => 'TEST-UID',
   atob: value => Buffer.from(value, 'base64').toString('binary'),
+  worldGeoContract,
   worldGenerateBiomePatches: () => []
 };
 vm.createContext(server);
@@ -58,7 +60,9 @@ function runWorker(payload) {
     crypto: { randomUUID: () => 'TEST-WORKER-UUID' },
     atob: value => Buffer.from(value, 'base64').toString('binary'),
     TextEncoder,
-    TextDecoder
+    TextDecoder,
+    worldGeoContract,
+    HylexWorldGeo: worldGeoContract
   };
   vm.createContext(sandbox);
   vm.runInContext(workerSource, sandbox);
@@ -129,7 +133,10 @@ console.log('PHYSICAL:', Object.entries(result.physical || {})
   assert.equal(result.physical.terrainModel, 'heightfield-geomorphology-v2-continuous-coast', `${density}: terrain morphology model`);
   assert(Number.isFinite(result.physical.seaLevel) && result.physical.seaLevel > 0 && result.physical.seaLevel < 1, `${density}: normalized sea level is explicit for shared land and bathymetry sampling`);
   assert(result.islands.every(island => (island.territories || []).length > 0), `${density}: every generated island has a natural geographic region`);
-  assert(result.islands.every(island => island.territories.every(region => String(region.name).startsWith('Regi?o natural de '))), `${density}: island regions are not mislabeled as political countries`);
+  assert(result.landmasses.every(land => land.spatial_id) && result.islands.every(island => island.spatial_id), `${density}: continents and islands have stable spatial identities`);
+  assert(result.landmasses.every(land => land.territories.every(territory => territory.spatial_id && territory.geographicRegions.every(region => region.spatial_id && region.localAreas.every(local => local.spatial_id)))), `${density}: territories and nested regions have stable spatial identities`);
+  assert.equal(result.physical.coordinateContract, worldGeoContract.version, `${density}: physical payload records the shared coordinate contract`);
+  assert(result.islands.every(island => island.territories.every(region => String(region.name).startsWith('Região natural de '))), `${density}: island regions are not mislabeled as political countries`);
   for (const land of [...result.landmasses, ...result.islands]) { const covered=(land.territories||[]).reduce((sum,region)=>sum+Number(region.cellCount||0),0); assert(covered>=Number(land.areaCells||0), `${density}: geographic regions cover all land cells for ${land.name}`); }
   assert.equal(result.physical.climateModel, 'planetary-climate-v2', `${density}: climate model`);
   assert.equal(result.physical.climateParameters.seasons, 4, `${density}: four seasonal phases`);

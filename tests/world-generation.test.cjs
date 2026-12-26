@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const worldGeoContract = require('../public/world-geography-contract.js');
 
 const source = fs.readFileSync('src/index.js', 'utf8');
 const start = source.indexOf('function worldSeedRandom(');
@@ -12,6 +13,7 @@ const sandbox = {
   safeText: (value, max = 5000) => String(value ?? '').trim().slice(0, max),
   uid: () => 'TEST-UID',
   atob: value => Buffer.from(value, 'base64').toString('binary'),
+  worldGeoContract,
   worldGenerateBiomePatches: () => []
 };
 vm.createContext(sandbox);
@@ -81,7 +83,7 @@ const appSource = fs.readFileSync('public/app.js', 'utf8');
 const appStart = appSource.indexOf('function worldSeedNumber(');
 const appEnd = appSource.indexOf('function worldMapGenerateFeatures(');
 assert(appStart >= 0 && appEnd > appStart, 'multiscale map helpers should exist');
-const mapSandbox = {};
+const mapSandbox = { worldGeoContract };
 vm.createContext(mapSandbox);
 vm.runInContext(appSource.slice(appStart, appEnd), mapSandbox);
 const square = [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }, { x: 0.9, y: 0.9 }, { x: 0.1, y: 0.9 }];

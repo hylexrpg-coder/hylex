@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
+const worldGeoContract = require('../public/world-geography-contract.js');
 const source = fs.readFileSync(new URL('../public/app.js', `file://${__filename}`), 'utf8');
 const parserStart = source.indexOf('function worldParsePolygon(');
 const parserEnd = source.indexOf('\nfunction worldBiomeSvgMarkup', parserStart);
@@ -8,7 +9,7 @@ const geoEnd = source.indexOf('\nfunction ensureWorldD3()', geoStart);
 if ([parserStart, parserEnd, geoStart, geoEnd].some(index => index < 0)) {
   throw new Error('Não foi possível localizar os helpers geográficos do Hylex Maps.');
 }
-const context = { Math, Number, Array, JSON };
+const context = { Math, Number, Array, JSON, worldGeoContract };
 vm.createContext(context);
 vm.runInContext(source.slice(parserStart, parserEnd) + '\n' + source.slice(geoStart, geoEnd), context);
 
