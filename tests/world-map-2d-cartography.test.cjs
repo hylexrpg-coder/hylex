@@ -77,5 +77,6 @@ const currentScenario = latitude => {
   return {direction:Math.round(((Math.atan2(v,u)/(Math.PI*2)+1)%1)*255),strength:Math.round(climateClamp(.18+Math.hypot(u,v)*.55+absLat*.10)*255)};
 };
 const currentSamples=[-89,-60,-30,0,30,60,89].map(currentScenario);
-console.log('Hylex Maps 2D cartography and climate static contract tests passed.');
+assert.ok(currentSamples.every(value=>Number.isInteger(value.direction)&&value.direction>=0&&value.direction<=255&&Number.isInteger(value.strength)&&value.strength>=0&&value.strength<=255), 'controlled ocean-current samples must remain in the encoded byte range');
 assert.match(serverGenerator, /compact:\[128,64\],standard:\[192,96\],vast:\[256,128\]/, 'all three density presets must retain their expected climate grid dimensions');
+console.log('Hylex Maps 2D cartography and climate static contract tests passed.');
