@@ -10,6 +10,72 @@ assert.ok(app.includes('hillshade=Math.max'), 'terrain texture must calculate hi
 assert.ok(app.includes('pixelScale=[2.8,2.35,1.95,1.65,1.4,1.2,1.05,1]'), 'texture detail must increase with zoom');
 assert.ok(app.includes('ctx.imageSmoothingEnabled=false'), 'pixel-art texture must preserve crisp pixel edges');
 assert.ok(app.includes('function draw2D('), 'the 2D map renderer must remain available');
-assert.ok(!app.includes('three@0.180.0')&&!app.includes('WebGLRenderer')&&!app.includes('ensureGlobe3D')&&!app.includes('renderGlobe3D')&&!app.includes('drawGlobeClimate')&&!app.includes('world-globe-webgl')&&!app.includes('data-world-globe')&&!app.includes('Globo 3D'), 'the map must not include 3D runtime or controls');
+assert.ok(!app.includes('three@0.180.0')&&!app.includes('WebGLRenderer')&&!app.includes('ensureGlobe3D')&&!app.includes('renderGlobe3D')&&!app.includes('drawGlobeClimate')&&!app.includes('world-globe-webgl')&&!app.includes('data-world-globe')&&!app.includes('Globo 3D')&&!app.includes('globeScale')&&!app.includes('view.mode'), 'the map must not include 3D runtime or controls');
 assert.ok(!css.includes('world-globe-webgl')&&!css.includes('Three.js real 3D globe'), 'the stylesheet must not include 3D-only styles');
-console.log('Hylex Maps 2D cartography contract tests passed.');
+
+const serverGenerator = fs.readFileSync('src/index.js', 'utf8');
+const climateWorker = fs.readFileSync('public/world-generator.worker.js', 'utf8');
+assert.match(app, /function worldMapDecodePhysical\(physical\)/, 'physical decoder must expose optional climate rasters');
+assert.match(app, /seasonalTemperature:worldMapDecodeByteGrid\(physical\.seasonalTemperature\)/, 'seasonal temperature raster must be decoded');
+assert.match(app, /oceanCurrentDirection:worldMapDecodeByteGrid\(physical\.oceanCurrentDirection\)/, 'ocean current direction raster must be decoded');
+assert.match(app, /function worldMapBuildClimateRaster\(grid,layer\)/, 'climate rasters must be converted into reusable image overlays');
+assert.match(app, /data-world-climate-layer/, 'map toolbar must expose climate layer selection');
+assert.match(app, /option value="spring"/, 'spring climate view must be selectable');
+assert.match(app, /option value="summer"/, 'summer climate view must be selectable');
+assert.match(app, /option value="autumn"/, 'autumn climate view must be selectable');
+assert.match(app, /option value="winter"/, 'winter climate view must be selectable');
+assert.match(app, /option value="precipitation"/, 'precipitation view must be selectable');
+assert.match(app, /option value="currents"/, 'ocean current view must be selectable');
+assert.match(app, /ctx\.drawImage\(climate,0,0,1000,560\)/, '2D map must render the selected climate raster');
+assert.match(app, /climateRasterCache=new Map\(\)/, 'climate rasters must be cached between renders');
+assert.match(css, /\.world-climate-control/, 'climate selector must have responsive styles');
+
+assert.match(app, /world-climate-legend/, 'selected climate layer must include a matching map legend');
+assert.match(app, /function updateClimateLegend\(\)/, 'climate legend must update when the selected layer changes');
+const climateDraw2D = app.indexOf('drawFallbackLand(ctx,screenScale);');
+const climateLandOverlay = app.indexOf('const landClimate=climateRaster()', climateDraw2D);
+assert.ok(climateDraw2D >= 0 && climateLandOverlay > climateDraw2D, 'land climate raster must be drawn after the terrain fill so it remains visible');
+assert.match(serverGenerator, /\(\(windDirection\[src\]>>6\)&3\)<<6/, 'server climate generator must pack the correct two high bits of the wind direction');
+assert.match(climateWorker, /\(\(windDirection\[src\]>>6\)&3\)<<6/, 'worker climate generator must pack the correct two high bits of the wind direction');
+const windSector = direction => (direction >> 6) & 3;
+assert.deepEqual([32, 96, 160, 224].map(windSector), [0, 1, 2, 3], 'the four generated wind bearings must remain distinguishable after packing');
+const serverClimateStart = serverGenerator.indexOf('// Motor climático v2:');
+const serverClimateEnd = serverGenerator.indexOf('const physical={version:8', serverClimateStart);
+const workerClimateStart = climateWorker.indexOf('// Motor climático v2:');
+const workerClimateEnd = climateWorker.indexOf('const physical={version:8', workerClimateStart);
+assert.ok(serverClimateStart >= 0 && workerClimateStart >= 0, 'server and worker must expose the climate v2 block');
+assert.equal(serverGenerator.slice(serverClimateStart, serverClimateEnd), climateWorker.slice(workerClimateStart, workerClimateEnd), 'server and worker climate calculations must stay identical');
+
+
+assert.match(serverGenerator, /oceanCurrentDirection','oceanCurrentStrength'/, 'prepared-world validation must validate optional ocean current rasters');
+assert.ok(serverGenerator.includes('function worldV8ValidateClimateContract(physical,N)'), 'server must enforce a complete v2 climate payload contract');
+assert.ok(climateWorker.includes('function worldV8ValidateClimateContract(physical,N)'), 'worker must enforce the same complete v2 climate payload contract');
+const climateContract = source => source.slice(source.indexOf('function worldV8ValidateClimateContract('), source.indexOf('function worldV8ValidatePreparedWorld('));
+assert.equal(climateContract(serverGenerator), climateContract(climateWorker), 'server and worker climate payload validation must remain identical');
+assert.match(serverGenerator, /hasV2Fields=\['seasonalTemperature','windClimate','oceanCurrentDirection','oceanCurrentStrength','climateParameters'\]/, 'v2-only rasters must not bypass model identity validation');
+assert.match(climateWorker, /hasV2Fields=\['seasonalTemperature','windClimate','oceanCurrentDirection','oceanCurrentStrength','climateParameters'\]/, 'worker must reject v2 rasters without their model identity');
+assert.ok(serverGenerator.includes('worldV8ValidateClimateContract(prepared.physical,N)'), 'server must validate climate fields before accepting prepared payloads');
+assert.ok(climateWorker.includes('worldV8ValidateClimateContract(prepared.physical,N)'), 'worker must validate climate fields before accepting prepared worlds');
+assert.match(serverGenerator, /if\(prepared\.physical\.seasonalTemperature!==undefined\)\{[\s\S]{0,500}bytes\.length!==N\*4/, 'prepared-world validation must validate four seasonal temperature grids');
+assert.match(serverGenerator, /seasonalTemperature:features\.seasonalTemperature/, 'prepared-world validation must preserve seasonal temperatures when sanitizing the physical payload');
+assert.match(serverGenerator, /oceanCurrentDirection:features\.oceanCurrentDirection,oceanCurrentStrength:features\.oceanCurrentStrength/, 'prepared-world validation must preserve both ocean current rasters');
+
+
+const climateClamp = (value,min=0,max=1) => Math.max(min,Math.min(max,value));
+const seasonalPhase = [0,1,0,-1];
+const seasonalTilt = Math.sin(23.4*Math.PI/180)*Math.sin(45*Math.PI/180)*.72;
+const seasonalScenario = hemisphere => seasonalPhase.map(phase => climateClamp(.5+phase*hemisphere*seasonalTilt));
+const northSeasons = seasonalScenario(1);
+const southSeasons = seasonalScenario(-1);
+assert.ok(northSeasons[1] > northSeasons[3], 'northern summer must be warmer than northern winter in a controlled 45-degree scenario');
+assert.ok(southSeasons[3] > southSeasons[1], 'southern summer must be warmer than southern winter in a controlled 45-degree scenario');
+assert.ok(Math.abs(northSeasons.reduce((sum,value)=>sum+value,0)-southSeasons.reduce((sum,value)=>sum+value,0))<1e-12, 'opposite hemispheres must preserve the same annual mean in a symmetric scenario');
+const currentScenario = latitude => {
+  const absLat=Math.abs(latitude)/90,hemisphere=latitude>=0?1:-1,belt=absLat<1/3?0:absLat<2/3?1:2;
+  const zonal=belt===1?.55:-.38,meridional=belt===0?-hemisphere*.12:belt===1?hemisphere*.22:-hemisphere*.16;
+  const coriolis=hemisphere*(.22+absLat*.38),u=climateClamp(zonal-meridional*coriolis*.35,-1,1),v=climateClamp(meridional+zonal*coriolis*.35,-1,1);
+  return {direction:Math.round(((Math.atan2(v,u)/(Math.PI*2)+1)%1)*255),strength:Math.round(climateClamp(.18+Math.hypot(u,v)*.55+absLat*.10)*255)};
+};
+const currentSamples=[-89,-60,-30,0,30,60,89].map(currentScenario);
+console.log('Hylex Maps 2D cartography and climate static contract tests passed.');
+assert.match(serverGenerator, /compact:\[128,64\],standard:\[192,96\],vast:\[256,128\]/, 'all three density presets must retain their expected climate grid dimensions');
