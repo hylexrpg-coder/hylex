@@ -19,6 +19,15 @@ assert(css.includes('background:transparent')&&css.includes('box-shadow:none'),'
 assert(app.includes('data-world-index-item'),'side-index entries must be interactive');
 assert(app.includes('function focusLayerItem(item)'),'selecting an index entry must navigate to that map area');
 assert(app.includes('function worldMapBuildPopulationCells('),'population distribution must be partitioned into visible map areas');
+const coastStart=app.indexOf('function worldMapCoast(poly,seed){');
+const coastEnd=app.indexOf('\\nfunction worldMapTracePolygon',coastStart);
+assert(coastStart>=0&&coastEnd>coastStart,'coastline smoothing helper must exist');
+const coastSource=app.slice(coastStart,coastEnd);
+const coastHelper=new Function('worldMapHash',coastSource+';return worldMapCoast;')(()=>.5);
+const seamCoast=coastHelper([{x:.99,y:.48},{x:.01,y:.48},{x:.01,y:.72},{x:.99,y:.72}],123);
+assert(seamCoast.every(point=>point.x<.1||point.x>.9),'coastline smoothing must follow the short path across the longitude seam, never interpolate through the center of the map');
+assert(app.includes('if(dx>.5)dx-=1;else if(dx<-.5)dx+=1;'),'coastline interpolation must wrap longitude deltas at the map seam');
+
 assert(app.includes("map?.level==='world'&&major.length?major.map(r=>r.polygon):boundary?[boundary]:major.map(r=>r.polygon)"),'world maps must build land from separate continent polygons, not a single world boundary');
 assert(app.includes("if(view.activeLayer==='cultures'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'unassigned culture areas must remain visibly marked in gray');
 assert(app.includes("if(view.activeLayer==='territories')"),'territories must have a dedicated thematic rendering mode');
