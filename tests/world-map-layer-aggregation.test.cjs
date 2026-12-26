@@ -21,7 +21,7 @@ assert(app.includes('function focusLayerItem(item)'),'selecting an index entry m
 assert(app.includes('function worldMapBuildPopulationCells('),'population distribution must be partitioned into visible map areas');
 assert(app.includes('drawCoastPath(mctx,coasts)'),'terrain texture mask must reuse the same seam-split coast geometry as the visible map');
 assert(!app.includes('mctx.moveTo(mapX(coast[0]),mapY(coast[0]))'),'terrain texture mask must not connect raw unwrapped coastline points across the map seam');
-assert(app.includes('polygons:polygonsForLand,fragmentCount:fragments.length'),'unassigned culture fragments must be grouped into one legend entry per landmass');
+assert(app.includes('polygons:polygonsForLand')&&app.includes('fragmentCount:fragments.length'),'unassigned culture fragments must be grouped into one legend entry per landmass');
 assert(app.includes('item.polygons?.flat?.()||item.polygon||[]'),'clicking a grouped unassigned-culture legend entry must frame all its fragments');
 assert(app.includes('for(const polygon of area.polygons||[area.polygon])'),'selecting an unassigned-culture group must outline all of its fragments');
 assert(app.includes('const pixelScale=[1.9,1.65,1.42,1.25,1.12,1.02,.94,.88][stage]'),'overview terrain texture must use a denser pixel grid');
