@@ -74,6 +74,18 @@ const broadRing = [{ x: .1, y: .1 }, { x: .9, y: .1 }, { x: .9, y: .9 }, { x: .1
 close(geo.normalizedRingArea(broadRing), .64);
 assert.equal(geo.pointInNormalizedRing({ x: .5, y: .5 }, broadRing), true, 'broad authored polygons must not be mistaken for narrow seam-crossing regions');
 assert.equal(geo.splitNormalizedRing(broadRing).length, 1);
+for (const line of [
+  [{ x: .99, y: .4 }, { x: .01, y: .6 }],
+  [{ x: .01, y: .6 }, { x: .99, y: .4 }]
+]) {
+  const linePieces = geo.splitNormalizedLine(line);
+  assert.equal(linePieces.length, 2, 'an open path crossing the antimeridian must split at the map seam');
+  for (const piece of linePieces) {
+    assert.equal(piece.length, 2);
+    assert.ok(piece.every(point => point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1));
+    assert.ok(Math.abs(piece[0].x - piece[1].x) <= .5, 'line piece must not span the map');
+  }
+}
 const bowTie = [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.8 }, { x: 0.2, y: 0.8 }, { x: 0.8, y: 0.2 }];
 assert.ok(geo.validateNormalizedRing(bowTie).errors.includes('ring self-intersects'), 'self-intersection must be detected');
 const degenerate = [{ x: 0.1, y: 0.5 }, { x: 0.4, y: 0.5 }, { x: 0.8, y: 0.5 }];
@@ -109,6 +121,9 @@ for (const [source, name] of [[worker, 'browser worker'], [server, 'Cloudflare W
   assert.ok(source.includes('worldGeoContract.geoToSphere('), `${name} must sample its physical grid through the canonical sphere projection`);
 }
 assert.ok(app.includes('worldGeoContract.splitNormalizedRing(poly)'), '2D paths must split polygon rings at the antimeridian');
+assert.ok(app.includes('worldGeoContract.splitNormalizedLine(points)'), 'open geographic paths must split at the antimeridian');
+assert.ok(app.includes('worldMapTracePolygon(tctx,poly,true,2048,1024)'), '3D base texture must use split polygon paths');
+assert.ok(app.includes('worldMapTracePolygon(overlayContext,poly,true,2048,1024)'), '3D overlay texture must use split polygon paths');
 assert.ok(app.includes('worldGeoContract.pointInNormalizedRing(point,poly)'), 'map hit testing must use wrapped polygon geometry');
 
 console.log('Hylex spatial contract: geo/normalized/UV/sphere round trips, polar and dateline topology, IDs, and consumer parity passed.');
