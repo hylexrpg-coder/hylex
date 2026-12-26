@@ -1043,7 +1043,13 @@ function worldMapFbm(x,y,seed,stage=0){return worldMapNoise(x*3.1,y*3.1,seed)*.4
 function worldMapCoast(poly,seed){
   const out=[];const amplitude=.0028;
   for(let i=0;i<poly.length;i++){
-    const a=poly[i],b=poly[(i+1)%poly.length],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+    const a=poly[i],b=poly[(i+1)%poly.length];
+    let dx=b.x-a.x;
+    // As bordas x=0 e x=1 são vizinhas no globo. Interpolar o delta
+    // bruto espalha a costa pelo mapa inteiro e cria linhas horizontais
+    // atravessando oceanos quando um continente cruza a emenda.
+    if(dx>.5)dx-=1;else if(dx<-.5)dx+=1;
+    const dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
     for(let k=0;k<7;k++){
       const t=k/7,baseX=a.x+dx*t,baseY=a.y+dy*t;
       const wave=(worldMapHash(i*17+k,seed%997,seed)-.5)*amplitude*2;
