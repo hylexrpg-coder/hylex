@@ -1006,11 +1006,11 @@ body{
 @media(max-width:900px){.scene-profile-layout{grid-template-columns:1fr}.scene-profile-aside{position:static;grid-template-columns:minmax(0,1.2fr) minmax(180px,.8fr)}.topbar{padding:0 16px;gap:12px}}
 @media(max-width:760px){
   .layout,.layout.sidebar-collapsed,.layout.sidebar-hidden{grid-template-columns:minmax(0,1fr)}
-  .sidebar{position:fixed;left:-290px;top:0;bottom:0;width:270px;height:100dvh;padding:16px 13px 13px;z-index:55;transition:left .22s ease;box-shadow:0 0 0 100vmax rgba(0,0,0,.48),var(--shadow)}
+  .sidebar{position:fixed;left:-290px;top:0;bottom:0;width:270px;height:100dvh;padding:16px 13px 13px;z-index:55;transition:left .22s ease;box-shadow:var(--shadow)}
   .sidebar.open{left:0}
   .layout.sidebar-collapsed #sidebar{position:fixed;left:-290px;width:270px;height:100dvh}
   .layout.sidebar-collapsed #sidebar.open{left:0}
-  .topbar{height:66px;grid-template-columns:auto minmax(90px,1fr) auto;padding:0 10px;gap:9px}
+  .topbar{display:grid;height:66px;grid-template-columns:auto minmax(0,1fr) auto;padding:0 10px;gap:9px}
   .topbar-left{gap:6px}
   .topbar-menu-button{width:31px;height:34px}
   .mode-switch{gap:1px;padding:3px}
@@ -1129,7 +1129,7 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 }
 @media(max-width:760px){
   .layout,.layout.sidebar-collapsed,.layout.sidebar-hidden{grid-template-columns:minmax(0,1fr)!important}
-  .layout #sidebar{position:fixed!important;left:-290px!important;right:auto!important;top:0!important;bottom:0!important;width:270px!important;height:100dvh!important;min-height:100dvh!important;max-height:100dvh!important;transform:none!important;z-index:55!important;display:flex!important;box-shadow:0 0 0 100vmax rgba(0,0,0,.48),var(--shadow)!important;transition:left .22s ease!important}
+  .layout #sidebar{position:fixed!important;left:-290px!important;right:auto!important;top:0!important;bottom:0!important;width:min(270px,calc(100vw - 24px))!important;height:100dvh!important;min-height:100dvh!important;max-height:100dvh!important;transform:none!important;z-index:55!important;display:flex!important;overflow-y:auto!important;overflow-x:hidden!important;box-shadow:var(--shadow)!important;transition:left .22s ease!important}
   .layout #sidebar.open{left:0!important}
   .layout.sidebar-hidden #sidebar:not(.open),.layout.sidebar-collapsed #sidebar:not(.open){left:-290px!important}
   .layout.sidebar-collapsed>.main,.layout.sidebar-hidden>.main{grid-column:1!important;width:100%!important}
@@ -1658,12 +1658,6 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .world-engine-progress-track{height:9px;border-radius:99px;overflow:hidden;background:var(--line)}
 .world-engine-progress-track>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--hylex-accent),#4cc6a0);transition:width .22s ease}
 .world-engine-progress>small{color:var(--muted);line-height:1.5}
-
-/* Hylex Maps — Three.js real 3D globe layer */
-.world-map-stage{position:relative;isolation:isolate}.world-map-stage .world-globe-webgl{position:absolute;inset:0;width:100%;height:100%;display:none;z-index:1;outline:none}.world-map-stage #world-map-canvas{position:relative;z-index:2;background:transparent}.world-map-stage #world-map-canvas[style*="opacity: 0"]{background:transparent}
-
-/* Hylex Maps — Three.js real 3D globe layer */
-.world-map-stage{position:relative;isolation:isolate}.world-map-stage .world-globe-webgl{position:absolute;inset:0;width:100%;height:100%;display:none;z-index:1;outline:none}.world-map-stage #world-map-canvas{position:relative;z-index:2;background:transparent}.world-map-stage #world-map-canvas[style*="opacity: 0"]{background:transparent}
 
 /* Hylex Maps — climate layer controls */
 .world-climate-control{display:inline-flex;align-items:center;gap:5px;color:#a9c7d1;font-size:10px;font-weight:800;letter-spacing:.35px}
