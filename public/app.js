@@ -1049,7 +1049,8 @@ function worldMapCoast(poly,seed){
   }
   return out;
 }
-function worldMapTracePolygon(ctx,poly,close=true){if(!poly?.length)return;let pieces;try{pieces=worldGeoContract.splitNormalizedRing(poly);}catch{return;}for(const ring of pieces){ctx.moveTo(ring[0].x*1000,ring[0].y*560);for(let i=1;i<ring.length;i++)ctx.lineTo(ring[i].x*1000,ring[i].y*560);if(close)ctx.closePath();}}
+function worldMapTracePolygon(ctx,poly,close=true,width=1000,height=560){if(!poly?.length)return;let pieces;try{pieces=worldGeoContract.splitNormalizedRing(poly);}catch{return;}for(const ring of pieces){ctx.moveTo(ring[0].x*width,ring[0].y*height);for(let i=1;i<ring.length;i++)ctx.lineTo(ring[i].x*width,ring[i].y*height);if(close)ctx.closePath();}}
+function worldMapTraceLine(ctx,points,width=1000,height=560){let pieces;try{pieces=worldGeoContract.splitNormalizedLine(points);}catch{return;}for(const line of pieces){ctx.moveTo(line[0].x*width,line[0].y*height);for(let i=1;i<line.length;i++)ctx.lineTo(line[i].x*width,line[i].y*height);}}
 function worldMapRandomPoint(poly,rng){for(let i=0;i<180;i++){const p={x:.015+rng()*.97,y:.02+rng()*.96};if(worldPointInside(p,poly))return p;}return poly.reduce((a,p)=>({x:a.x+p.x/poly.length,y:a.y+p.y/poly.length}),{x:0,y:0});}
 function worldMapPolygonArea(poly){try{return worldGeoContract.normalizedRingArea(poly);}catch{return 0;}}
 function worldMapSeededRandom(seedText){let seed=worldSeedNumber(seedText);return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
@@ -1217,7 +1218,7 @@ function initWorldMapExplorer(root=document){
       // Subtle ocean bathymetry, kept on the material texture rather than fake map symbols.
       for(let i=0;i<180;i++){const x=(i*7919%2048),y=(i*3571%1024);tctx.beginPath();tctx.ellipse(x,y,30+(i%7)*13,8+(i%5)*5,(i%9)*.17,0,Math.PI*2);tctx.strokeStyle='rgba(93,157,174,.055)';tctx.lineWidth=2;tctx.stroke();}
       const px=p=>p.x*2048,py=p=>p.y*1024;
-      const pathPoly=poly=>{if(!poly||poly.length<3)return;tctx.beginPath();tctx.moveTo(px(poly[0]),py(poly[0]));for(let i=1;i<poly.length;i++)tctx.lineTo(px(poly[i]),py(poly[i]));tctx.closePath();};
+      const pathPoly=poly=>{if(!poly||poly.length<3)return;tctx.beginPath();worldMapTracePolygon(tctx,poly,true,2048,1024);};
       const landPolys=config.landPolygons||[];
       const landBounds=landPolys.map(poly=>({poly,minX:Math.min(...poly.map(p=>p.x)),maxX:Math.max(...poly.map(p=>p.x)),minY:Math.min(...poly.map(p=>p.y)),maxY:Math.max(...poly.map(p=>p.y))}));
       for(let i=0;i<landPolys.length;i++){
@@ -1228,7 +1229,7 @@ function initWorldMapExplorer(root=document){
       // Region, biome and special-area boundaries are texture overlays, not floating emoji markers.
       for(const continent of config.childContinents||[]){pathPoly(continent.polygon);tctx.strokeStyle='rgba(246,220,163,.92)';tctx.lineWidth=3;tctx.setLineDash([12,8]);tctx.stroke();tctx.setLineDash([]);}
       // Regiões especiais, áreas culturais e povos ficam em uma textura transparente independente para permitir alternância sem reconstruir a geometria.
-      for(const river of features.rivers||[]){if(!river.points||river.points.length<2)continue;tctx.beginPath();tctx.moveTo(px(river.points[0]),py(river.points[0]));for(let i=1;i<river.points.length;i++)tctx.lineTo(px(river.points[i]),py(river.points[i]));tctx.strokeStyle='#45a9c5';tctx.lineWidth=Math.max(1.5,river.width*.85);tctx.lineCap='round';tctx.lineJoin='round';tctx.stroke();tctx.strokeStyle='rgba(190,235,244,.65)';tctx.lineWidth=Math.max(.7,river.width*.25);tctx.stroke();}
+      for(const river of features.rivers||[]){if(!river.points||river.points.length<2)continue;tctx.beginPath();worldMapTraceLine(tctx,river.points,2048,1024);tctx.strokeStyle='#45a9c5';tctx.lineWidth=Math.max(1.5,river.width*.85);tctx.lineCap='round';tctx.lineJoin='round';tctx.stroke();tctx.strokeStyle='rgba(190,235,244,.65)';tctx.lineWidth=Math.max(.7,river.width*.25);tctx.stroke();}
       for(const lake of features.lakes||[]){tctx.beginPath();tctx.ellipse(px(lake),py(lake),Math.max(3,lake.rx*2048),Math.max(2,lake.ry*1024),0,0,Math.PI*2);tctx.fillStyle='#3e9ab7';tctx.fill();}
       for(const m of config.markers||[]){const x=m.x*2048,y=m.y*1024;tctx.beginPath();tctx.arc(x,y,['city','settlement','village','town','capital'].includes(String(m.kind).toLowerCase())?5:3.5,0,Math.PI*2);tctx.fillStyle=['city','settlement','village','town','capital'].includes(String(m.kind).toLowerCase())?'#f5d58d':m.kind==='discovery'?'#c4a0ff':'#e99b91';tctx.fill();tctx.strokeStyle='#182a32';tctx.lineWidth=1.5;tctx.stroke();}
       const texture=new THREE.CanvasTexture(texCanvas);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=THREE.RepeatWrapping;texture.offset.x=.5;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
@@ -1295,7 +1296,7 @@ function initWorldMapExplorer(root=document){
     overlayContext.clearRect(0,0,2048,1024);
     const climate=climateRaster();if(climate){overlayContext.globalAlpha=.76;overlayContext.drawImage(climate,0,0,2048,1024);overlayContext.globalAlpha=1;}
     const px=p=>p.x*2048,py=p=>p.y*1024;
-    const pathPoly=poly=>{if(!poly||poly.length<3)return false;overlayContext.beginPath();overlayContext.moveTo(px(poly[0]),py(poly[0]));for(let i=1;i<poly.length;i++)overlayContext.lineTo(px(poly[i]),py(poly[i]));overlayContext.closePath();return true;};
+    const pathPoly=poly=>{if(!poly||poly.length<3)return false;overlayContext.beginPath();worldMapTracePolygon(overlayContext,poly,true,2048,1024);return true;};
     if(view.showRegions)for(const region of config.regions||[]){if(!pathPoly(region.polygon))continue;overlayContext.globalAlpha=.12;overlayContext.fillStyle=region.color||'#ead7a8';overlayContext.fill();overlayContext.globalAlpha=.9;overlayContext.strokeStyle=region.color||'#ead7a8';overlayContext.lineWidth=1.6;overlayContext.setLineDash([8,5]);overlayContext.stroke();overlayContext.setLineDash([]);}
     if(view.showSpecialRegions){
       const palette={cursed:'#b36ac2',divine:'#e8c86c',demonic:'#c34e54',spatial_distortion:'#55b7c8',dimensional_overlap:'#8a78d6',forbidden:'#d77d42',temporal:'#7b9dd1',sacred:'#e6d7a2',corrupted:'#7f9b4f',physical_law:'#d2a15f',anomaly:'#b56ac2',other:'#a58bba'};
@@ -1348,7 +1349,7 @@ function initWorldMapExplorer(root=document){
     if(view.showCultures)for(const culture of config.culturalRegions||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(culture.visibility))continue;ctx.beginPath();worldMapTracePolygon(ctx,culture.polygon);ctx.fillStyle='#b58bd8';ctx.globalAlpha=culture.visibility==='hinted'?.055:.095;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(208,174,238,.72)';ctx.lineWidth=1.1/screenScale;ctx.setLineDash([7/screenScale,5/screenScale]);ctx.stroke();ctx.setLineDash([]);}
     const z=view.zoom;
     if(z>=1.08){for(const lake of features.lakes){ctx.beginPath();ctx.ellipse(lake.x*1000,lake.y*560,lake.rx*1000,lake.ry*560,-.2,0,Math.PI*2);ctx.fillStyle='#3a8290';ctx.fill();ctx.strokeStyle='#9fc8c3';ctx.lineWidth=.65/screenScale;ctx.stroke();}}
-    if(z>=1.02){for(const river of features.rivers){ctx.beginPath();river.points.forEach((p,i)=>i?ctx.lineTo(p.x*1000,p.y*560):ctx.moveTo(p.x*1000,p.y*560));ctx.strokeStyle='#2f7489';ctx.lineWidth=(river.width+1.3)/screenScale;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();ctx.strokeStyle='#8ac6ca';ctx.lineWidth=(river.width*.72)/screenScale;ctx.stroke();}}
+    if(z>=1.02){for(const river of features.rivers){ctx.beginPath();worldMapTraceLine(ctx,river.points);ctx.strokeStyle='#2f7489';ctx.lineWidth=(river.width+1.3)/screenScale;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();ctx.strokeStyle='#8ac6ca';ctx.lineWidth=(river.width*.72)/screenScale;ctx.stroke();}}
     if(z>=1.28){const mountainLimit=Math.max(1,Math.floor(features.mountains.length*Math.min(1,.12+(z-1.28)/6)));for(const peak of features.mountains.slice(0,mountainLimit)){const x=peak.x*1000,y=peak.y*560,s=peak.size/screenScale;ctx.beginPath();ctx.moveTo(x-s*1.5,y+s);ctx.lineTo(x,y-s*1.8);ctx.lineTo(x+s*1.5,y+s);ctx.closePath();ctx.fillStyle=peak.high?'#d4d5c3':'#9c9c83';ctx.fill();ctx.strokeStyle='#5d675c';ctx.lineWidth=.55;ctx.stroke();ctx.beginPath();ctx.moveTo(x-s*.35,y-s*.65);ctx.lineTo(x,y-s*1.8);ctx.lineTo(x+s*.42,y-s*.57);ctx.fillStyle='#f2eedb';ctx.fill();}}
     if(z>=1.72){const forestLimit=Math.max(1,Math.floor(features.forests.length*Math.min(1,.08+(z-1.72)/6)));for(const tree of features.forests.slice(0,forestLimit)){const x=tree.x*1000,y=tree.y*560,s=tree.size/screenScale;ctx.beginPath();ctx.moveTo(x,y-s*2);ctx.lineTo(x-s,y+s);ctx.lineTo(x+s,y+s);ctx.closePath();ctx.fillStyle='#285b48';ctx.fill();ctx.beginPath();ctx.moveTo(x,y-s*1.2);ctx.lineTo(x-s*.8,y+s*.5);ctx.lineTo(x+s*.8,y+s*.5);ctx.closePath();ctx.fillStyle='#47795a';ctx.fill();}}
     ctx.restore();

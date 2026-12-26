@@ -209,6 +209,42 @@
     return pieces;
   }
 
+  function splitNormalizedLine(points) {
+    if (!Array.isArray(points) || points.length < 2) return [];
+    const line = points.map(point => {
+      const x = finite(Array.isArray(point) ? point[0] : point?.x, 'line x');
+      const y = finite(Array.isArray(point) ? point[1] : point?.y, 'line y');
+      if (y < 0 || y > 1) throw new RangeError('line y must be between 0 and 1');
+      return { x: wrapUnit(x), y };
+    });
+    const pieces = [];
+    let current = [line[0]];
+    for (let i = 1; i < line.length; i++) {
+      const from = line[i - 1], to = line[i];
+      let delta = to.x - from.x;
+      if (delta > 0.5) delta -= 1;
+      else if (delta < -0.5) delta += 1;
+      const endX = from.x + delta;
+      if (endX > 1 + EPSILON) {
+        const t = (1 - from.x) / delta;
+        const y = from.y + (to.y - from.y) * t;
+        current.push({ x: 1, y });
+        if (current.length > 1) pieces.push(current);
+        current = [{ x: 0, y }, to];
+      } else if (endX < -EPSILON) {
+        const t = (0 - from.x) / delta;
+        const y = from.y + (to.y - from.y) * t;
+        current.push({ x: 0, y });
+        if (current.length > 1) pieces.push(current);
+        current = [{ x: 1, y }, to];
+      } else {
+        current.push({ x: endX, y: to.y });
+      }
+    }
+    if (current.length > 1) pieces.push(current);
+    return pieces;
+  }
+
   function ringArea(points) {
     let area = 0;
     for (let i = 0; i < points.length; i++) {
@@ -263,6 +299,7 @@
     validateNormalizedRing,
     unwrapNormalizedRing,
     splitNormalizedRing,
+    splitNormalizedLine,
     normalizedRingArea,
     pointInNormalizedRing,
     ringToGeoJson
