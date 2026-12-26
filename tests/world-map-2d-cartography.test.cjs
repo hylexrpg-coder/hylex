@@ -1,0 +1,15 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const app = fs.readFileSync('public/app.js', 'utf8');
+const css = fs.readFileSync('public/styles.css', 'utf8');
+assert.match(app, /function ensureTexture\\(/, '2D map must build its terrain texture progressively');
+assert.match(app, /worldMapSamplePhysical\\(physicalTerrain,'elevation'/, 'terrain shading must use physical elevation');
+assert.match(app, /worldMapSamplePhysical\\(physicalTerrain,'moisture'/, 'biome palette must use physical moisture');
+assert.match(app, /worldMapSamplePhysical\\(physicalTerrain,'temperature'/, 'biome palette must use physical temperature');
+assert.match(app, /hillshade=Math\\.max/, 'terrain texture must calculate hillshading from neighboring elevation samples');
+assert.match(app, /pixelScale=\\[2\\.8,2\\.35,1\\.95,1\\.65,1\\.4,1\\.2,1\\.05,1\\]/, 'texture detail must increase with zoom');
+assert.match(app, /ctx\\.imageSmoothingEnabled=false/, 'pixel-art texture must preserve crisp pixel edges');
+assert.match(app, /function draw2D\\(/, 'the 2D map renderer must remain available');
+assert.doesNotMatch(app, /three@0\\.180\\.0|WebGLRenderer|ensureGlobe3D|renderGlobe3D|drawGlobeClimate|world-globe-webgl|data-world-globe|Globo 3D/, 'the map must not include 3D runtime or controls');
+assert.doesNotMatch(css, /world-globe-webgl|Three\\.js real 3D globe/, 'the stylesheet must not include 3D-only styles');
+console.log('Hylex Maps 2D cartography contract tests passed.');
