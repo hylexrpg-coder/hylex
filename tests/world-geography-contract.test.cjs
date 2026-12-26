@@ -114,7 +114,7 @@ assert.throws(() => geo.normalizedRing([{ x: 0, y: 0 }, { x: 1, y: 0 }]), RangeE
 const app = fs.readFileSync('public/app.js', 'utf8');
 const worker = fs.readFileSync('public/world-generator.worker.js', 'utf8');
 const server = fs.readFileSync('src/index.js', 'utf8');
-assert.ok(app.startsWith("import './world-geography-contract.js';"), '2D/3D UI must load the canonical spatial contract');
+assert.ok(app.startsWith("import './world-geography-contract.js';"), '2D map must load the canonical spatial contract');
 assert.ok(worker.includes("importScripts('/world-geography-contract.js')"), 'browser generation worker must load the same spatial contract');
 assert.ok(server.startsWith("import '../public/world-geography-contract.js';"), 'Cloudflare Worker must load the same spatial contract');
 for (const [source, name] of [[worker, 'browser worker'], [server, 'Cloudflare Worker']]) {
@@ -122,8 +122,8 @@ for (const [source, name] of [[worker, 'browser worker'], [server, 'Cloudflare W
 }
 assert.ok(app.includes('worldGeoContract.splitNormalizedRing(poly)'), '2D paths must split polygon rings at the antimeridian');
 assert.ok(app.includes('worldGeoContract.splitNormalizedLine(points)'), 'open geographic paths must split at the antimeridian');
-assert.ok(app.includes('worldMapTracePolygon(tctx,poly,true,2048,1024)'), '3D base texture must use split polygon paths');
-assert.ok(app.includes('worldMapTracePolygon(overlayContext,poly,true,2048,1024)'), '3D overlay texture must use split polygon paths');
+assert.ok(app.includes('worldMapTracePolygon(ctx,biome.polygon)'), '2D biome paths must use split antimeridian-safe polygons');
+assert.ok(app.includes('worldMapTraceLine(ctx,river.points)'), '2D rivers must use antimeridian-safe line paths');
 assert.ok(app.includes('worldGeoContract.pointInNormalizedRing(point,poly)'), 'map hit testing must use wrapped polygon geometry');
 
 console.log('Hylex spatial contract: geo/normalized/UV/sphere round trips, polar and dateline topology, IDs, and consumer parity passed.');
