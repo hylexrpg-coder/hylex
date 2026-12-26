@@ -277,6 +277,33 @@ console.log('PHYSICAL:', Object.entries(result.physical || {})
   assert.equal(legacyAccepted.physical.climateModel, undefined, `${density}: legacy v8 payloads are not silently upgraded to v2`);
 }
 
+
+const largePlanetPayload = {
+  seed: 'HYLEX-LARGE-PLANET-CONTINENTS-01',
+  name: 'Large Planet tectonic regression',
+  scale: 'large-planet',
+  density: 'vast',
+  geography: 'random',
+  biome_mix: 'natural',
+  extent_value: '25000',
+  extent_unit: 'km'
+};
+const largePlanetMessages = runWorker(largePlanetPayload);
+const largePlanetResult = largePlanetMessages.find(message => message.type === 'done')?.result;
+assert(largePlanetResult, 'large planet tectonic regression: worker should finish');
+assert(largePlanetResult.landmasses.length >= 5, 'large planets should create several separate continental nuclei');
+assert.equal(largePlanetResult.physical.tectonicModel, 'multi-craton-rifted-plates-v1', 'large planet should identify the multi-craton tectonic model');
+assert.equal(largePlanetResult.physical.worldScale, 'large-planet', 'large planet scale must reach the physical terrain engine');
+assert(largePlanetResult.physical.stats.plates >= 25, 'large planet should use a denser tectonic plate field');
+const largeAreas = largePlanetResult.landmasses.map(land => Number(land.areaCells) || 0).sort((a,b)=>b-a);
+const largeLandTotal = largeAreas.reduce((sum,value)=>sum+value,0);
+assert(largeLandTotal>0 && largeAreas[0]/largeLandTotal<.5, 'large planet should not collapse into one dominant supercontinent in random mode');
+const polarLandform = Buffer.from(largePlanetResult.physical.landform, 'base64');
+for (const y of [...Array(8).keys(), ...Array.from({length:8},(_,i)=>largePlanetResult.physical.height-8+i)]) {
+  for (let x=0;x<largePlanetResult.physical.width;x++) assert.equal(polarLandform[y*largePlanetResult.physical.width+x],0,'polar cartography rows must remain ocean to prevent false horizontal coastlines');
+}
+console.log('Large planet tectonics passed: multiple separated continents, no dominant supercontinent, and polar ocean caps.');
+
 for (const geography of ['islands', 'supercontinent']) {
   const payload = {
     seed: `HYLEX-WORKER-${geography.toUpperCase()}`,
