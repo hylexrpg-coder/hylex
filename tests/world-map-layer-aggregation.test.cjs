@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const app=fs.readFileSync('public/app.js','utf8');
+const css=fs.readFileSync('public/styles.css','utf8');
 const server=fs.readFileSync('src/index.js','utf8');
 assert(app.includes('mapPopulations=[...(selectedData.populationRegions||[])]'),'selected map populations must be retained');
 assert(app.includes('mapPopulations.push(...(d.populationRegions||[]))'),'world overview must aggregate population regions from continent maps');
