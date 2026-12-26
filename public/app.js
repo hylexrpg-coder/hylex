@@ -1107,11 +1107,12 @@ function worldMapBuildPopulationCells(landPolygons,populations,seed){
         if(loop.length>=3){const area=Math.abs(worldMapPolygonArea(loop));if(area>1e-7)loops.push({polygon:loop,area});}
       }
       loops.sort((a,b)=>b.area-a.area);
-      const polygon=loops[0]?.polygon||[];
-      if(polygon.length>=3){
-        const pop=sites[siteIndex],hue=worldSeedNumber(pop.race||pop.name||String(siteIndex))%360;
-        result.push({id:pop.id||'population-'+landIndex+'-'+siteIndex,name:pop.name||pop.subrace||pop.race||'Povo não identificado',race:pop.race||'',color:pop.color||`hsl(${hue},48%,48%)`,polygon,point:{x:pop.x,y:pop.y},empty:false,landIndex,source:pop});
-      }
+      const pop=sites[siteIndex],hue=worldSeedNumber(pop.race||pop.name||String(siteIndex))%360;
+      loops.forEach((loop,fragment)=>{
+        const polygon=loop.polygon;if(polygon.length<3)return;
+        const baseName=pop.name||pop.subrace||pop.race||'Povo não identificado';
+        result.push({id:(pop.id||'population-'+landIndex+'-'+siteIndex)+'-'+fragment,name:loops.length>1?baseName+' · Área '+(fragment+1):baseName,race:pop.race||'',color:pop.color||`hsl(${hue},48%,48%)`,polygon,point:{x:pop.x,y:pop.y},empty:false,landIndex,source:pop});
+      });
     }
   });
   return result;
