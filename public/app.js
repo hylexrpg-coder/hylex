@@ -989,7 +989,7 @@ function worldMapExplorerMarkup(map,landRegions=[],overlayRegions=[],markers=[],
   const major=(landRegions||[]).map((r,i)=>({id:r.id||`land-${i}`,name:r.name||'Região',color:r.color||'#718b69',polygon:worldMapNormalizePolygon(r.polygon_json),kind:r.notes?.includes('Ilha')?'island':'land'})).filter(r=>r.polygon.length>=3);
   const parentIds=new Set((landRegions||[]).map(r=>r.id).filter(Boolean));
   const childRegions=(overlayRegions||[]).filter(r=>!r.id||!parentIds.has(r.id)).map((r,i)=>({id:r.id||`child-${i}`,name:r.name||'Região',color:r.color||'#718b69',polygon:worldMapNormalizePolygon(r.polygon_json),kind:'country'})).filter(r=>r.polygon.length>=3);
-  const source=boundary?[boundary]:major.map(r=>r.polygon);
+  const source=map?.level==='world'&&major.length?major.map(r=>r.polygon):boundary?[boundary]:major.map(r=>r.polygon);
   const config={
     name:map?.name||'Mundo',level:map?.level||'world',seed:gen.seed||map?.name||'HYLEX',isPreview:!!map?.isPreview,continentBoundary:boundary||[],childContinents:(childMaps||[]).filter(m=>m.level==='continent').map(m=>({...m,polygon:worldMapNormalizePolygon(worldMapMeta(m).generator?.boundary)})).filter(m=>m.polygon.length>=3),
     scale:gen.scale||'planet',density:gen.density||'standard',geography:gen.geography||'balanced',physical,climateModel:physical?.climateModel||'',
