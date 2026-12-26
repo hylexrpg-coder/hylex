@@ -24,8 +24,12 @@ assert(!app.includes('mctx.moveTo(mapX(coast[0]),mapY(coast[0]))'),'terrain text
 assert(app.includes('polygons:polygonsForLand')&&app.includes('fragmentCount:fragments.length'),'unassigned culture fragments must be grouped into one legend entry per landmass');
 assert(app.includes('item.polygons?.flat?.()||item.polygon||[]'),'clicking a grouped unassigned-culture legend entry must frame all its fragments');
 assert(app.includes('for(const polygon of area.polygons||[area.polygon])'),'selecting an unassigned-culture group must outline all of its fragments');
-assert(app.includes('const pixelScale=[1.9,1.65,1.42,1.25,1.12,1.02,.94,.88][stage]'),'overview terrain texture must use a denser pixel grid');
-assert(app.includes('const hillshade=(west-east)*.62+(north-south)*.34'),'terrain texture must use physical elevation gradients for relief shading');
+assert(app.includes('const pixelScale=[1.55,1.35,1.16,1.02,.94,.86,.80,.74][stage]'),'terrain texture must use a denser pixel grid');
+assert(app.includes('function worldMapTerrainTextureColor('),'terrain texture must combine biome, landform, elevation and hillshade');
+assert(app.includes("const preview=document.createElement('canvas')"),'base map must receive an immediate coarse pixel-texture preview');
+assert(app.includes('worldMapTerrainTextureColor(physicalTerrain,nx,ny,seed,stage,frequency)'),'full resolution texture must use the shared terrain color function');
+assert(app.includes('rowsPerFrame=48'),'texture refinement must use larger animation batches');
+assert(app.includes('landform:worldMapDecodeByteGrid(physical.landform)'),'terrain renderer must decode physical landform classes');
 const coastStart=app.indexOf('function worldMapCoast(poly,seed){');
 const coastEnd=app.indexOf('\nfunction worldMapTracePolygon',coastStart);
 assert(coastStart>=0&&coastEnd>coastStart,'coastline smoothing helper must exist');
