@@ -19,6 +19,7 @@ assert(css.includes('background:transparent')&&css.includes('box-shadow:none'),'
 assert(app.includes('data-world-index-item'),'side-index entries must be interactive');
 assert(app.includes('function focusLayerItem(item)'),'selecting an index entry must navigate to that map area');
 assert(app.includes('function worldMapBuildPopulationCells('),'population distribution must be partitioned into visible map areas');
+assert(app.includes("map?.level==='world'&&major.length?major.map(r=>r.polygon):boundary?[boundary]:major.map(r=>r.polygon)"),'world maps must build land from separate continent polygons, not a single world boundary');
 assert(app.includes("if(view.activeLayer==='cultures'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'unassigned culture areas must remain visibly marked in gray');
 assert(app.includes("if(view.activeLayer==='territories')"),'territories must have a dedicated thematic rendering mode');
 assert(app.includes("if(view.activeLayer==='biomes')"),'biomes must have a dedicated thematic rendering mode');
