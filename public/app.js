@@ -1116,6 +1116,39 @@ function worldMapBuildPopulationCells(landPolygons,populations,seed){
   });
   return result;
 }
+function worldMapBuildUnassignedCultureAreas(landPolygons,cultures){
+  const result=[],width=160,height=90,polygons=(cultures||[]).map(item=>item.polygon).filter(poly=>Array.isArray(poly)&&poly.length>=3);
+  (landPolygons||[]).forEach((boundary,landIndex)=>{
+    if(!Array.isArray(boundary)||boundary.length<3)return;
+    if(!polygons.length){result.push({id:'uncultured-'+landIndex,name:'Sem cultura definida · '+(landIndex+1),color:'#92999d',polygon:boundary,empty:true});return;}
+    const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),mask=new Uint8Array(width*height);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const point={x:minX+(x+.5)/width*(maxX-minX),y:minY+(y+.5)/height*(maxY-minY)};
+      if(worldPointInside(point,boundary)&&!polygons.some(poly=>worldPointInside(point,poly)))mask[y*width+x]=1;
+    }
+    const edges=[],key=(x,y)=>x+','+y;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const index=y*width+x;if(!mask[index])continue;
+      if(y===0||!mask[index-width])edges.push({a:[x,y],b:[x+1,y]});
+      if(x===width-1||!mask[index+1])edges.push({a:[x+1,y],b:[x+1,y+1]});
+      if(y===height-1||!mask[index+width])edges.push({a:[x+1,y+1],b:[x,y+1]});
+      if(x===0||!mask[index-1])edges.push({a:[x,y+1],b:[x,y]});
+    }
+    const outgoing=new Map();edges.forEach((edge,index)=>{const k=key(...edge.a);if(!outgoing.has(k))outgoing.set(k,[]);outgoing.get(k).push(index);});
+    const used=new Uint8Array(edges.length);let fragment=0;
+    for(let first=0;first<edges.length;first++){
+      if(used[first])continue;
+      const loop=[];let edge=first,guard=0,start=key(...edges[first].a);
+      while(edge>=0&&!used[edge]&&guard++<edges.length+5){
+        used[edge]=1;const current=edges[edge];loop.push({x:minX+(current.a[0]/width)*(maxX-minX),y:minY+(current.a[1]/height)*(maxY-minY)});
+        const end=key(...current.b);if(end===start)break;
+        const options=(outgoing.get(end)||[]).filter(index=>!used[index]);if(!options.length){edge=-1;break;}edge=options[0];
+      }
+      if(loop.length>=3&&worldMapPolygonArea(loop)>.000025){fragment++;result.push({id:'uncultured-'+landIndex+'-'+fragment,name:'Sem cultura definida · Área '+fragment,color:'#92999d',polygon:loop,empty:true,landIndex});}
+    }
+  });
+  return result;
+}
 function worldMapGeneratedName(seedText,prefix=''){const rng=worldMapSeededRandom(seedText),a=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha','Eld','Xan','My','Oth'],b=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','esh','amir','ath','yion','os'];return`${prefix}${a[Math.floor(rng()*a.length)]}${b[Math.floor(rng()*b.length)]}`;}
 function worldMapDetailParents(countryRegions=[],majorRegions=[]){const countries=(countryRegions||[]).filter(r=>r?.polygon?.length>=3),major=(majorRegions||[]).filter(r=>r?.polygon?.length>=3);if(!countries.length)return major;const islands=major.filter(r=>r.kind==='island'&&!countries.some(child=>{const center=child.polygon.reduce((p,v)=>({x:p.x+v.x/child.polygon.length,y:p.y+v.y/child.polygon.length}),{x:0,y:0});return worldPointInside(center,r.polygon);}));return[...countries,...islands];}
 function worldMapDecodeByteGrid(value){try{if(!value)return null;const binary=atob(value),out=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)out[i]=binary.charCodeAt(i);return out;}catch{return null;}}
@@ -1200,6 +1233,8 @@ function initWorldMapExplorer(root=document){
   config.landPolygons=worldMapNormalizePolygonCollection(config.landPolygons);
   config.regions=(Array.isArray(config.regions)?config.regions:[]).map(r=>({...r,polygon:worldMapNormalizePolygon(r?.polygon)})).filter(r=>r.polygon.length>=3);
   config.biomes=(Array.isArray(config.biomes)?config.biomes:[]).map(b=>({...b,polygon:worldMapNormalizePolygon(b?.polygon)})).filter(b=>b.polygon.length>=3);
+  config.culturalRegions=(Array.isArray(config.culturalRegions)?config.culturalRegions:[]).map(c=>({...c,polygon:worldMapNormalizePolygon(c?.polygon)})).filter(c=>c.polygon.length>=3);
+  config.unculturedCells=worldMapBuildUnassignedCultureAreas(config.landPolygons,config.culturalRegions);
   config.specialRegions=(Array.isArray(config.specialRegions)?config.specialRegions:[]).map(r=>({...r,polygon:worldMapNormalizePolygon(r?.polygon)})).filter(r=>r.polygon.length>=3);
   config.markers=(Array.isArray(config.markers)?config.markers:[]).filter(m=>m&&Number.isFinite(Number(m.x))&&Number.isFinite(Number(m.y))).map(m=>({...m,x:Number(m.x),y:Number(m.y)}));
   config.populationRegions=(Array.isArray(config.populationRegions)?config.populationRegions:[]).filter(p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))).map(p=>({...p,x:Number(p.x),y:Number(p.y),type:p.distribution_type||p.type||'minority',radius:Math.max(0,Math.min(1,Number(p.influence_radius??p.radius)||.08))}));
@@ -1231,9 +1266,7 @@ function initWorldMapExplorer(root=document){
     if(view.activeLayer==='special')return(config.specialRegions||[]).map((item,index)=>({id:'special-'+index,name:item.name,color:({cursed:'#8f4b9e',divine:'#e8c86c',demonic:'#c34e54',spatial_distortion:'#55b7c8',dimensional_overlap:'#8a78d6',forbidden:'#d77d42',temporal:'#7b9dd1',sacred:'#e6d7a2',corrupted:'#7f9b4f',physical_law:'#d2a15f',anomaly:'#b56ac2',other:'#a58bba'})[item.type]||'#a58bba',polygon:item.polygon,kind:'special'}));
     if(view.activeLayer==='cultures'){
       const cultures=(config.culturalRegions||[]).map((item,index)=>({id:'culture-'+index,name:item.culture_name||item.name||'Cultura sem nome',color:['#a879c8','#579bb1','#c28c55','#779c68','#b86f7d','#7d83c1'][index%6],polygon:item.polygon,kind:'culture'}));
-      const unassigned=cultures.length
-        ?[{id:'uncultured-areas',name:'Áreas cinzas · Sem cultura definida',color:'#92999d',polygon:[],kind:'uncultured',empty:true,point:{x:.5,y:.5}}]
-        :(config.landPolygons||[]).map((polygon,index)=>({id:'uncultured-'+index,name:'Sem cultura definida · '+(config.majorRegions?.[index]?.name||'Área '+(index+1)),color:'#92999d',polygon,kind:'uncultured',empty:true}));
+      const unassigned=(config.unculturedCells||[]).map(item=>({...item,kind:'uncultured'}));
       return [...cultures,...unassigned];
     }
     return[];
