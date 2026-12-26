@@ -174,6 +174,12 @@ console.log('PHYSICAL:', Object.entries(result.physical || {})
     }
   }
   assert(result.physical.rivers.length > 0, `${density}: generated drainage network`);
+  const hydrology=Buffer.from(result.physical.hydrologyRaster,'base64');
+  assert.equal(hydrology.length,result.physical.width*result.physical.height,`${density}: hydrology raster dimensions`);
+  assert(hydrology.includes(1),`${density}: river channels are water-filled raster cells`);
+  assert(hydrology.includes(2),`${density}: inland lakes are water-filled raster cells`);
+  assert(result.physical.oceanRegions.length>=3,`${density}: independent sea/ocean regions`);
+  assert(result.physical.oceanBorders.length>0,`${density}: maritime boundaries`);
   assert.equal(result.physical.terrainModel, 'heightfield-geomorphology-v2-continuous-coast', `${density}: terrain morphology model`);
   assert(Number.isFinite(result.physical.seaLevel) && result.physical.seaLevel > 0 && result.physical.seaLevel < 1, `${density}: normalized sea level is explicit for shared land and bathymetry sampling`);
   assert(result.islands.every(island => (island.territories || []).length > 0), `${density}: every generated island has a natural geographic region`);
@@ -203,6 +209,7 @@ console.log('PHYSICAL:', Object.entries(result.physical || {})
   assert.equal(result.physical.biomeModel, 'climate-relief-biome-v1', `${density}: biome model identity`);
   assert(result.physical.biomePatches.length > 0, `${density}: biome patches generated`);
   assert(result.physical.biomePatches.every(patch => patch.polygon.length >= 3 && patch.cellCount >= 3), `${density}: biome patch geometry and area`);
+  assert(result.physical.biomePatches.every(patch=>patch.geometryQuality==='raster-boundary'),`${density}: biome geometry follows raster boundaries`);
   assert(result.physical.biomeStats.distribution.length >= 3, `${density}: biome diversity from climate and relief`);
   const landforms = new Set(Buffer.from(result.physical.landform, 'base64'));
   const biomeCodes = new Set(Buffer.from(result.physical.biomeRaster, 'base64'));
