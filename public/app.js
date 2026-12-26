@@ -1016,12 +1016,7 @@ function worldMapExplorerMarkup(map,landRegions=[],overlayRegions=[],markers=[],
     <div class="world-explorer-controls">
       <div class="world-explorer-brand"><span class="world-explorer-brand-mark">H</span><span><strong>HYLEX MAPS</strong><small>Cartografia procedural em camadas</small></span></div>
       <div class="world-explorer-control-group" role="toolbar" aria-label="Controles do mapa">
-        <button type="button" class="world-control-btn active" title="Mapa plano">${icon('map',15)} <span>Mapa</span></button>
-        <button type="button" class="world-control-btn" data-world-population-toggle title="Mostrar ou ocultar distribuição de povos">${icon('users',15)} <span>Povos</span></button>
-        <button type="button" class="world-control-btn active" data-world-biome-toggle title="Mostrar ou ocultar biomas">${icon('layers',15)} <span>Biomas</span></button>
-        <button type="button" class="world-control-btn" data-world-culture-toggle title="Mostrar ou ocultar culturas">${icon('users',15)} <span>Culturas</span></button>
-        <button type="button" class="world-control-btn active" data-world-region-toggle title="Mostrar ou ocultar territórios">${icon('map',15)} <span>Territórios</span></button>
-        <button type="button" class="world-control-btn" data-world-special-toggle title="Mostrar ou ocultar regiões especiais">${icon('sparkles',15)} <span>Especiais</span></button>
+        <label class="world-map-layer-picker"><span>Camada cartográfica</span><select class="world-control-btn world-control-select" data-world-map-layer aria-label="Selecionar camada cartográfica"><option value="none">Mapa base</option><option value="territories">Territórios</option><option value="peoples">Povos</option><option value="cultures">Culturas</option><option value="biomes">Biomas</option><option value="special">Regiões especiais</option></select></label>
         <label class="world-climate-control"><span>Clima</span><select class="world-control-btn world-control-select" data-world-climate-layer aria-label="Camada climática" ${physical?.climateModel==='planetary-climate-v2'?'':'disabled'}><option value="off">Desativado</option><option value="temperature">Temperatura anual</option><option value="spring">Primavera</option><option value="summer">Verão</option><option value="autumn">Outono</option><option value="winter">Inverno</option><option value="precipitation">Precipitação</option><option value="moisture">Umidade</option><option value="wind">Ventos</option><option value="currents">Correntes oceânicas</option></select></label>
         <span class="world-control-separator"></span>
         <button type="button" class="world-control-btn square" data-world-zoom="out" aria-label="Diminuir zoom">−</button>
@@ -1032,13 +1027,14 @@ function worldMapExplorerMarkup(map,landRegions=[],overlayRegions=[],markers=[],
       ${config.canSeeHidden&&!config.readOnly?'<button type="button" class="world-control-btn" data-world-geometry-toggle title="Desenhar ou editar contornos no mapa">✎ <span>Editar contornos</span></button>':''}</div>
     </div>
     <div class="world-map-stage"><canvas id="world-map-canvas" tabindex="0" role="img" aria-label="Mapa navegável de ${esc(config.name)}"></canvas>
+      <aside class="world-map-index" aria-label="Índice da camada selecionada"><div class="world-map-index-head"><strong id="world-map-index-title">Índice do mapa</strong><small id="world-map-index-count">Selecione uma camada</small></div><div class="world-map-index-list" id="world-map-index-list"><p class="world-map-index-empty">Escolha Territórios, Povos, Culturas ou Biomas para ver as divisões e localizar cada área.</p></div></aside>
       ${config.canSeeHidden&&!config.readOnly?'<div class="world-geometry-editor" id="world-geometry-editor" hidden><div class="world-geometry-editor-head"><strong>Editor de contornos</strong><button type="button" class="world-geometry-close" data-world-geometry-cancel aria-label="Fechar editor">×</button></div><label>O que deseja desenhar?<select data-world-geometry-target>${geometryTargetOptions}</select></label><p data-world-geometry-help>Clique no mapa para adicionar vértices. Arraste um ponto existente para ajustar o contorno.</p><div class="world-geometry-editor-actions"><button type="button" class="btn secondary small" data-world-geometry-start>Começar desenho</button><button type="button" class="btn ghost small" data-world-geometry-undo>Desfazer ponto</button><button type="button" class="btn ghost small" data-world-geometry-clear>Limpar</button><button type="button" class="btn ghost small" data-world-geometry-remove-vertex>Remover vértice</button><button type="button" class="btn primary small" data-world-geometry-apply>Aplicar ao formulário</button></div><small data-world-geometry-count>0 vértices</small></div>':''}
       <div class="world-map-stage-top"><span class="world-layer-pill"><i></i> <span id="world-detail-state">Cartografia planetária</span></span><span class="world-scale-pill">${esc(config.name)}</span></div>
       <div class="world-map-compass"><span>N</span><b>✦</b></div>
       <div class="world-map-attribution">HYLEX MAPS · SEMENTE ${esc(String(config.seed).slice(0,18))}</div>
       <div class="world-map-hint" id="world-map-hint">Arraste para mover · roda ou pinça para aproximar · até 16.000%</div>\n      <div class="world-climate-legend" id="world-climate-legend" hidden><strong id="world-climate-legend-title"></strong><span id="world-climate-legend-note"></span><i id="world-climate-legend-scale"></i></div>
     </div>
-    <div class="world-explorer-footer"><span id="world-map-detail-progress">${config.isPreview?'Legenda baseada somente nas camadas presentes nesta prévia.':'Legenda baseada somente nas camadas presentes neste mapa.'}</span><span class="world-explorer-legend" aria-label="Legenda do mapa">${legendItems}</span></div>
+    <div class="world-explorer-footer"><span id="world-map-detail-progress">${config.isPreview?'Prévia cartográfica: selecione uma camada e confira todas as áreas demarcadas.':'Cartografia: selecione uma camada para consultar as áreas demarcadas.'}</span></div>
   </div>`;
 }
 
@@ -1074,6 +1070,51 @@ function worldMapVoronoiCells(boundary,count,seedText,landPolygons=[]){
   if(points.length<2)return[boundary.map(p=>({x:p.x,y:p.y}))];
   const cells=[];for(let i=0;i<points.length;i++){let cell=boundary.map(p=>({x:p.x,y:p.y}));for(let j=0;j<points.length&&cell.length;j++){if(i===j)continue;const a=points[i],b=points[j],nx=b.x-a.x,ny=b.y-a.y,c=(b.x*b.x+b.y*b.y-a.x*a.x-a.y*a.y)/2;cell=worldMapClipHalfPlane(cell,nx,ny,c);}if(cell.length>=3&&worldMapPolygonArea(cell)>1e-7)cells.push(cell);}
   return cells.length?cells:[boundary.map(p=>({x:p.x,y:p.y}))];
+}
+function worldMapBuildPopulationCells(landPolygons,populations,seed){
+  const result=[],width=128,height=72;
+  (landPolygons||[]).forEach((boundary,landIndex)=>{
+    if(!Array.isArray(boundary)||boundary.length<3)return;
+    const sites=(populations||[]).filter(pop=>worldPointInside({x:pop.x,y:pop.y},boundary));
+    if(!sites.length){result.push({id:'no-people-'+landIndex,name:'Sem povo definido',race:'',color:'#92999d',polygon:boundary,empty:true,landIndex});return;}
+    const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),owner=new Int16Array(width*height);owner.fill(-1);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const point={x:minX+(x+.5)/width*(maxX-minX),y:minY+(y+.5)/height*(maxY-minY)};
+      if(!worldPointInside(point,boundary))continue;
+      let nearest=-1,distance=Infinity;
+      for(let i=0;i<sites.length;i++){const dx=(point.x-sites[i].x)*1000,dy=(point.y-sites[i].y)*560,d=dx*dx+dy*dy;if(d<distance){distance=d;nearest=i;}}
+      owner[y*width+x]=nearest;
+    }
+    for(let siteIndex=0;siteIndex<sites.length;siteIndex++){
+      const edges=[],key=(x,y)=>x+','+y;
+      for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+        if(owner[y*width+x]!==siteIndex)continue;
+        if(y===0||owner[(y-1)*width+x]!==siteIndex)edges.push({a:[x,y],b:[x+1,y]});
+        if(x===width-1||owner[y*width+x+1]!==siteIndex)edges.push({a:[x+1,y],b:[x+1,y+1]});
+        if(y===height-1||owner[(y+1)*width+x]!==siteIndex)edges.push({a:[x+1,y+1],b:[x,y+1]});
+        if(x===0||owner[y*width+x-1]!==siteIndex)edges.push({a:[x,y+1],b:[x,y]});
+      }
+      const outgoing=new Map();edges.forEach((edge,index)=>{const k=key(...edge.a);if(!outgoing.has(k))outgoing.set(k,[]);outgoing.get(k).push(index);});
+      const used=new Uint8Array(edges.length),loops=[];
+      for(let first=0;first<edges.length;first++){
+        if(used[first])continue;
+        const loop=[];let edge=first,guard=0,start=key(...edges[first].a);
+        while(edge>=0&&!used[edge]&&guard++<edges.length+5){
+          used[edge]=1;const current=edges[edge];loop.push({x:minX+(current.a[0]/width)*(maxX-minX),y:minY+(current.a[1]/height)*(maxY-minY)});
+          const end=key(...current.b);if(end===start)break;
+          const options=(outgoing.get(end)||[]).filter(index=>!used[index]);if(!options.length){edge=-1;break;}edge=options[0];
+        }
+        if(loop.length>=3){const area=Math.abs(worldMapPolygonArea(loop));if(area>1e-7)loops.push({polygon:loop,area});}
+      }
+      loops.sort((a,b)=>b.area-a.area);
+      const polygon=loops[0]?.polygon||[];
+      if(polygon.length>=3){
+        const pop=sites[siteIndex],hue=worldSeedNumber(pop.race||pop.name||String(siteIndex))%360;
+        result.push({id:pop.id||'population-'+landIndex+'-'+siteIndex,name:pop.name||pop.subrace||pop.race||'Povo não identificado',race:pop.race||'',color:pop.color||`hsl(${hue},48%,48%)`,polygon,point:{x:pop.x,y:pop.y},empty:false,landIndex,source:pop});
+      }
+    }
+  });
+  return result;
 }
 function worldMapGeneratedName(seedText,prefix=''){const rng=worldMapSeededRandom(seedText),a=['Ael','Vor','Kha','Ery','Thal','Nym','Or','Zha','Vel','Ar','Dra','Ith','Mor','Syl','Kael','Ul','Vael','Rha','Tor','Sha','Eld','Xan','My','Oth'],b=['oria','andor','yss','heim','ara','eth','uun','gard','elis','hane','dria','oth','mere','anth','ael','yra','esh','amir','ath','yion','os'];return`${prefix}${a[Math.floor(rng()*a.length)]}${b[Math.floor(rng()*b.length)]}`;}
 function worldMapDetailParents(countryRegions=[],majorRegions=[]){const countries=(countryRegions||[]).filter(r=>r?.polygon?.length>=3),major=(majorRegions||[]).filter(r=>r?.polygon?.length>=3);if(!countries.length)return major;const islands=major.filter(r=>r.kind==='island'&&!countries.some(child=>{const center=child.polygon.reduce((p,v)=>({x:p.x+v.x/child.polygon.length,y:p.y+v.y/child.polygon.length}),{x:0,y:0});return worldPointInside(center,r.polygon);}));return[...countries,...islands];}
@@ -1162,11 +1203,12 @@ function initWorldMapExplorer(root=document){
   config.specialRegions=(Array.isArray(config.specialRegions)?config.specialRegions:[]).map(r=>({...r,polygon:worldMapNormalizePolygon(r?.polygon)})).filter(r=>r.polygon.length>=3);
   config.markers=(Array.isArray(config.markers)?config.markers:[]).filter(m=>m&&Number.isFinite(Number(m.x))&&Number.isFinite(Number(m.y))).map(m=>({...m,x:Number(m.x),y:Number(m.y)}));
   config.populationRegions=(Array.isArray(config.populationRegions)?config.populationRegions:[]).filter(p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))).map(p=>({...p,x:Number(p.x),y:Number(p.y),type:p.distribution_type||p.type||'minority',radius:Math.max(0,Math.min(1,Number(p.influence_radius??p.radius)||.08))}));
+  config.populationCells=worldMapBuildPopulationCells(config.landPolygons,config.populationRegions,config.seed);
   const canvas=explorer.querySelector('#world-map-canvas'),ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;
   const detailLabel=explorer.querySelector('#world-detail-state'),progressLabel=explorer.querySelector('#world-map-detail-progress'),zoomLabel=explorer.querySelector('#world-zoom-label');
   const features=worldMapGenerateFeatures(config),coasts=(config.landPolygons||[]).map((p,i)=>worldMapCoast(p,worldSeedNumber(config.seed)+i*91));
   const baseRegions=worldMapDetailParents(config.regions||[],config.majorRegions||[]);
-  const view={zoom:1,panX:0,panY:0,showPopulations:false,showBiomes:true,showCultures:false,showRegions:true,showSpecialRegions:false,selectedPopulationId:'',climateLayer:'off',pointers:new Map(),drag:null,pinch:null,ignoreClick:false,dpr:1,width:0,height:0,fit:1,texture:null,textureBounds:null,textureStage:-1,buildingStage:-1,textureJob:0,textureTimer:0,lastRender:0,detail:{stage:1,target:1,busy:false,states:[],districts:[],localities:[],streets:[],buildings:[],urbanKey:''}};
+  const view={zoom:1,panX:0,panY:0,showPopulations:false,showBiomes:false,showCultures:false,showRegions:false,showSpecialRegions:false,activeLayer:'none',selectedLayerItem:'',selectedPopulationId:'',climateLayer:'off',pointers:new Map(),drag:null,pinch:null,ignoreClick:false,dpr:1,width:0,height:0,fit:1,texture:null,textureBounds:null,textureStage:-1,buildingStage:-1,textureJob:0,textureTimer:0,lastRender:0,detail:{stage:1,target:1,busy:false,states:[],districts:[],localities:[],streets:[],buildings:[],urbanKey:''}};
   let destroyed=false,resizeObserver=null;
   const geometryEditor={active:false,pointerId:null,dragVertexIndex:null,selectedVertexIndex:null,points:[],target:'new-region'};
   const climateRasterCache=new Map();
@@ -1179,15 +1221,47 @@ function initWorldMapExplorer(root=document){
   function screenToMap(clientX,clientY){const rect=canvas.getBoundingClientRect(),t=mapTransform();return {x:(clientX-rect.left-t.left)/t.scale/1000,y:(clientY-rect.top-t.top)/t.scale/560};}
   function zoomAt(next,x,y){const min=.8,max=160;next=Math.max(min,Math.min(max,next));const t=mapTransform(),rect=canvas.getBoundingClientRect(),sx=x??rect.left+rect.width/2,sy=y??rect.top+rect.height/2,wx=(sx-rect.left-t.left)/t.scale,wy=(sy-rect.top-t.top)/t.scale;view.zoom=next;const newScale=view.fit*view.zoom,baseLeft=(view.width-1000*view.fit)/2,baseTop=(view.height-560*view.fit)/2;view.panX=sx-rect.left-wx*newScale-baseLeft;view.panY=sy-rect.top-wy*newScale-baseTop;render();requestDetailGeneration();refreshUrbanDetail();scheduleTexture();}
   function drawCoastPath(target,polys){target.beginPath();for(const p of polys)worldMapTracePolygon(target,p,true);}
-  function drawOcean(target){const g=target.createLinearGradient(0,0,1000,560);g.addColorStop(0,'#06192b');g.addColorStop(.52,'#0d2a3a');g.addColorStop(1,'#061424');target.fillStyle=g;target.fillRect(0,0,1000,560);target.save();target.globalAlpha=.16;for(let i=0;i<30;i++){target.beginPath();const y=(i*31+7)%560;target.moveTo(0,y);target.bezierCurveTo(250,y-14,550,y+16,1000,y-4);target.strokeStyle=i%3?'#4a8391':'#86a9a5';target.lineWidth=.8/Math.max(.1,view.fit*view.zoom);target.stroke();}target.restore();}
+  function drawOcean(target){const g=target.createLinearGradient(0,0,1000,560);g.addColorStop(0,'#06192b');g.addColorStop(.52,'#0d2a3a');g.addColorStop(1,'#061424');target.fillStyle=g;target.fillRect(0,0,1000,560);}
   function drawFallbackLand(target,screenScale=1){drawCoastPath(target,coasts);target.fillStyle='#718b65';target.fill();target.strokeStyle='#d7d7b7';target.lineWidth=1.35/Math.max(.1,screenScale);target.stroke();}
+  const layerNames={none:'Mapa base',territories:'Territórios',peoples:'Povos',cultures:'Culturas',biomes:'Biomas',special:'Regiões especiais'};
+  function layerItems(){
+    if(view.activeLayer==='territories')return(config.regions||[]).map((item,index)=>({id:String(item.id||'territory-'+index),name:item.name||'Território sem nome',color:item.color||'#d5b36e',polygon:item.polygon,kind:'territory'}));
+    if(view.activeLayer==='peoples')return(config.populationCells||[]).map(item=>({id:String(item.id),name:item.name,color:item.color,polygon:item.polygon,kind:'people',empty:item.empty,point:item.point}));
+    if(view.activeLayer==='biomes')return(config.biomes||[]).map((item,index)=>({id:'biome-'+index,name:item.name,color:item.color||'#629b72',polygon:item.polygon,kind:'biome'}));
+    if(view.activeLayer==='special')return(config.specialRegions||[]).map((item,index)=>({id:'special-'+index,name:item.name,color:({cursed:'#8f4b9e',divine:'#e8c86c',demonic:'#c34e54',spatial_distortion:'#55b7c8',dimensional_overlap:'#8a78d6',forbidden:'#d77d42',temporal:'#7b9dd1',sacred:'#e6d7a2',corrupted:'#7f9b4f',physical_law:'#d2a15f',anomaly:'#b56ac2',other:'#a58bba'})[item.type]||'#a58bba',polygon:item.polygon,kind:'special'}));
+    if(view.activeLayer==='cultures'){
+      const cultures=(config.culturalRegions||[]).map((item,index)=>({id:'culture-'+index,name:item.culture_name||item.name||'Cultura sem nome',color:['#a879c8','#579bb1','#c28c55','#779c68','#b86f7d','#7d83c1'][index%6],polygon:item.polygon,kind:'culture'}));
+      const unassigned=(config.landPolygons||[]).map((polygon,index)=>({id:'uncultured-'+index,name:'Sem cultura definida · '+(config.majorRegions?.[index]?.name||'Área '+(index+1)),color:'#92999d',polygon,kind:'uncultured',empty:true}));
+      return [...cultures,...unassigned];
+    }
+    return[];
+  }
+  function updateLayerIndex(){
+    const title=explorer.querySelector('#world-map-index-title'),count=explorer.querySelector('#world-map-index-count'),list=explorer.querySelector('#world-map-index-list');
+    if(!title||!count||!list)return;
+    const items=layerItems();title.textContent=layerNames[view.activeLayer]||'Índice do mapa';count.textContent=items.length+' área(s) listada(s)';
+    if(view.activeLayer==='none'){list.innerHTML='<p class="world-map-index-empty">Selecione uma camada para ver as áreas demarcadas e navegar até cada uma.</p>';return;}
+    if(!items.length){list.innerHTML='<p class="world-map-index-empty">Nenhuma área desta camada foi gerada nesta prévia. A camada está vazia; não há divisões para localizar.</p>';return;}
+    list.innerHTML=items.map((item,index)=>'<button type="button" class="world-map-index-item'+(view.selectedLayerItem===item.id?' active':'')+'" data-world-index-item="'+index+'"><i style="--index-color:'+esc(item.color)+'"></i><span>'+esc(item.name)+'</span><small>'+(item.empty?'Sem dados':item.kind==='people'?'Povo':item.kind==='uncultured'?'Sem cultura':layerNames[view.activeLayer])+'</small></button>').join('');
+  }
+  function focusLayerItem(item){
+    if(!item)return;view.selectedLayerItem=item.id;
+    const points=item.polygon||[],xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+    let cx=item.point?.x??.5,cy=item.point?.y??.5;
+    if(xs.length){cx=(Math.min(...xs)+Math.max(...xs))/2;cy=(Math.min(...ys)+Math.max(...ys))/2;}
+    const next=Math.max(2.2,Math.min(7,view.zoom<2.2?3.2:view.zoom));
+    view.zoom=next;const scale=view.fit*view.zoom;
+    view.panX=view.width/2-(view.width-1000*view.fit)/2-cx*1000*scale;
+    view.panY=view.height/2-(view.height-560*view.fit)/2-cy*560*scale;
+    updateLayerIndex();render();requestDetailGeneration();refreshUrbanDetail();scheduleTexture();
+  }
   function draw2D(){
     const d=view.dpr;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,view.width,view.height);const t=mapTransform(),screenScale=Math.max(.1,t.scale);ctx.setTransform(d*t.scale,0,0,d*t.scale,d*t.left,d*t.top);drawOcean(ctx);const climate=climateRaster();if(climate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(climate,0,0,1000,560);ctx.restore();}
     ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');
     drawFallbackLand(ctx,screenScale);if(view.texture&&view.textureBounds){const b=view.textureBounds;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);ctx.restore();}const landClimate=climateRaster();if(landClimate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(landClimate,0,0,1000,560);ctx.restore();}
-    if(view.showBiomes)for(const biome of config.biomes||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(biome.visibility))continue;ctx.beginPath();worldMapTracePolygon(ctx,biome.polygon);ctx.fillStyle=biome.color||'#6f8b6c';ctx.globalAlpha=.14;ctx.fill();ctx.globalAlpha=1;}
-    if(view.showSpecialRegions){for(const special of config.specialRegions||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(special.visibility))continue;const palette={cursed:'#8f4b9e',divine:'#e8c86c',demonic:'#c34e54',spatial_distortion:'#55b7c8',dimensional_overlap:'#8a78d6',forbidden:'#d77d42',temporal:'#7b9dd1',sacred:'#e6d7a2',corrupted:'#7f9b4f',physical_law:'#d2a15f',anomaly:'#b56ac2',other:'#a58bba'};ctx.beginPath();worldMapTracePolygon(ctx,special.polygon);ctx.fillStyle=palette[special.type]||palette.other;ctx.globalAlpha=special.visibility==='hinted'?.07:.16+Math.min(.12,special.intensity/500);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=palette[special.type]||palette.other;ctx.lineWidth=(1.5+special.intensity/50)/screenScale;ctx.setLineDash([8/screenScale,4/screenScale]);ctx.stroke();ctx.setLineDash([]);if(view.zoom>=2.4){const c=special.polygon.reduce((v,p)=>({x:v.x+p.x/special.polygon.length,y:v.y+p.y/special.polygon.length}),{x:0,y:0});ctx.font=`${10/screenScale}px system-ui`;ctx.textAlign='center';ctx.lineWidth=2.8/screenScale;ctx.strokeStyle='rgba(5,13,20,.9)';ctx.fillStyle='#fff0d5';ctx.strokeText(special.name,c.x*1000,c.y*560);ctx.fillText(special.name,c.x*1000,c.y*560);}}}
-    if(view.showCultures)for(const culture of config.culturalRegions||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(culture.visibility))continue;ctx.beginPath();worldMapTracePolygon(ctx,culture.polygon);ctx.fillStyle='#b58bd8';ctx.globalAlpha=culture.visibility==='hinted'?.055:.095;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(208,174,238,.72)';ctx.lineWidth=1.1/screenScale;ctx.setLineDash([7/screenScale,5/screenScale]);ctx.stroke();ctx.setLineDash([]);}
+    if(view.activeLayer==='biomes'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);for(const biome of config.biomes||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(biome.visibility))continue;ctx.beginPath();worldMapTracePolygon(ctx,biome.polygon);ctx.fillStyle=biome.color||'#6f8b6c';ctx.globalAlpha=.58;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(245,245,230,.9)';ctx.lineWidth=1.2/screenScale;ctx.stroke();}}
+    if(view.activeLayer==='special'){for(const special of config.specialRegions||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(special.visibility))continue;const palette={cursed:'#8f4b9e',divine:'#e8c86c',demonic:'#c34e54',spatial_distortion:'#55b7c8',dimensional_overlap:'#8a78d6',forbidden:'#d77d42',temporal:'#7b9dd1',sacred:'#e6d7a2',corrupted:'#7f9b4f',physical_law:'#d2a15f',anomaly:'#b56ac2',other:'#a58bba'};ctx.beginPath();worldMapTracePolygon(ctx,special.polygon);ctx.fillStyle=palette[special.type]||palette.other;ctx.globalAlpha=special.visibility==='hinted'?.07:.16+Math.min(.12,special.intensity/500);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=palette[special.type]||palette.other;ctx.lineWidth=(1.5+special.intensity/50)/screenScale;ctx.setLineDash([8/screenScale,4/screenScale]);ctx.stroke();ctx.setLineDash([]);if(view.zoom>=2.4){const c=special.polygon.reduce((v,p)=>({x:v.x+p.x/special.polygon.length,y:v.y+p.y/special.polygon.length}),{x:0,y:0});ctx.font=`${10/screenScale}px system-ui`;ctx.textAlign='center';ctx.lineWidth=2.8/screenScale;ctx.strokeStyle='rgba(5,13,20,.9)';ctx.fillStyle='#fff0d5';ctx.strokeText(special.name,c.x*1000,c.y*560);ctx.fillText(special.name,c.x*1000,c.y*560);}}}
+    if(view.activeLayer==='cultures'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);(config.culturalRegions||[]).forEach((culture,index)=>{if(!config.canSeeHidden&&['hidden','secret'].includes(culture.visibility))return;const color=['#a879c8','#579bb1','#c28c55','#779c68','#b86f7d','#7d83c1'][index%6];ctx.beginPath();worldMapTracePolygon(ctx,culture.polygon);ctx.fillStyle=color;ctx.globalAlpha=.66;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(245,245,245,.92)';ctx.lineWidth=1.45/screenScale;ctx.stroke();});}
     const z=view.zoom;
     if(z>=1.08){for(const lake of features.lakes){ctx.beginPath();ctx.ellipse(lake.x*1000,lake.y*560,lake.rx*1000,lake.ry*560,-.2,0,Math.PI*2);ctx.fillStyle='#3a8290';ctx.fill();ctx.strokeStyle='#9fc8c3';ctx.lineWidth=.65/screenScale;ctx.stroke();}}
     if(z>=1.02){for(const river of features.rivers){ctx.beginPath();worldMapTraceLine(ctx,river.points);ctx.strokeStyle='#2f7489';ctx.lineWidth=(river.width+1.3)/screenScale;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();ctx.strokeStyle='#8ac6ca';ctx.lineWidth=(river.width*.72)/screenScale;ctx.stroke();}}
@@ -1196,8 +1270,7 @@ function initWorldMapExplorer(root=document){
     ctx.restore();
     // A divisão administrativa é progressiva: países, estados, distritos e assentamentos.
     const drawRegionSet=(items,stroke,fill,lineWidth,dash,labelAt,labelColor='#f5edcf')=>{ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');for(const r of items||[]){if(!r.polygon?.length)continue;ctx.beginPath();worldMapTracePolygon(ctx,r.polygon);ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=lineWidth/screenScale;ctx.setLineDash(dash.map(v=>v/screenScale));ctx.stroke();ctx.setLineDash([]);if(z>=labelAt){const c=r.labelPoint||r.polygon.reduce((a,v)=>({x:a.x+v.x/r.polygon.length,y:a.y+v.y/r.polygon.length}),{x:0,y:0});if(pointOnLand(c)){ctx.font=`${11/screenScale}px system-ui`;ctx.textAlign='center';ctx.lineWidth=2.8/screenScale;ctx.strokeStyle='rgba(5,13,20,.88)';ctx.fillStyle=labelColor;ctx.strokeText(r.name,c.x*1000,c.y*560);ctx.fillText(r.name,c.x*1000,c.y*560);}}}ctx.restore();};
-    if(view.showRegions&&z>=1.08)drawRegionSet(config.majorRegions||[],'rgba(224,224,195,.42)','rgba(231,213,167,.008)',.62,[2,4],1.42,'#f2e4bd');
-    if(view.showRegions&&z>=1.55){drawRegionSet(config.regions?.length?config.regions:[], 'rgba(244,229,189,.78)','rgba(231,213,167,.025)',z>4?.65:1.05,[5,4],2.15);}
+    if(view.activeLayer==='territories'){ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');for(let i=0;i<(config.regions||[]).length;i++){const region=config.regions[i];if(!region.polygon?.length)continue;ctx.beginPath();worldMapTracePolygon(ctx,region.polygon);ctx.fillStyle=region.color||['#c49b64','#6d98b5','#8d79a9','#719b78','#b66f73','#a6a15f'][i%6];ctx.globalAlpha=.42;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(255,246,220,.96)';ctx.lineWidth=(view.selectedLayerItem===String(region.id)?2.8:1.35)/screenScale;ctx.stroke();if(z>=1.08){const c=region.polygon.reduce((a,v)=>({x:a.x+v.x/region.polygon.length,y:a.y+v.y/region.polygon.length}),{x:0,y:0});ctx.font=`${11/screenScale}px system-ui`;ctx.textAlign='center';ctx.lineWidth=2.8/screenScale;ctx.strokeStyle='rgba(5,13,20,.9)';ctx.fillStyle='#fff3d5';ctx.strokeText(region.name,c.x*1000,c.y*560);ctx.fillText(region.name,c.x*1000,c.y*560);}}ctx.restore();}
     if(view.detail.stage>=2&&z>=3.1)drawRegionSet(view.detail.states,'rgba(246,216,153,.82)','rgba(234,196,121,.035)',.9,[4,3],5.0,'#fff0c8');
     if(view.detail.stage>=3&&z>=7.2)drawRegionSet(view.detail.districts,'rgba(194,225,211,.76)','rgba(144,195,177,.035)',.7,[2,3],10.5,'#d9f2e7');
     if(z>=3.2){ctx.save();ctx.strokeStyle='rgba(218,190,132,.8)';ctx.lineWidth=.9/screenScale;ctx.setLineDash([3/screenScale,2/screenScale]);for(const road of features.roads){ctx.beginPath();ctx.moveTo(road.a.x*1000,road.a.y*560);ctx.quadraticCurveTo((road.a.x+road.b.x)*500+18/screenScale,(road.a.y+road.b.y)*280-10/screenScale,road.b.x*1000,road.b.y*560);ctx.stroke();}ctx.restore();}
@@ -1205,7 +1278,7 @@ function initWorldMapExplorer(root=document){
     if(view.detail.stage>=6&&z>=40){for(const building of view.detail.buildings){const x=building.x*1000,y=building.y*560,w=building.w*1000,h=building.h*560;ctx.save();ctx.translate(x,y);ctx.rotate(building.angle);ctx.fillStyle=z>=68?building.roof:'rgba(116,95,73,.78)';ctx.strokeStyle='rgba(35,37,31,.82)';ctx.lineWidth=.42/screenScale;ctx.fillRect(-w/2,-h/2,w,h);ctx.strokeRect(-w/2,-h/2,w,h);if(z>=68){ctx.fillStyle='rgba(238,223,189,.35)';ctx.fillRect(-w*.28,-h*.28,w*.24,h*.24);}ctx.restore();}}
     // Localidades procedurais são cartografia; pontos cadastrados no Hylex continuam destacados.
     if(view.detail.stage>=4&&z>=13){for(const m of view.detail.localities){const x=m.x*1000,y=m.y*560,r=(m.kind==='city'||m.kind==='kingdom'?4.0:m.kind==='town'?3.1:2.3)/screenScale;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=m.kind==='kingdom'?'#dfb65d':m.kind==='city'?'#f4d28b':'#e9ddbd';ctx.fill();ctx.lineWidth=1.1;ctx.strokeStyle='#182b34';ctx.stroke();if(z>=17){ctx.font=`${10.5/screenScale}px system-ui`;ctx.textAlign='left';ctx.lineWidth=2.6/screenScale;ctx.strokeStyle='rgba(5,13,20,.9)';ctx.fillStyle='#f8f0d8';ctx.strokeText(m.name,x+r+3/screenScale,y-3/screenScale);ctx.fillText(m.name,x+r+3/screenScale,y-3/screenScale);}}}
-    if(view.showPopulations){for(const pop of config.populationRegions||[]){if(!config.canSeeHidden&&(pop.visibility==='hidden'||pop.visibility==='secret'))continue;const x=pop.x*1000,y=pop.y*560,r=pop.id===view.selectedPopulationId?Math.max(7,Math.min(100,pop.radius*1000)):0,hue=worldSeedNumber(pop.race)%360;ctx.save();if(r){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=`hsla(${hue},58%,62%,.08)`;ctx.fill();ctx.setLineDash([4/screenScale,3/screenScale]);ctx.lineWidth=1.25/screenScale;ctx.strokeStyle=`hsla(${hue},72%,78%,.78)`;ctx.stroke();ctx.setLineDash([]);}ctx.beginPath();ctx.arc(x,y,Math.max(3,4/screenScale),0,Math.PI*2);ctx.fillStyle=`hsl(${hue},68%,70%)`;ctx.fill();ctx.lineWidth=1.2/screenScale;ctx.strokeStyle='#102431';ctx.stroke();if(z>=1){ctx.font=`${10/screenScale}px system-ui`;ctx.textAlign='left';ctx.lineWidth=2.8/screenScale;ctx.strokeStyle='rgba(5,13,20,.88)';ctx.fillStyle='#f7f0dc';const label=pop.name||pop.subrace||pop.race;ctx.strokeText(label,x+7/screenScale,y-4/screenScale);ctx.fillText(label,x+7/screenScale,y-4/screenScale);}ctx.restore();}}
+    if(view.activeLayer==='peoples'){for(const area of config.populationCells||[]){ctx.beginPath();worldMapTracePolygon(ctx,area.polygon);ctx.fillStyle=area.color||'#92999d';ctx.globalAlpha=area.empty?.72:.62;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(245,245,235,.9)';ctx.lineWidth=1.2/screenScale;ctx.stroke();}for(const pop of config.populationRegions||[]){if(!config.canSeeHidden&&(pop.visibility==='hidden'||pop.visibility==='secret'))continue;const x=pop.x*1000,y=pop.y*560,r=pop.id===view.selectedPopulationId?Math.max(7,Math.min(100,pop.radius*1000)):0,hue=worldSeedNumber(pop.race)%360;ctx.save();if(r){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=`hsla(${hue},58%,62%,.08)`;ctx.fill();ctx.setLineDash([4/screenScale,3/screenScale]);ctx.lineWidth=1.25/screenScale;ctx.strokeStyle=`hsla(${hue},72%,78%,.78)`;ctx.stroke();ctx.setLineDash([]);}ctx.beginPath();ctx.arc(x,y,Math.max(3,4/screenScale),0,Math.PI*2);ctx.fillStyle=`hsl(${hue},68%,70%)`;ctx.fill();ctx.lineWidth=1.2/screenScale;ctx.strokeStyle='#102431';ctx.stroke();if(z>=1){ctx.font=`${10/screenScale}px system-ui`;ctx.textAlign='left';ctx.lineWidth=2.8/screenScale;ctx.strokeStyle='rgba(5,13,20,.88)';ctx.fillStyle='#f7f0dc';const label=pop.name||pop.subrace||pop.race;ctx.strokeText(label,x+7/screenScale,y-4/screenScale);ctx.fillText(label,x+7/screenScale,y-4/screenScale);}ctx.restore();}}
     for(const m of config.markers||[]){const x=m.x*1000,y=m.y*560,isTown=['city','settlement','village','town','capital'].includes(String(m.kind).toLowerCase());if(z<(isTown?2.0:2.8)||!pointOnLand({x:m.x,y:m.y}))continue;const radius=(isTown?(m.kind==='city'||m.kind==='capital'?4.5:3):2.8)/screenScale;ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fillStyle=isTown?'#f4d28b':m.kind==='entity'?'#e88888':m.kind==='rune'?'#8adbd2':m.kind==='discovery'?'#c4a0ff':'#f0c36d';ctx.fill();ctx.lineWidth=1.2;ctx.strokeStyle='#102431';ctx.stroke();if(z>=3.2){ctx.font=`${11/screenScale}px system-ui`;ctx.textAlign='left';ctx.lineWidth=3/screenScale;ctx.strokeStyle='rgba(5,13,20,.88)';ctx.fillStyle='#f4f0df';ctx.strokeText(m.name,x+radius+3/screenScale,y-2/screenScale);ctx.fillText(m.name,x+radius+3/screenScale,y-2/screenScale);}}
     if(geometryEditor.points.length){ctx.save();ctx.beginPath();geometryEditor.points.forEach((p,i)=>i?ctx.lineTo(p.x*1000,p.y*560):ctx.moveTo(p.x*1000,p.y*560));if(geometryEditor.points.length>=3&&!geometryEditor.active)ctx.closePath();ctx.strokeStyle='#f3c86b';ctx.fillStyle='rgba(243,200,107,.20)';ctx.lineWidth=2.4/screenScale;ctx.setLineDash([7/screenScale,4/screenScale]);ctx.stroke();if(geometryEditor.points.length>=3){ctx.fill();}ctx.setLineDash([]);for(const p of geometryEditor.points){ctx.beginPath();ctx.arc(p.x*1000,p.y*560,4.5/screenScale,0,Math.PI*2);ctx.fillStyle=geometryEditor.selectedVertexIndex===geometryEditor.points.indexOf(p)?'#ff8b62':'#fff1c5';ctx.fill();ctx.strokeStyle='#4a3420';ctx.lineWidth=1.4/screenScale;ctx.stroke();}ctx.restore();}for(const continent of config.childContinents||[]){ctx.save();ctx.beginPath();worldMapTracePolygon(ctx,continent.polygon);ctx.strokeStyle='rgba(246,220,163,.94)';ctx.fillStyle='rgba(223,185,113,.045)';ctx.lineWidth=2.2/screenScale;ctx.setLineDash([9/screenScale,5/screenScale]);ctx.fill();ctx.stroke();ctx.setLineDash([]);const center=continent.polygon.reduce((a,p)=>({x:a.x+p.x/continent.polygon.length,y:a.y+p.y/continent.polygon.length}),{x:0,y:0});ctx.font=`${11/screenScale}px system-ui`;ctx.textAlign='center';ctx.lineWidth=3/screenScale;ctx.strokeStyle='rgba(5,13,20,.9)';ctx.fillStyle='#fff0d1';ctx.strokeText(continent.name,center.x*1000,center.y*560);ctx.fillText(continent.name,center.x*1000,center.y*560);ctx.restore();}if(state.worldMarkerPicking){ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='rgba(116,216,224,.08)';ctx.fillRect(0,0,view.width,view.height);}
   }
@@ -1247,17 +1320,14 @@ function initWorldMapExplorer(root=document){
   canvas.addEventListener('dblclick',ev=>{if(geometryEditor.active){ev.preventDefault();return;}zoomAt(view.zoom*1.8,ev.clientX,ev.clientY);});
   
   
-  explorer.querySelector('[data-world-population-toggle]')?.addEventListener('click',event=>{view.showPopulations=!view.showPopulations;event.currentTarget.classList.toggle('active',view.showPopulations);render();});
-  explorer.querySelector('[data-world-biome-toggle]')?.addEventListener('click',event=>{view.showBiomes=!view.showBiomes;event.currentTarget.classList.toggle('active',view.showBiomes);render();});
-  explorer.querySelector('[data-world-culture-toggle]')?.addEventListener('click',event=>{view.showCultures=!view.showCultures;event.currentTarget.classList.toggle('active',view.showCultures);render();});
-  explorer.querySelector('[data-world-region-toggle]')?.addEventListener('click',event=>{view.showRegions=!view.showRegions;event.currentTarget.classList.toggle('active',view.showRegions);render();});
-  explorer.querySelector('[data-world-special-toggle]')?.addEventListener('click',event=>{view.showSpecialRegions=!view.showSpecialRegions;event.currentTarget.classList.toggle('active',view.showSpecialRegions);render();});
+  explorer.querySelector('[data-world-map-layer]')?.addEventListener('change',event=>{view.activeLayer=event.currentTarget.value;view.selectedLayerItem='';updateLayerIndex();render();});
+  explorer.querySelector('#world-map-index-list')?.addEventListener('click',event=>{const button=event.target.closest('[data-world-index-item]');if(!button)return;const item=layerItems()[Number(button.dataset.worldIndexItem)];focusLayerItem(item);});
   explorer.querySelector('[data-world-climate-layer]')?.addEventListener('change',event=>{view.climateLayer=event.currentTarget.value;updateClimateLegend();const label=climateLayerLabel();status(label,view.climateLayer==='off'?'Camadas climáticas desativadas.':'Camada climática ativa: '+label.toLowerCase()+'.');render();});
   explorer.querySelector('[data-world-fullscreen]')?.addEventListener('click',toggleFullscreen);
   const onFullscreenChange=()=>{if(!destroyed){explorer.classList.toggle('is-fullscreen',document.fullscreenElement===explorer);requestAnimationFrame(resize);}};
   const onFullscreenKey=ev=>{if(ev.key==='Escape'&&explorer.classList.contains('is-fullscreen')&&!document.fullscreenElement){explorer.classList.remove('is-fullscreen');requestAnimationFrame(resize);}};
   document.addEventListener('fullscreenchange',onFullscreenChange);document.addEventListener('keydown',onFullscreenKey);
-  if(window.ResizeObserver){resizeObserver=new ResizeObserver(resize);resizeObserver.observe(explorer.querySelector('.world-map-stage'));}else window.addEventListener('resize',resize);resize();requestDetailGeneration();scheduleTexture();
+  updateLayerIndex();if(window.ResizeObserver){resizeObserver=new ResizeObserver(resize);resizeObserver.observe(explorer.querySelector('.world-map-stage'));}else window.addEventListener('resize',resize);resize();requestDetailGeneration();scheduleTexture();
   worldExplorerController={zoomBy,fit,toggleFullscreen,screenToMap,destroy(){destroyed=true;stopGeometryDrawing();clearTimeout(view.textureTimer);view.textureJob++;resizeObserver?.disconnect();document.removeEventListener('fullscreenchange',onFullscreenChange);document.removeEventListener('keydown',onFullscreenKey);window.removeEventListener('resize',resize);}};
 }
 
