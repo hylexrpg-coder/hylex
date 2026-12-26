@@ -1038,7 +1038,7 @@ function worldMapExplorerMarkup(map,landRegions=[],overlayRegions=[],markers=[],
       <div class="world-map-attribution">HYLEX MAPS · SEMENTE ${esc(String(config.seed).slice(0,18))}</div>
       <div class="world-map-hint" id="world-map-hint">Arraste para mover · roda ou pinça para aproximar · até 16.000%</div>\n      <div class="world-climate-legend" id="world-climate-legend" hidden><strong id="world-climate-legend-title"></strong><span id="world-climate-legend-note"></span><i id="world-climate-legend-scale"></i></div>
     </div>
-    <div class="world-explorer-footer"><span id="world-map-detail-progress">Legenda baseada somente nas camadas presentes nesta prévia.</span><span class="world-explorer-legend" aria-label="Legenda do mapa">${legendItems}</span></div>
+    <div class="world-explorer-footer"><span id="world-map-detail-progress">${config.isPreview?'Legenda baseada somente nas camadas presentes nesta prévia.':'Legenda baseada somente nas camadas presentes neste mapa.'}</span><span class="world-explorer-legend" aria-label="Legenda do mapa">${legendItems}</span></div>
   </div>`;
 }
 
