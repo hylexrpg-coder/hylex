@@ -531,8 +531,64 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{},scale=
   const hydrologyRaster=new Uint8Array(N);
   // A vazão define leitos de rios com largura real na malha.
   for(let i=0;i<N;i++)if(stream[i]){const ratio=flow[i]/Math.max(1,riverLimit),radius=ratio>=9?2:ratio>=2.5?1:0,x=i%w,y=Math.floor(i/w);for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){if(dx*dx+dy*dy>radius*radius+.35)continue;const nx=x+dx,ny=y+dy;if(nx<0||nx>=w||ny<0||ny>=h)continue;const j=ny*w+nx;if(mask[j])hydrologyRaster[j]=1;}}
-  const lakes=[],lakeMask=new Uint8Array(N);for(let i=0;i<N;i++)if(mask[i]&&filled[i]-elev[i]>.022&&flow[i]<riverLimit*2.4)lakeMask[i]=1;
-  for(const comp of worldV8Components(lakeMask,w,h)){if(comp.length<3||lakes.length>=80)continue;let sx=0,sy=0;for(const i of comp){sx+=i%w+.5;sy+=Math.floor(i/w)+.5;hydrologyRaster[i]=2;}lakes.push({x:sx/comp.length/w,y:sy/comp.length/h,rx:Math.max(.001,Math.sqrt(comp.length)/w*.6),ry:Math.max(.001,Math.sqrt(comp.length)/h*.6),cellCount:comp.length});}
+  const lakes=[],lakeMask=new Uint8Array(N);
+  // First preserve closed depressions detected by Priority-Flood.
+  for(let i=0;i<N;i++)if(mask[i]&&filled[i]-elev[i]>.022&&flow[i]<riverLimit*2.4)lakeMask[i]=1;
+  for(const comp of worldV8Components(lakeMask,w,h)){
+    if(comp.length<3||lakes.length>=80)continue;
+    let sx=0,sy=0;
+    for(const i of comp){sx+=i%w+.5;sy+=Math.floor(i/w)+.5;hydrologyRaster[i]=2;}
+    lakes.push({x:sx/comp.length/w,y:sy/comp.length/h,rx:Math.max(.001,Math.sqrt(comp.length)/w*.6),ry:Math.max(.001,Math.sqrt(comp.length)/h*.6),cellCount:comp.length,basin:'closed-depression'});
+  }
+  // Add internally drained basins from broad lowlands. Natural lakes can be
+  // glacial, tectonic, volcanic, fluvial or solution basins; this procedural
+  // proxy favours moist interior low points rather than placing random blue dots.
+  const targetLakes=density==='compact'?2:density==='vast'?8:5;
+  const lakeCenters=lakes.map(lake=>({x:lake.x*w,y:lake.y*h}));
+  const lakeCandidates=[];
+  for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
+    const i=y*w+x;
+    if(!mask[i]||coastDist[i]<3||hydrologyRaster[i]===1||flow[i]>riverLimit*4)continue;
+    let sum=0,count=0,lowest=Infinity;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy)continue;
+      const j=(y+dy)*w+x+dx;
+      if(!mask[j])continue;
+      sum+=elev[j];count++;lowest=Math.min(lowest,elev[j]);
+    }
+    if(count<5)continue;
+    const mean=sum/count,depression=Math.max(0,mean-elev[i]),localLow=elev[i]<=lowest+.012;
+    const wet=moisture[i]/255,rain=precipitation[i]/255;
+    const lowland=clamp(1-(elev[i]-sea)/.42,0,1);
+    if(!(wet>.20&&rain>.12&&(localLow||depression>.004)))continue;
+    const score=depression*4.2+wet*.20+rain*.16+lowland*.08+
+      (worldV8HashText(seed+':lake-basin:'+i)%1000)/100000;
+    lakeCandidates.push({index:i,x:x+.5,y:y+.5,score,wet,depression});
+  }
+  lakeCandidates.sort((a,b)=>b.score-a.score);
+  for(const candidate of lakeCandidates){
+    if(lakes.length>=targetLakes)break;
+    const radius=density==='vast'?(candidate.score>.34?3:2):2;
+    if(lakeCenters.some(center=>Math.hypot(center.x-candidate.x,center.y-candidate.y)<radius*3.1))continue;
+    const cells=[];
+    for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+      const dist=dx*dx+dy*dy;
+      const jitter=(worldV8HashText(seed+':lake-edge:'+candidate.index+':'+dx+':'+dy)%100)/260;
+      if(dist>radius*radius+.20-jitter)continue;
+      const nx=Math.floor(candidate.x)+dx,ny=Math.floor(candidate.y)+dy;
+      if(nx<0||nx>=w||ny<0||ny>=h)continue;
+      const j=ny*w+nx;
+      if(!mask[j]||coastDist[j]<2||hydrologyRaster[j]===1)continue;
+      if(elev[j]>elev[candidate.index]+.055)continue;
+      cells.push(j);
+    }
+    if(cells.length<4)continue;
+    let sx=0,sy=0;
+    for(const j of cells){hydrologyRaster[j]=2;sx+=j%w+.5;sy+=Math.floor(j/w)+.5;}
+    const center={x:sx/cells.length,y:sy/cells.length};
+    lakeCenters.push(center);
+    lakes.push({x:center.x/w,y:center.y/h,rx:Math.max(.001,(Math.max(...cells.map(j=>j%w))-Math.min(...cells.map(j=>j%w))+1)/(2*w)),ry:Math.max(.001,(Math.max(...cells.map(j=>Math.floor(j/w)))-Math.min(...cells.map(j=>Math.floor(j/w)))+1)/(2*h)),cellCount:cells.length,basin:candidate.depression>.02?'erosional-lowland':'interior-basin'});
+  }
   const mountains=[],forests=[];for(let i=0;i<N;i++){if(!mask[i])continue;const x=(i%w+.5)/w,y=(Math.floor(i/w)+.5)/h;if(elev[i]>sea+.22&&convergence[i]>.12&&mountains.length<900)mountains.push({x,y,size:1.2+clamp((elev[i]-sea)*5,.2,3),high:elev[i]>sea+.42});if(moisture[i]>174&&temperature[i]>48&&temperature[i]<235&&worldV8HashText(`${seed}:${i}:forest`)%100<9&&forests.length<1800)forests.push({x,y,size:1.2+(worldV8HashText(`${seed}:${i}:size`)%100)/60});}
   onProgress(7,8,'Organizando relevo, vegetação e feições geográficas');
   // Escolhe uma emenda cartográfica em coluna com menor cobertura terrestre; a esfera continua sem parede topológica na geração.
