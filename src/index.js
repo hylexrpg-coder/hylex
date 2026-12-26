@@ -511,7 +511,7 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{},scale=
   // Mantém uma pequena calota oceânica nos extremos da rasterização lat/long.
   // Sem isso, células em diferentes longitudes convergem no polo e viram um
   // polígono planar que atravessa o mapa inteiro, causando falsos continentes.
-  const basePolarRows=Math.max(3,Math.ceil(h*.065));for(let y=0;y<basePolarRows;y++)for(let x=0;x<w;x++){mask[y*w+x]=0;mask[(h-1-y)*w+x]=0;}const clearPolarRing=fromNorth=>{for(let offset=basePolarRows;offset<Math.floor(h*.26);offset++){const y=fromNorth?offset:h-1-offset;let occupied=0;for(let x=0;x<w;x++)occupied+=mask[y*w+x];if(occupied/w<.50)break;for(let x=0;x<w;x++)mask[y*w+x]=0;}};clearPolarRing(true);clearPolarRing(false);const groupSeparated=new Uint8Array(mask);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!mask[i])continue;const group=plates[plateAt[i]].continentGroup,neighbors=[y>0?i-w:-1,y<h-1?i+w:-1,y*w+(x>0?x-1:w-1),y*w+(x<w-1?x+1:0)];for(const n of neighbors)if(n>=0&&mask[n]&&plates[plateAt[n]].continentGroup!==group){groupSeparated[i]=0;break;}}mask.set(groupSeparated);
+  const basePolarRows=Math.max(3,Math.ceil(h*.065));for(let y=0;y<basePolarRows;y++)for(let x=0;x<w;x++){mask[y*w+x]=0;mask[(h-1-y)*w+x]=0;}const clearPolarRing=fromNorth=>{for(let offset=basePolarRows;offset<Math.floor(h*.26);offset++){const y=fromNorth?offset:h-1-offset;let occupied=0;for(let x=0;x<w;x++)occupied+=mask[y*w+x];if(occupied/w<.18)break;for(let x=0;x<w;x++)mask[y*w+x]=0;}};clearPolarRing(true);clearPolarRing(false);const groupSeparated=new Uint8Array(mask);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!mask[i])continue;const group=plates[plateAt[i]].continentGroup,neighbors=[y>0?i-w:-1,y<h-1?i+w:-1,y*w+(x>0?x-1:w-1),y*w+(x<w-1?x+1:0)];for(const n of neighbors)if(n>=0&&mask[n]&&plates[plateAt[n]].continentGroup!==group){groupSeparated[i]=0;break;}}mask.set(groupSeparated);
   // Evita contatos apenas diagonais sem criar pontes artificiais entre massas terrestres.
   // Em um bloco 2x2 com apenas uma diagonal ocupada, remove a célula mais baixa.
   for(let pass=0;pass<2;pass++)for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){
@@ -527,7 +527,7 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{},scale=
   const arcShapes=[[[0,0],[1,0],[1,1],[2,1]],[[0,0],[0,1],[1,1],[1,2]],[[0,0],[1,0],[2,0],[2,-1]],[[0,0],[1,0],[1,-1],[2,-1]]];
   const raiseIslandArc=(centerIndex,shape,peak)=>{const cx=centerIndex%w,cy=Math.floor(centerIndex/w),points=shape.map(([dx,dy])=>[cx+dx,cy+dy]);const centerX=points.reduce((sum,p)=>sum+p[0],0)/points.length,centerY=points.reduce((sum,p)=>sum+p[1],0)/points.length;for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const x=centerX+dx,y=centerY+dy;if(x<1||x>=w-1||y<1||y>=h-1)continue;const distance=Math.hypot(dx,dy),influence=Math.exp(-(distance*distance)/(2*2.15*2.15));if(influence<.025)continue;const index=Math.floor(y)*w+Math.floor(x),raised=sea+peak*influence;elev[index]=Math.max(elev[index],raised);}for(const [x,y] of points){const index=y*w+x;mask[index]=1;elev[index]=Math.max(elev[index],sea+peak*.82);}};
   const arcCandidates=[];
-  for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
+  const polarArcMargin=basePolarRows+5;for(let y=polarArcMargin;y<h-polarArcMargin;y++)for(let x=3;x<w-3;x++){
     const i=y*w+x;if(mask[i]||plates[plateAt[i]].continental)continue;
     const score=boundaryAt[i]*.48+convergence[i]*.42+(worldV8HashText(`${seed}:island-arc:${i}`)%1000)/100000;
     if(score>.055)arcCandidates.push({i,x,y,score});
@@ -549,7 +549,7 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{},scale=
   // Mantém ao menos um pequeno arquipélago isolado sem posicioná-lo sobre uma massa existente.
   if(!arcsAdded){
     for(let attempt=0;attempt<Math.min(N,4000)&&!arcsAdded;attempt++){
-      const i=worldV8HashText(`${seed}:fallback-island:${attempt}`)%N,x=i%w,y=Math.floor(i/w);if(x<3||x>=w-3||y<3||y>=h-3)continue;
+      const i=worldV8HashText(`${seed}:fallback-island:${attempt}`)%N,x=i%w,y=Math.floor(i/w);if(x<3||x>=w-3||y<polarArcMargin||y>=h-polarArcMargin)continue;
       const shape=arcShapes[attempt%arcShapes.length],cells=shape.map(([dx,dy])=>i+dy*w+dx);if(cells.some(index=>index<0||index>=N||mask[index]))continue;
       const clear=cells.every(index=>{const cx=index%w,cy=Math.floor(index/w);for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const nx=cx+dx,ny=cy+dy;if(nx>=0&&nx<w&&ny>=0&&ny<h&&mask[ny*w+nx])return false;}return true;});if(!clear)continue;
       raiseIslandArc(i,shape,.11);arcsAdded++;
