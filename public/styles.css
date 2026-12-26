@@ -1724,3 +1724,18 @@ input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(
 .world-generation-lore-stats b{font-size:17px;font-variant-numeric:tabular-nums}.world-generation-lore-stats small{font-size:10px;color:var(--muted)}
 .world-generation-lore-examples{display:grid;gap:5px}.world-generation-lore-examples p{margin:0;font-size:11px;line-height:1.5;color:var(--muted)}.world-generation-lore-examples strong{color:var(--text)}
 @media(max-width:520px){.world-generation-lore-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Legenda cartográfica real e estados explícitos das camadas ainda não geradas. */
+.world-explorer-legend{display:flex;align-items:center;justify-content:flex-end;gap:7px 12px;flex-wrap:wrap;min-width:0}
+.world-legend-item{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;color:#c0d2d9}
+.world-legend-item i{display:inline-block;width:9px;height:9px;flex:0 0 9px;border:1px solid rgba(255,255,255,.48);border-radius:2px}
+.world-legend-land{background:#829b78}.world-legend-territory{background:#d5b36e}.world-legend-biome{background:#4f9a79}.world-legend-settlement{background:#f4d28b;border-radius:50%!important}.world-legend-population{background:#9c83c9;border-radius:50%!important}.world-legend-culture{background:#58a8b5}.world-legend-special{background:#c477a8}
+.world-legend-empty{color:#e4b978}
+.world-preview-layer-status-list{display:grid;gap:7px}
+.world-preview-layer-status{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);font-size:11px}
+.world-preview-layer-status strong{color:var(--text);flex:0 0 auto}
+.world-preview-layer-status span{text-align:right;color:var(--muted)}
+.world-preview-layer-status span.is-present{color:var(--success,#65b98b)}
+.world-preview-layer-status span.is-missing{color:var(--warning,#d5a65d)}
+@media(max-width:600px){.world-explorer-footer{align-items:flex-start}.world-explorer-legend{justify-content:flex-start}.world-preview-layer-status{display:grid;gap:4px}.world-preview-layer-status span{text-align:left}}
