@@ -178,8 +178,13 @@ console.log('PHYSICAL:', Object.entries(result.physical || {})
   assert.equal(hydrology.length,result.physical.width*result.physical.height,`${density}: hydrology raster dimensions`);
   assert(hydrology.includes(1),`${density}: river channels are water-filled raster cells`);
   assert(hydrology.includes(2),`${density}: inland lakes are water-filled raster cells`);
+  assert(result.physical.lakes.length>0,`${density}: inland lakes have independent geographic features`);
+  assert(result.physical.stats.lakeCells>0,`${density}: inland water area is included in physical statistics`);
+  assert(result.physical.stats.riverCells>0,`${density}: river channels are included in physical statistics`);
   assert(result.physical.oceanRegions.length>=3,`${density}: independent sea/ocean regions`);
   assert(result.physical.oceanBorders.length>0,`${density}: maritime boundaries`);
+  assert(result.physical.oceanBorders.length<=5000,`${density}: maritime boundary payload remains bounded`);
+  assert(result.physical.oceanRegions.every(region=>['sea','ocean'].includes(region.type)&&region.name&&region.cellCount>0),`${density}: sea/ocean regions have distinct names and areas`);
   assert.equal(result.physical.terrainModel, 'heightfield-geomorphology-v2-continuous-coast', `${density}: terrain morphology model`);
   assert(Number.isFinite(result.physical.seaLevel) && result.physical.seaLevel > 0 && result.physical.seaLevel < 1, `${density}: normalized sea level is explicit for shared land and bathymetry sampling`);
   assert(result.islands.every(island => (island.territories || []).length > 0), `${density}: every generated island has a natural geographic region`);
