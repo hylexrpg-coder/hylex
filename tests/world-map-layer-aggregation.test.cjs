@@ -52,7 +52,7 @@ assert(seamCoast.every(point=>point.x<.1||point.x>.9),'coastline smoothing must 
 assert(app.includes('if(dx>.5)dx-=1;else if(dx<-.5)dx+=1;'),'coastline interpolation must wrap longitude deltas at the map seam');
 
 assert(app.includes("map?.level==='world'&&major.length?major.map(r=>r.polygon):boundary?[boundary]:major.map(r=>r.polygon)"),'world maps must build land from separate continent polygons, not a single world boundary');
-assert(app.includes("if(view.activeLayer==='cultures'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'unassigned culture areas must remain visibly marked in gray');
+assert(app.includes("ctx.fillStyle='#92999d';ctx.globalAlpha=.32;ctx.fill();ctx.globalAlpha=1;"),'only unassigned culture polygons must remain gray, with the underlying terrain visible');
 assert(app.includes("if(view.activeLayer==='territories')"),'territories must have a dedicated thematic rendering mode');
 assert(app.includes("if(view.activeLayer==='biomes')"),'biomes must have a dedicated thematic rendering mode');
 assert(!app.includes("target.bezierCurveTo(250,y-14,550,y+16,1000,y-4)"),'decorative planet-wide horizontal ocean lines must not cut across the map');
