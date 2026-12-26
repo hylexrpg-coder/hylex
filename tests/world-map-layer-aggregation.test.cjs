@@ -9,5 +9,16 @@ assert(app.includes('mapCultures.push(...(d.culturalRegions||[]))'),'world overv
 assert(app.includes('mapSpecialRegions.push(...(d.specialRegions||[]))'),'world overview must aggregate special regions');
 assert(app.includes("x.visibility==='hinted'"),'hinted discoveries returned by the API must appear as anonymized map clues');
 assert(app.includes('worldMapExplorerMarkup(current,selectedData.regions,mapRegions,mapMarkers,mapBiomes,mapPopulations,admin,mapCultures,mapSpecialRegions'),'all thematic overlays must reach the world renderer');
+
+assert(app.includes('data-world-map-layer'),'the map must use one exclusive thematic-layer selector');
+assert(app.includes('world-map-index-list'),'the selected layer must expose a clickable side index');
+assert(app.includes('data-world-index-item'),'side-index entries must be interactive');
+assert(app.includes('function focusLayerItem(item)'),'selecting an index entry must navigate to that map area');
+assert(app.includes('function worldMapBuildPopulationCells('),'population distribution must be partitioned into visible map areas');
+assert(app.includes("if(view.activeLayer==='cultures'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'unassigned culture areas must remain visibly marked in gray');
+assert(app.includes("if(view.activeLayer==='territories')"),'territories must have a dedicated thematic rendering mode');
+assert(app.includes("if(view.activeLayer==='biomes')"),'biomes must have a dedicated thematic rendering mode');
+assert(!app.includes("target.bezierCurveTo(250,y-14,550,y+16,1000,y-4)"),'decorative planet-wide horizontal ocean lines must not cut across the map');
+
 assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,continentId,land'),'continent special regions must persist on the continent map so both continent and world views can load them');
 console.log('world-map-layer-aggregation: world overview receives all generated layers.');
