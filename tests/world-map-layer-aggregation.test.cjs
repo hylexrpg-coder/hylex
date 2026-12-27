@@ -75,6 +75,16 @@ assert(app.includes('function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){
 assert(app.includes('function obliqueProjection(zoom=view.zoom){'),'map tilt must be driven progressively by zoom');
 assert(app.includes('const angle=(amount*amount*(3-2*amount))*Math.PI*.34'),'oblique camera angle must transition smoothly rather than snap');
 assert(app.includes('function drawObliqueRelief(screenScale=1){'),'the 2.5D renderer must build visible elevation faces from physical terrain');
+assert(app.includes('function drawObliqueSurface(texture,bounds,screenScale=1){'),'oblique view must texture-map the terrain surface onto a displaced mesh');
+assert(app.includes('const heightScale=72+strength*118'),'oblique mesh must show substantial elevation rather than a flat shear');
+assert(app.includes('const columns=Math.max(12,Math.min(64,Math.ceil(spanX*1000*screenScale/15)))'),'oblique mesh density must adapt to visible screen resolution');
+assert(app.includes('const raised=Math.max(0,elevation-sea+micro)*heightScale'),'terrain vertices must include physical elevation and deterministic microrelief');
+assert(app.includes('ctx.transform(mA,mB,mC,mD,mE,mF);ctx.imageSmoothingEnabled=true;ctx.drawImage(texture,0,0)'),'the existing procedural texture must be warped across the displaced terrain mesh');
+assert(app.includes('const gradX=((ne.elevation+se.elevation)-(nw.elevation+sw.elevation))*.5,gradY=((sw.elevation+se.elevation)-(nw.elevation+ne.elevation))*.5;'),'surface lighting must respond to the terrain gradient');
+assert(app.includes('drawObliqueSurface(view.texture,b,screenScale)'),'the oblique terrain mesh must replace the flat texture image when tilted');
+assert(app.includes('const heightScale=72+strength*118;'),'extruded terrain faces must align with the displaced top surface');
+assert(app.includes('projection.strength>.12?.12:.76'),'flat climate overlays must not wash out the oblique terrain material');
+
 assert(app.includes('const heightScale=14+strength*18'),'mountain height must use a restrained physical elevation extrusion');
 assert(app.includes('const stepX=Math.max(.12,Math.min(3,9/Math.max(.1,screenScale*cellW)))'),'relief mesh must use sub-cell sampling tied to screen-space detail');
 assert(app.includes("worldMapSamplePhysical(grid,'elevation',x/w,y/h)"),'relief mesh must interpolate the physical elevation raster');
