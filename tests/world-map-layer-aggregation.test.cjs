@@ -41,6 +41,12 @@ assert(app.includes("ctx.globalAlpha=.36;ctx.fill();ctx.globalAlpha=1;"),'cultur
 assert(!app.includes("if(view.activeLayer==='territories'){ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'territory layer must not paint an opaque gray background');
 assert(!app.includes("if(view.activeLayer==='biomes'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'biome layer must not paint an opaque gray background');
 assert(!app.includes("if(view.activeLayer==='cultures'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'culture layer must not paint an opaque gray background');
+assert(app.includes('function worldMapVegetationTexture('),'vegetation must have a dedicated deterministic material pass');
+assert(app.includes('const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency)'),'terrain colors must receive biome-specific vegetation texture');
+assert(app.includes('code>=1&&code<=6'),'forest biomes must receive canopy and crown texture');
+assert(app.includes('code===11||code===15'),'savanna and shrub biomes must receive sparse vegetation patches');
+assert(app.includes('code===12||code===13||code===14||code===18'),'grassland and alpine meadow biomes must receive grass texture');
+assert(app.includes('code===16||code===17'),'wetland and mangrove biomes must receive wet vegetation texture');
 assert(app.includes('function worldMapTerrainTextureColor('),'terrain texture must combine biome, landform, elevation and hillshade');
 assert(app.includes('function worldMapPeriodicNoise('),'terrain material noise must wrap continuously around the planet longitude');
 assert(app.includes('function worldMapPeriodicFbm('),'fractal terrain detail must use periodic noise at every octave');
