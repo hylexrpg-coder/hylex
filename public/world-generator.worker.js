@@ -709,10 +709,9 @@ const WORLD_BIOME_CLASSES = [
 ];
 function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate,noise,tectonicBoundary=0,tectonicUplift=0){
   if(climate===0)return 0;
+  if(landform===5&&elev>.84&&temp<.38)return 19;
   // Arcos vulcânicos são derivados de convergência tectônica real, não de ruído aleatório por pixel.
   if(tectonicBoundary>.18&&tectonicUplift>.105&&elev>.52&&landform>=2)return 20;
-  if(landform===5&&elev>.84&&temp<.38)return 19;
-  if(landform===5&&noise>.91&&elev>.78)return 20;
   if(elev>.78)return temp<.28?19:18;
   if(temp<.13)return moist<.35?8:7;
   if(temp<.27)return moist<.24?10:7;
