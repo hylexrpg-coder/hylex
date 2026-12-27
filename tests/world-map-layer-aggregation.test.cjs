@@ -85,7 +85,7 @@ assert(app.includes('Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math
 assert(app.includes('const raised=Math.max(0,elevation-sea+micro)*heightScale'),'terrain vertices must include physical elevation and deterministic microrelief');
 assert(app.includes('ctx.transform(mA,mB,mC,mD,mE,mF);ctx.imageSmoothingEnabled=true;ctx.drawImage(texture,0,0)'),'the existing procedural texture must be warped across the displaced terrain mesh');
 assert(app.includes('const gradX=((ne.elevation+se.elevation)-(nw.elevation+sw.elevation))*.5,gradY=((sw.elevation+se.elevation)-(nw.elevation+ne.elevation))*.5;'),'surface lighting must respond to the terrain gradient');
-assert(app.includes('drawObliqueSurface(view.texture,b,screenScale)'),'the oblique terrain mesh must replace the flat texture image when tilted');
+assert(app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)'),'the oblique terrain mesh must replace the flat texture image when tilted');
 assert(app.includes('const drawLandTriangle=(a,b,c,shade)=>{'),'oblique surface triangles must be clipped against the physical sea level');
 assert(app.includes('inside=current.land===true,previousInside=previous.land===true'),'coastline mesh clipping must use the generator land mask');
 assert(app.includes("landMask=decode('landMask')"),'renderer must decode the authoritative land mask');
