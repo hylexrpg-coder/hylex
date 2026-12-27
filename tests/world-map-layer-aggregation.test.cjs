@@ -129,5 +129,6 @@ assert(app.includes('const mountainMask=Math.max(landform===5?1:0,landform===4?.
 assert(app.includes('const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72)'),'forest biomes must render clustered canopy and clearing patterns');
 assert(app.includes('const dune=clamp01((patch-.38)*2.0+(strata-.5)*.65)'),'desert biomes must render dune and sediment variation');
 assert(app.includes('const light=(west-east)*8.5+(north-south)*7.0'),'terrain materials must use directional physical elevation hillshade');
-assert(app.includes('const materialVariation=(broad-.5)*.13+(medium-.5)*.12+(grain-.5)*.16+(pixel-.5)*.11+(micro-.5)*.09'),'terrain texture must combine multi-scale material relief and fine grain');
+assert(app.includes('const materialVariation=(broad-.5)*.11+(medium-.5)*.10+(grain-.5)*.18+(pixel-.5)*.17+(micro-.5)*.16'),'terrain texture must emphasize visible fine-grain and microdetail');
+assert(app.includes('Math.max([44,80,140,240,400,640,960,1400][stage],Math.round(56/Math.max(bounds.w,bounds.h,.001)))'),'procedural texture frequency must adapt to the visible geographic area at each zoom');
 console.log('world-map-layer-aggregation: world overview receives all generated layers.');
