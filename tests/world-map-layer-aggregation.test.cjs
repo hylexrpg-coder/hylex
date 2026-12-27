@@ -49,7 +49,7 @@ assert(app.includes('code===11||code===15'),'savanna and shrub biomes must recei
 assert(app.includes('code===12||code===13||code===14||code===18'),'grassland and alpine meadow biomes must receive grass texture');
 assert(app.includes('code===16||code===17'),'wetland and mangrove biomes must receive wet vegetation texture');
 assert(app.includes('function worldMapGeologyTexture('),'geology must have a dedicated deterministic material pass');
-assert(app.includes('const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency),temperatureValue=worldMapSamplePhysical(grid,\'temperature\',nx,ny),geology=worldMapGeologyTexture(landform,elevation,slope,erosion,temperatureValue,nx,ny,seed,stage,frequency)'),'terrain colors must combine vegetation and geology materials');
+assert(app.includes('const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency);')&&app.includes('const geology=worldMapGeologyTexture(landform,elevation,slope,erosion,temperatureValue,nx,ny,seed,stage,frequency);'),'terrain colors must combine independent vegetation and geology materials');
 assert(app.includes('form===4'),'steep mountain faces must receive distinct rock strata and fracture detail');
 assert(app.includes('form===5'),'high peaks must receive exposed mineral and snow-cap treatment');
 assert(app.includes('const erosionLines='),'geological erosion marks must respond to physical erosion and slope');
@@ -59,15 +59,15 @@ assert(app.includes("worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)"),'ri
 assert(app.includes('const beach=nearSea&&elevation<=sea+.065&&slope<.24'),'beaches must be limited to low-slope coastal cells');
 assert(app.includes('const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44'),'ocean materials must use the generated physical sea level');
 assert(app.includes('const light=1+(broad-.5)*.12+(swell-.5)*.075'),'ocean surfaces must have multi-scale deterministic water texture');
-assert(app.includes('if(hydrology.beach)blend([221,201,157],.42)'),'coastal sand must blend with the underlying terrain');
-assert(app.includes('if(hydrology.water)return hydrology.rgb.map(value=>Math.max(0,Math.min(255,Math.round(value*shade*textureTint*hydrology.detail))))'),'ocean water must receive its own water palette and detail treatment');
+assert(app.includes('if(hydrology.beach){blend([224+(grain-.5)*28,202+(strata-.5)*24,151+(micro-.5)*20],.72)'),'coastal sand must blend visibly with the underlying terrain');
+assert(app.includes('if(hydrology.water)return hydrology.rgb.map(value=>Math.max(0,Math.min(255,Math.round(value*(.96+(grain-.5)*.12)*hydrology.detail))))'),'ocean water must receive its own water palette and detail treatment');
 assert(app.includes('frameBudgetMs=7'),'texture refinement must use a bounded per-frame time budget');
 assert(app.includes('performance.now()-frameStart<frameBudgetMs'),'texture work must yield to the browser between frames');
 assert(app.includes('Math.sqrt(1800000/(desiredWidth*desiredHeight))'),'2D texture resolution must retain a bounded pixel budget while allowing finer zoom detail');
 assert(app.includes('Math.min(1,1800/desiredWidth,1200/desiredHeight'),'texture dimensions must be bounded for large and high-DPI screens');
 assert(app.includes('preview.width=Math.min(240,tex.width);preview.height=Math.min(135,tex.height);'),'initial preview must stay lightweight');
 assert(app.includes('const dpr=Math.max(1,Math.min(2.5,Number(view.dpr)||1))'),'texture DPR must be bounded to avoid oversized mobile canvases');
-assert(app.includes('function worldMapTerrainTextureColor('),'terrain texture must combine biome, landform, elevation and hillshade');
+assert(app.includes('function worldMapTerrainTextureColor(')&&app.includes('const plateauMask=landform===3?.82:0,hillMask=landform===2?.72:0;'),'terrain texture must compose distinct physical materials for plains, hills, plateaus and mountains');
 assert(app.includes('function worldMapPeriodicNoise('),'terrain material noise must wrap continuously around the planet longitude');
 assert(app.includes('function worldMapPeriodicFbm('),'fractal terrain detail must use periodic noise at every octave');
 const periodicStart=app.indexOf('function worldMapPeriodicNoise(');
@@ -78,7 +78,7 @@ for(const frequency of [3,27,44,145,520])for(const y of [-.2,0,.31,.9,1.2])asser
 
 assert(app.includes("const preview=document.createElement('canvas')"),'base map must receive an immediate coarse pixel-texture preview');
 assert(app.includes('worldMapTerrainTextureColor(physicalTerrain,nx,ny,seed,stage,frequency)'),'full resolution texture must use the shared terrain color function');
-assert(app.includes('rowsPerFrame=48'),'texture refinement must use larger animation batches');
+assert(app.includes('frameBudgetMs=7'),'texture refinement must use a bounded frame budget');
 assert(app.includes("landform:decode('landform')"),'terrain renderer must decode physical landform classes');
 const coastStart=app.indexOf('function worldMapCoast(poly,seed){');
 const coastEnd=app.indexOf('\nfunction worldMapTracePolygon',coastStart);
@@ -101,9 +101,9 @@ assert(worker.includes('function worldRandomPointInPolygon(rng,polygon){'),'sett
 assert(worker.includes('if(worldPointInPolygon(point,polygon))return point;'),'random polygon points must be checked against the polygon boundary');
 assert(worker.includes('radius=ratio>=9?1:0'),'river raster must avoid expanding ordinary river channels into oversized multi-cell bands');
 assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,continentId,land'),'continent special regions must persist on the continent map so both continent and world views can load them');
-assert(app.includes('const rockTerrain=(landform>=2&&landform<=5)||elevation>.67'),'terrain renderer must visibly compose exposed mountain and rock materials');
-assert(app.includes('const canopy=Math.max(0,Math.min(1,(patch-.39)*2.35+(grain-.5)*.7))'),'forest biomes must render clustered canopy and clearing patterns');
-assert(app.includes('const dune=Math.max(0,Math.min(1,(patch-.43)*1.8+(strata-.5)*.5))'),'desert biomes must render dune and sediment variation');
-assert(app.includes('const hillshade=(west-east)*5.4+(north-south)*4.2'),'terrain materials must use stronger physical elevation hillshade');
-assert(app.includes('materialRelief=(broad-.5)*.28+(ridge-.5)*.32+(grain-.5)*.38'),'terrain texture must combine multi-scale material relief and fine grain');
+assert(app.includes('const mountainMask=Math.max(landform===5?1:0,landform===4?.88:0,clamp01((elevation-.70)*3.0)'),'mountain material must be driven by physical mountain classes and elevation');
+assert(app.includes('const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72)'),'forest biomes must render clustered canopy and clearing patterns');
+assert(app.includes('const dune=clamp01((patch-.38)*2.0+(strata-.5)*.65)'),'desert biomes must render dune and sediment variation');
+assert(app.includes('const light=(west-east)*8.5+(north-south)*7.0'),'terrain materials must use directional physical elevation hillshade');
+assert(app.includes('const materialVariation=(broad-.5)*.13+(medium-.5)*.12+(grain-.5)*.16+(pixel-.5)*.11+(micro-.5)*.09'),'terrain texture must combine multi-scale material relief and fine grain');
 console.log('world-map-layer-aggregation: world overview receives all generated layers.');
