@@ -53,7 +53,7 @@ for(const frequency of [3,27,44,145,520])for(const y of [-.2,0,.31,.9,1.2])asser
 assert(app.includes("const preview=document.createElement('canvas')"),'base map must receive an immediate coarse pixel-texture preview');
 assert(app.includes('worldMapTerrainTextureColor(physicalTerrain,nx,ny,seed,stage,frequency)'),'full resolution texture must use the shared terrain color function');
 assert(app.includes('rowsPerFrame=48'),'texture refinement must use larger animation batches');
-assert(app.includes('landform:worldMapDecodeByteGrid(physical.landform)'),'terrain renderer must decode physical landform classes');
+assert(app.includes("landform:decode('landform')"),'terrain renderer must decode physical landform classes');
 const coastStart=app.indexOf('function worldMapCoast(poly,seed){');
 const coastEnd=app.indexOf('\nfunction worldMapTracePolygon',coastStart);
 assert(coastStart>=0&&coastEnd>coastStart,'coastline smoothing helper must exist');
