@@ -87,7 +87,11 @@ assert(app.includes('ctx.transform(mA,mB,mC,mD,mE,mF);ctx.imageSmoothingEnabled=
 assert(app.includes('const gradX=((ne.elevation+se.elevation)-(nw.elevation+sw.elevation))*.5,gradY=((sw.elevation+se.elevation)-(nw.elevation+ne.elevation))*.5;'),'surface lighting must respond to the terrain gradient');
 assert(app.includes('drawObliqueSurface(view.texture,b,screenScale)'),'the oblique terrain mesh must replace the flat texture image when tilted');
 assert(app.includes('const drawLandTriangle=(a,b,c,shade)=>{'),'oblique surface triangles must be clipped against the physical sea level');
-assert(app.includes('inside=current.elevation>sea,previousInside=previous.elevation>sea'),'coastline mesh clipping must classify land and ocean vertices');
+assert(app.includes('inside=current.land===true,previousInside=previous.land===true'),'coastline mesh clipping must use the generator land mask');
+assert(app.includes("landMask=decode('landMask')"),'renderer must decode the authoritative land mask');
+assert(app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)'),'raised texture mesh must render outside the flat coastline clip');
+assert(app.includes('land(x,y1+stepY)&&land(x1,y1+stepY)'),'relief faces must validate the authoritative land mask');
+assert(worker.includes('landMask:encode(rotateMask)'),'generator must export the final seam-rotated land mask');
 assert(app.includes('if(southDrop>.009&&southNW>sea&&southNE>sea){'),'south relief walls must not extrude into ocean cells');
 assert(app.includes('if(eastDrop>.009&&eastNE>sea&&eastSE>sea){'),'east relief walls must not extrude into ocean cells');
 assert(app.includes('const volcanic=biome===20;'),'the volcanic barren biome must have its own material family');
