@@ -1559,30 +1559,46 @@ function initWorldMapExplorer(root=document){
     const projection=obliqueProjection(),strength=projection.strength;
     if(strength<.015)return;
     const grid=physicalTerrain,w=grid.width,h=grid.height,sea=grid.seaLevel||.44;
-    const stride=view.zoom<4?3:view.zoom<7?2:1,cellW=1000/w,cellH=560/h,heightScale=48+strength*42,bounds=visibleWorldBounds()||{x:0,y:0,w:1,h:1};
-    const xStart=Math.max(0,Math.floor(bounds.x*w)-1),xEnd=Math.min(w,Math.ceil((bounds.x+bounds.w)*w)+1),yStart=Math.max(0,Math.floor((bounds.y-.18)*h)),yEnd=Math.min(h,Math.ceil((bounds.y+bounds.h)*h)+1);
-    const elev=(x,y)=>{const ix=(x%w+w)%w,iy=Math.max(0,Math.min(h-1,y));return grid.elevation[iy*w+ix]/255;};
-    ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.lineJoin='bevel';
-    for(let y=yStart;y<yEnd;y+=stride)for(let x=xStart;x<xEnd;x+=stride){
-      const value=elev(x,y);if(value<=sea)continue;
-      const x0=x*cellW,y0=y*cellH,x1=Math.min(w,x+stride)*cellW,y1=Math.min(h,y+stride)*cellH;
-      const h0=Math.max(0,value-sea)*heightScale;
-      const east=elev(x+stride,y),south=elev(x,y+stride),he=Math.max(0,east-sea)*heightScale,hs=Math.max(0,south-sea)*heightScale;
-      const slope=(grid.slope?.[y*w+x]||0)/255,form=grid.landform?.[y*w+x]||0;
-      const mountain=form>=4,faceAlpha=Math.min(.62,.12+Math.abs(value-south)*2.8+slope*.2+strength*.18);
-      const top=(px,py)=>py-h0;
-      if(value>south+.012){
-        ctx.beginPath();ctx.moveTo(x0,y1-h0);ctx.lineTo(x1,y1-h0);ctx.lineTo(x1,y1-hs);ctx.lineTo(x0,y1-hs);ctx.closePath();
-        ctx.fillStyle='rgba(20,29,28,'+faceAlpha+')';ctx.fill();
+    const cellW=1000/w,cellH=560/h,bounds=visibleWorldBounds()||{x:0,y:0,w:1,h:1};
+    // Amostragem subcelular: mantém as faces em tamanho de tela estável
+    // e interpola o raster físico em vez de ampliar blocos inteiros.
+    const stepX=Math.max(.12,Math.min(3,9/Math.max(.1,screenScale*cellW)));
+    const stepY=Math.max(.12,Math.min(3,9/Math.max(.1,screenScale*cellH)));
+    const xStart=Math.max(0,Math.floor(bounds.x*w/stepX)*stepX-stepX);
+    const xEnd=Math.min(w,Math.ceil((bounds.x+bounds.w)*w/stepX)*stepX+stepX);
+    const yStart=Math.max(0,Math.floor(Math.max(0,bounds.y-.12)*h/stepY)*stepY);
+    const yEnd=Math.min(h,Math.ceil((bounds.y+bounds.h)*h/stepY)*stepY+stepY);
+    const heightScale=14+strength*18;
+    const elev=(x,y)=>worldMapSamplePhysical(grid,'elevation',x/w,y/h)??sea;
+    const height=value=>Math.max(0,value-sea)*heightScale;
+    ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.lineJoin='round';
+    for(let y=yStart;y<yEnd;y+=stepY)for(let x=xStart;x<xEnd;x+=stepX){
+      const x1=Math.min(w,x+stepX),y1=Math.min(h,y+stepY);
+      const nw=elev(x,y),ne=elev(x1,y),sw=elev(x,y1),seValue=elev(x1,y1);
+      if(Math.max(nw,ne,sw,seValue)<=sea)continue;
+      const hNW=height(nw),hNE=height(ne),hSW=height(sw),hSE=height(seValue);
+      const slope=worldMapSamplePhysical(grid,'slope',(x+x1)*.5/w,(y+y1)*.5/h)??0;
+      const form=worldMapSamplePhysicalNearest(grid,'landform',(x+x1)*.5/w,(y+y1)*.5/h)||0;
+      const mountain=form>=4,alpha=Math.min(.58,.10+strength*.17+slope*.18+(mountain?.12:0));
+      // Faces sul e leste são desenhadas como superfícies contínuas,
+      // sem pintar quadrados opacos sobre a textura do topo.
+      const southDrop=Math.max(0,((nw+ne)-(sw+seValue))*.5);
+      if(southDrop>.009){
+        ctx.beginPath();
+        ctx.moveTo(x*cellW,y1*cellH-hSW);ctx.lineTo(x1*cellW,y1*cellH-hSE);
+        ctx.lineTo(x1*cellW,y1*cellH-height(sea+(seValue-sea)*.22));
+        ctx.lineTo(x*cellW,y1*cellH-height(sea+(sw-sea)*.22));ctx.closePath();
+        ctx.fillStyle='rgba(22,31,29,'+(alpha*Math.min(1,southDrop*9))+')';ctx.fill();
+        ctx.strokeStyle='rgba(18,27,27,'+(alpha*.38)+')';ctx.lineWidth=.35/Math.max(.1,screenScale);ctx.stroke();
       }
-      if(value>east+.012){
-        ctx.beginPath();ctx.moveTo(x1,y0-h0);ctx.lineTo(x1,y1-h0);ctx.lineTo(x1,y1-he);ctx.lineTo(x1,y0-he);ctx.closePath();
-        ctx.fillStyle='rgba(13,25,29,'+(faceAlpha*.82)+')';ctx.fill();
+      const eastDrop=Math.max(0,((nw+sw)-(ne+seValue))*.5);
+      if(eastDrop>.009){
+        ctx.beginPath();
+        ctx.moveTo(x1*cellW,y*cellH-hNE);ctx.lineTo(x1*cellW,y1*cellH-hSE);
+        ctx.lineTo(x1*cellW,y1*cellH-height(sea+(seValue-sea)*.22));
+        ctx.lineTo(x1*cellW,y*cellH-height(sea+(ne-sea)*.22));ctx.closePath();
+        ctx.fillStyle='rgba(14,26,31,'+(alpha*.82*Math.min(1,eastDrop*9))+')';ctx.fill();
       }
-      const shade=Math.max(-1,Math.min(1,(elev(x-1,y)-east)*2.8+(elev(x,y-1)-south)*1.8));
-      const alpha=Math.min(.27,strength*(.055+slope*.13+(mountain?.12:0)));
-      ctx.beginPath();ctx.moveTo(x0,top(x0,y0));ctx.lineTo(x1,top(x1,y0));ctx.lineTo(x1,top(x1,y1));ctx.lineTo(x0,top(x0,y1));ctx.closePath();
-      ctx.fillStyle=shade>0?'rgba(244,237,211,'+(alpha*Math.abs(shade))+')':'rgba(23,34,35,'+(alpha*Math.abs(shade))+')';ctx.fill();
     }
     ctx.restore();
   }
@@ -1647,7 +1663,7 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     const z=view.zoom;
     if(hydrologyRasterCanvas){/* Rios e lagos do raster já são compostos como materiais na textura física; não sobrepor células opacas em escala planetária. */}else{if(z>=1.08){for(const lake of features.lakes){ctx.beginPath();ctx.ellipse(lake.x*1000,lake.y*560,lake.rx*1000,lake.ry*560,-.2,0,Math.PI*2);ctx.fillStyle='#3a8290';ctx.fill();ctx.strokeStyle='#9fc8c3';ctx.lineWidth=.65/screenScale;ctx.stroke();}}
     if(z>=1.02){for(const river of features.rivers){ctx.beginPath();worldMapTraceLine(ctx,river.points);ctx.strokeStyle='#2f7489';ctx.lineWidth=(river.width+1.3)/screenScale;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();ctx.strokeStyle='#8ac6ca';ctx.lineWidth=(river.width*.72)/screenScale;ctx.stroke();}}}
-    {const mountainLimit=z>=13?Math.max(1,Math.floor(features.mountains.length*Math.min(.18,.035+(z-13)/180))):0;for(const peak of features.mountains.slice(0,mountainLimit)){const x=peak.x*1000,y=peak.y*560,s=peak.size/screenScale;ctx.beginPath();ctx.moveTo(x-s*1.5,y+s);ctx.lineTo(x,y-s*1.8);ctx.lineTo(x+s*1.5,y+s);ctx.closePath();ctx.fillStyle=peak.high?'#d4d5c3':'#9c9c83';ctx.fill();ctx.strokeStyle='#5d675c';ctx.lineWidth=.55;ctx.stroke();ctx.beginPath();ctx.moveTo(x-s*.35,y-s*.65);ctx.lineTo(x,y-s*1.8);ctx.lineTo(x+s*.42,y-s*.57);ctx.fillStyle='#f2eedb';ctx.fill();}}
+    {const mountainLimit=z>=13&&obliqueProjection().strength<.25?Math.max(1,Math.floor(features.mountains.length*Math.min(.18,.035+(z-13)/180))):0;for(const peak of features.mountains.slice(0,mountainLimit)){const x=peak.x*1000,y=peak.y*560,s=peak.size/screenScale;ctx.beginPath();ctx.moveTo(x-s*1.5,y+s);ctx.lineTo(x,y-s*1.8);ctx.lineTo(x+s*1.5,y+s);ctx.closePath();ctx.fillStyle=peak.high?'#d4d5c3':'#9c9c83';ctx.fill();ctx.strokeStyle='#5d675c';ctx.lineWidth=.55;ctx.stroke();ctx.beginPath();ctx.moveTo(x-s*.35,y-s*.65);ctx.lineTo(x,y-s*1.8);ctx.lineTo(x+s*.42,y-s*.57);ctx.fillStyle='#f2eedb';ctx.fill();}}
     if(z>=1.72){const forestLimit=Math.max(1,Math.floor(features.forests.length*Math.min(1,.08+(z-1.72)/6)));for(const tree of features.forests.slice(0,forestLimit)){const x=tree.x*1000,y=tree.y*560,s=tree.size/screenScale;ctx.beginPath();ctx.moveTo(x,y-s*2);ctx.lineTo(x-s,y+s);ctx.lineTo(x+s,y+s);ctx.closePath();ctx.fillStyle='#285b48';ctx.fill();ctx.beginPath();ctx.moveTo(x,y-s*1.2);ctx.lineTo(x-s*.8,y+s*.5);ctx.lineTo(x+s*.8,y+s*.5);ctx.closePath();ctx.fillStyle='#47795a';ctx.fill();}}
     ctx.restore();
     // A divisão administrativa é progressiva: países, estados, distritos e assentamentos.
