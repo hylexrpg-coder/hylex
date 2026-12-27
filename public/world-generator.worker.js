@@ -711,7 +711,7 @@ function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate
   if(climate===0)return 0;
   if(landform===5&&elev>.84&&temp<.38)return 19;
   // Arcos vulcânicos são derivados de convergência tectônica real, não de ruído aleatório por pixel.
-  if(tectonicBoundary>.18&&tectonicUplift>.105&&elev>.52&&landform>=2)return 20;
+  if(tectonicBoundary>.14&&tectonicUplift>.065&&elev>.49&&landform>=1)return 20;
   if(elev>.78)return temp<.28?19:18;
   if(temp<.13)return moist<.35?8:7;
   if(temp<.27)return moist<.24?10:7;
@@ -730,7 +730,7 @@ function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate
   if(slope>.66&&moist<.4)return 15;
   return 13;
 }
-function worldV8SmoothBiomeRaster(source,climate,w,h){let current=source.slice();for(let pass=0;pass<2;pass++){const next=current.slice();for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(!current[i]||!(climate[i]&7)||current[i]===20)continue;const counts=new Uint8Array(21);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const j=(y+dy)*w+x+dx,code=current[j];if(code>0&&(climate[j]&7))counts[code]++;}const own=current[i];let winner=own,best=counts[own];for(let code=1;code<21;code++)if(counts[code]>best){winner=code;best=counts[code];}if(winner!==own&&counts[own]<=2&&best>=6)next[i]=winner;}current=next;}return current;}
+function worldV8SmoothBiomeRaster(source,climate,w,h){let current=source.slice();for(let pass=0;pass<2;pass++){const next=current.slice();for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(!current[i]||!(climate[i]&7)||current[i]===20)continue;const counts=new Uint8Array(21);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const j=(y+dy)*w+x+dx,code=current[j];if(code>0&&(climate[j]&7))counts[code]++;}const own=current[i];let winner=own,best=counts[own];for(let code=1;code<21;code++)if(counts[code]>best){winner=code;best=counts[code];}if(counts[20]>=4&&own!==20&&counts[own]<=3)next[i]=20;else if(winner!==own&&counts[own]<=2&&best>=6)next[i]=winner;}current=next;}return current;}
 function worldV8GenerateBiomeEngine(physical,seed){
   const w=physical.width,h=physical.height,N=w*h,decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(N);}};
   const elevation=decode(physical.elevation),moisture=decode(physical.moisture),temperature=decode(physical.temperature),precipitation=decode(physical.precipitation),slope=decode(physical.slope),landform=decode(physical.landform),plateBoundaries=decode(physical.plateBoundaries),uplift=decode(physical.uplift),windClimate=decode(physical.windClimate),seasonal=decode(physical.seasonalAmplitude);
