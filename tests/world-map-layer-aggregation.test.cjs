@@ -93,6 +93,12 @@ assert(app.includes('if(eastDrop>.009&&eastNE>sea&&eastSE>sea){'),'east relief w
 assert(app.includes('const volcanic=biome===20;'),'the volcanic barren biome must have its own material family');
 assert(app.includes('blend([255,111,32],fissure*.66);'),'active volcanic biome must render visible orange lava fissures');
 assert(app.includes('blend([255,190,83],ember*.42);'),'active volcanic biome must render glowing hot spots');
+assert(worker.includes('function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate,noise,tectonicBoundary=0,tectonicUplift=0)'),'volcanic biome classification must accept physical tectonic inputs');
+assert(worker.includes('if(tectonicBoundary>.18&&tectonicUplift>.105&&elev>.52&&landform>=2)return 20;'),'volcanic biomes must follow convergent uplift on elevated land');
+assert(worker.includes('plateBoundaries=decode(physical.plateBoundaries),uplift=decode(physical.uplift)'),'biome generation must read physical plate-boundary and uplift rasters');
+assert(worker.includes('climate,noise,plateBoundaries[i]/255,uplift[i]/255)'),'biome classifier must receive tectonic data for each cell');
+assert(worker.includes("||current[i]===20)continue;"),'volcanic regions must survive biome raster smoothing');
+
 assert(app.includes('const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);'),'volcanic lava channels must form coherent regional patterns');
 assert(app.includes('return finalColor.map((value,index)=>Math.max(0,Math.min(255,Math.round((value*.30+ash[index]*.70)'),'volcanic colors must remain visible after vegetation, geology and hillshade composition');
 
