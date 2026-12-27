@@ -1559,8 +1559,8 @@ function initWorldMapExplorer(root=document){
     const grid=physicalTerrain,w=grid.width,h=grid.height,sea=grid.seaLevel||.44,projection=obliqueProjection(),strength=projection.strength;
     if(strength<.035)return false;
     const spanX=Math.max(.0001,bounds.w),spanY=Math.max(.0001,bounds.h);
-    const columns=Math.max(12,Math.min(64,Math.ceil(spanX*1000*screenScale/15)));
-    const rows=Math.max(10,Math.min(48,Math.ceil(spanY*560*screenScale/15)));
+    const columns=Math.max(24,Math.min(160,Math.ceil(spanX*1000*screenScale/9)));
+    const rows=Math.max(16,Math.min(96,Math.ceil(spanY*560*screenScale/9)));
     const heightScale=72+strength*118,seed=worldSeedNumber(config.seed);
     const vertices=new Array((columns+1)*(rows+1));
     const at=(x,y)=>vertices[y*(columns+1)+x];
@@ -1572,7 +1572,10 @@ function initWorldMapExplorer(root=document){
       const mountain=form>=4?1:form===3?.45:0;
       const broad=worldMapPeriodicFbm(nx,ny,seed+27181,4,2.8);
       const ridge=worldMapPeriodicFbm(nx,ny,seed+27199,5,7.2);
-      const micro=(broad-.5)*(.0025+slope*.006+mountain*.009)+(ridge-.5)*(.0015+slope*.004);
+      const screenReliefFrequency=Math.max(48,Math.round(88/Math.max(spanX,.001)));
+      const fineRelief=worldMapPeriodicNoise(nx,ny,seed+27211,screenReliefFrequency);
+      const fractureRelief=worldMapPeriodicNoise(nx,ny,seed+27227,Math.max(96,Math.round(screenReliefFrequency*2.1)));
+      const micro=(broad-.5)*(.0025+slope*.006+mountain*.009)+(ridge-.5)*(.0015+slope*.004)+(fineRelief-.5)*(.0012+slope*.0035+mountain*.004)+(fractureRelief-.5)*(.00045+slope*.0012);
       const raised=Math.max(0,elevation-sea+micro)*heightScale;
       vertices[y*(columns+1)+x]={x:nx*1000,y:ny*560-raised,elevation,slope,form,nx,ny};
     }
@@ -1784,7 +1787,7 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     mctx.setTransform(tex.width/(1000*bounds.w),0,0,tex.height/(560*bounds.h),-bounds.x*tex.width/bounds.w,-bounds.y*tex.height/bounds.h);
     drawCoastPath(mctx,coasts);mctx.fillStyle='#fff';mctx.fill('nonzero');mctx.restore();
     const maskData=mctx.getImageData(0,0,mask.width,mask.height).data,tctx=tex.getContext('2d'),image=tctx.createImageData(tex.width,tex.height),seed=worldSeedNumber(config.seed);
-    let row=0,lastProgress=0;const frequency=Math.max([44,80,140,240,400,640,960,1400][stage],Math.round(56/Math.max(bounds.w,bounds.h,.001))),frameBudgetMs=7;
+    let row=0,lastProgress=0;const frequency=Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001))),frameBudgetMs=7;
     const preview=document.createElement('canvas');preview.width=Math.min(240,tex.width);preview.height=Math.min(135,tex.height);
     const previewContext=preview.getContext('2d'),previewImage=previewContext.createImageData(preview.width,preview.height);
     for(let y=0;y<preview.height;y++)for(let x=0;x<preview.width;x++){
