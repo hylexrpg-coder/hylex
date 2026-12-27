@@ -99,5 +99,6 @@ assert(!app.includes('${waves}<g clip-path'),'legacy SVG map must not inject hor
 
 assert(worker.includes('function worldRandomPointInPolygon(rng,polygon){'),'settlement anchor fallback must define its missing deterministic polygon sampler');
 assert(worker.includes('if(worldPointInPolygon(point,polygon))return point;'),'random polygon points must be checked against the polygon boundary');
+assert(worker.includes('radius=ratio>=9?1:0'),'river raster must avoid expanding ordinary river channels into oversized multi-cell bands');
 assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,continentId,land'),'continent special regions must persist on the continent map so both continent and world views can load them');
 console.log('world-map-layer-aggregation: world overview receives all generated layers.');
