@@ -1541,13 +1541,50 @@ function initWorldMapExplorer(root=document){
   function climateLayerLabel(layer=view.climateLayer){return({off:'Cartografia planetária',temperature:'Temperatura média anual',spring:'Temperatura · Primavera',summer:'Temperatura · Verão',autumn:'Temperatura · Outono',winter:'Temperatura · Inverno',precipitation:'Precipitação',moisture:'Umidade',wind:'Circulação dos ventos',currents:'Correntes oceânicas'})[layer]||'Cartografia planetária';}
   function updateClimateLegend(){const legend=explorer.querySelector('#world-climate-legend'),title=explorer.querySelector('#world-climate-legend-title'),note=explorer.querySelector('#world-climate-legend-note'),scale=explorer.querySelector('#world-climate-legend-scale');if(!legend)return;const layer=view.climateLayer;legend.hidden=layer==='off';if(layer==='off')return;if(title)title.textContent=climateLayerLabel(layer);if(note)note.textContent=layer==='wind'||layer==='currents'?'Matiz indica direção · opacidade indica intensidade':layer==='precipitation'?'Baixa → alta precipitação':layer==='moisture'?'Seco → úmido':'Frio → quente';if(scale)scale.style.background=layer==='precipitation'?'linear-gradient(90deg,#aa855b,#c2b171,#7da466,#459184,#489bcc)':layer==='moisture'?'linear-gradient(90deg,#ad8f69,#bcb77e,#639d6f,#30849d)':layer==='wind'||layer==='currents'?'linear-gradient(90deg,#e45b5b,#d6c45b,#5ecb82,#58aee2,#a46de0,#e45b5b)':'linear-gradient(90deg,#315b97,#4ca4c2,#64b189,#dac26f,#dc7e4b,#b73840)';}
   function resize(){if(destroyed)return;const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;view.width=rect.width;view.height=rect.height;view.dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.round(rect.width*view.dpr);canvas.height=Math.round(rect.height*view.dpr);view.fit=Math.min(rect.width/1000,rect.height/560);render();requestDetailGeneration();refreshUrbanDetail();scheduleTexture();}
+  function obliqueProjection(zoom=view.zoom){
+    const amount=Math.max(0,Math.min(1,(Math.log(Math.max(1,zoom))-Math.log(2.2))/(Math.log(42)-Math.log(2.2))));
+    const angle=(amount*amount*(3-2*amount))*Math.PI*.34;
+    const cosine=Math.cos(angle);
+    return{angle,cosine,offset:280*(1-cosine),strength:amount};
+  }
   function mapTransform(){const scale=view.fit*view.zoom,left=(view.width-1000*view.fit)/2+view.panX,top=(view.height-560*view.fit)/2+view.panY;return {scale,left,top};}
-  function screenToMap(clientX,clientY){const rect=canvas.getBoundingClientRect(),t=mapTransform();return {x:(clientX-rect.left-t.left)/t.scale/1000,y:(clientY-rect.top-t.top)/t.scale/560};}
-  function zoomAt(next,x,y){const min=.8,max=160;next=Math.max(min,Math.min(max,next));const t=mapTransform(),rect=canvas.getBoundingClientRect(),sx=x??rect.left+rect.width/2,sy=y??rect.top+rect.height/2,wx=(sx-rect.left-t.left)/t.scale,wy=(sy-rect.top-t.top)/t.scale;view.zoom=next;const newScale=view.fit*view.zoom,baseLeft=(view.width-1000*view.fit)/2,baseTop=(view.height-560*view.fit)/2;view.panX=sx-rect.left-wx*newScale-baseLeft;view.panY=sy-rect.top-wy*newScale-baseTop;render();requestDetailGeneration();refreshUrbanDetail();scheduleTexture();}
+  function screenToMap(clientX,clientY){const rect=canvas.getBoundingClientRect(),t=mapTransform(),p=obliqueProjection();return {x:(clientX-rect.left-t.left)/t.scale/1000,y:((clientY-rect.top-t.top)/t.scale-p.offset)/(p.cosine*560)};}
+  function zoomAt(next,x,y){const min=.8,max=160;next=Math.max(min,Math.min(max,next));const t=mapTransform(),rect=canvas.getBoundingClientRect(),sx=x??rect.left+rect.width/2,sy=y??rect.top+rect.height/2,oldProjection=obliqueProjection(),wx=(sx-rect.left-t.left)/t.scale,wy=((sy-rect.top-t.top)/t.scale-oldProjection.offset)/oldProjection.cosine;view.zoom=next;const newScale=view.fit*view.zoom,newProjection=obliqueProjection(),baseLeft=(view.width-1000*view.fit)/2,baseTop=(view.height-560*view.fit)/2;view.panX=sx-rect.left-wx*newScale-baseLeft;view.panY=sy-rect.top-(newProjection.cosine*wy+newProjection.offset)*newScale-baseTop;render();requestDetailGeneration();refreshUrbanDetail();scheduleTexture();}
   function drawCoastPath(target,polys){target.beginPath();for(const p of polys)worldMapTracePolygon(target,p,true);}
   function drawOcean(target){const g=target.createLinearGradient(0,0,1000,560);g.addColorStop(0,'#06192b');g.addColorStop(.52,'#0d2a3a');g.addColorStop(1,'#061424');target.fillStyle=g;target.fillRect(0,0,1000,560);}
   function drawOceanDivisions(target,screenScale,active=false){const physical=config.physical||{},borders=physical.oceanBorders||[];if(!borders.length)return;const scale=Math.max(.1,screenScale);target.save();target.beginPath();for(const edge of borders){if(!edge?.a||!edge?.b)continue;target.moveTo(edge.a.x*1000,edge.a.y*560);target.lineTo(edge.b.x*1000,edge.b.y*560);}target.lineWidth=(active?1.15:.52)/scale;target.strokeStyle=active?'rgba(170,210,218,.74)':'rgba(137,184,197,.25)';target.setLineDash(active?[6/scale,4/scale]:[3/scale,5/scale]);target.stroke();target.setLineDash([]);if(active&&view.zoom>=.95){for(const region of physical.oceanRegions||[]){if(!region.center)continue;const x=region.center.x*1000,y=region.center.y*560;target.font='bold '+(12/scale)+'px system-ui';target.textAlign='center';target.lineWidth=3/scale;target.strokeStyle='rgba(3,16,27,.92)';target.fillStyle=region.type==='ocean'?'rgba(184,218,224,.94)':'rgba(205,196,225,.92)';target.strokeText(region.name,x,y);target.fillText(region.name,x,y);}}target.restore();}
   function drawFallbackLand(target,screenScale=1){drawCoastPath(target,coasts);target.fillStyle='#718b65';target.fill();target.strokeStyle='#d7d7b7';target.lineWidth=1.35/Math.max(.1,screenScale);target.stroke();}
+  function drawObliqueRelief(screenScale=1){
+    if(!physicalTerrain?.elevation||view.zoom<2.35)return;
+    const projection=obliqueProjection(),strength=projection.strength;
+    if(strength<.015)return;
+    const grid=physicalTerrain,w=grid.width,h=grid.height,sea=grid.seaLevel||.44;
+    const stride=view.zoom<4?3:view.zoom<7?2:1,cellW=1000/w,cellH=560/h,heightScale=48+strength*42;
+    const elev=(x,y)=>{const ix=(x%w+w)%w,iy=Math.max(0,Math.min(h-1,y));return grid.elevation[iy*w+ix]/255;};
+    ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.lineJoin='bevel';
+    for(let y=0;y<h;y+=stride)for(let x=0;x<w;x+=stride){
+      const value=elev(x,y);if(value<=sea)continue;
+      const x0=x*cellW,y0=y*cellH,x1=Math.min(w,x+stride)*cellW,y1=Math.min(h,y+stride)*cellH;
+      const h0=Math.max(0,value-sea)*heightScale;
+      const east=elev(x+stride,y),south=elev(x,y+stride),he=Math.max(0,east-sea)*heightScale,hs=Math.max(0,south-sea)*heightScale;
+      const slope=(grid.slope?.[y*w+x]||0)/255,form=grid.landform?.[y*w+x]||0;
+      const mountain=form>=4,faceAlpha=Math.min(.62,.12+Math.abs(value-south)*2.8+slope*.2+strength*.18);
+      const top=(px,py)=>py-h0;
+      if(value>south+.012){
+        ctx.beginPath();ctx.moveTo(x0,y1-h0);ctx.lineTo(x1,y1-h0);ctx.lineTo(x1,y1-hs);ctx.lineTo(x0,y1-hs);ctx.closePath();
+        ctx.fillStyle='rgba(20,29,28,'+faceAlpha+')';ctx.fill();
+      }
+      if(value>east+.012){
+        ctx.beginPath();ctx.moveTo(x1,y0-h0);ctx.lineTo(x1,y1-h0);ctx.lineTo(x1,y1-he);ctx.lineTo(x1,y0-he);ctx.closePath();
+        ctx.fillStyle='rgba(13,25,29,'+(faceAlpha*.82)+')';ctx.fill();
+      }
+      const shade=Math.max(-1,Math.min(1,(elev(x-1,y)-east)*2.8+(elev(x,y-1)-south)*1.8));
+      const alpha=Math.min(.27,strength*(.055+slope*.13+(mountain?.12:0)));
+      ctx.beginPath();ctx.moveTo(x0,top(x0,y0));ctx.lineTo(x1,top(x1,y0));ctx.lineTo(x1,top(x1,y1));ctx.lineTo(x0,top(x0,y1));ctx.closePath();
+      ctx.fillStyle=shade>0?'rgba(244,237,211,'+(alpha*Math.abs(shade))+')':'rgba(23,34,35,'+(alpha*Math.abs(shade))+')';ctx.fill();
+    }
+    ctx.restore();
+  }
   const layerNames={none:'Mapa base',territories:'Territórios',peoples:'Povos',cultures:'Culturas',biomes:'Biomas',oceans:'Mares e oceanos',special:'Regiões especiais'};
   function layerItems(){
     if(view.activeLayer==='territories')return(config.regions||[]).map((item,index)=>({id:String(item.id||'territory-'+index),name:item.name||'Território sem nome',color:item.color||'#d5b36e',polygon:item.polygon,kind:'territory'}));
@@ -1597,9 +1634,10 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     target.restore();
   }
   function draw2D(){
-    const d=view.dpr;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,view.width,view.height);const t=mapTransform(),screenScale=Math.max(.1,t.scale);ctx.setTransform(d*t.scale,0,0,d*t.scale,d*t.left,d*t.top);drawOcean(ctx);const climate=climateRaster();if(climate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(climate,0,0,1000,560);ctx.restore();}drawOceanDivisions(ctx,screenScale,view.activeLayer==='oceans');
+    const d=view.dpr;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,view.width,view.height);const t=mapTransform(),screenScale=Math.max(.1,t.scale);ctx.setTransform(d*t.scale,0,0,d*t.scale,d*t.left,d*t.top);const projection=obliqueProjection();ctx.transform(1,0,0,projection.cosine,0,projection.offset);drawOcean(ctx);const climate=climateRaster();if(climate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(climate,0,0,1000,560);ctx.restore();}drawOceanDivisions(ctx,screenScale,view.activeLayer==='oceans');
     ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');
     drawFallbackLand(ctx,screenScale);if(view.texture&&view.textureBounds){const b=view.textureBounds;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);ctx.restore();}
+    drawObliqueRelief(screenScale);
     if(view.zoom>=2.35&&view.detail.terrainContours?.length){ctx.save();ctx.lineCap='round';ctx.beginPath();for(const line of view.detail.terrainContours){if(line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(42,57,43,.34)';ctx.lineWidth=.58/screenScale;ctx.stroke();ctx.beginPath();for(const line of view.detail.terrainContours){if(!line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(238,222,177,.48)';ctx.lineWidth=.92/screenScale;ctx.stroke();ctx.restore();}
     const landClimate=climateRaster();if(landClimate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(landClimate,0,0,1000,560);ctx.restore();}
     if(view.activeLayer==='biomes'&&biomeRasterCanvas){ctx.save();ctx.imageSmoothingEnabled=false;ctx.globalAlpha=.76;ctx.drawImage(biomeRasterCanvas,0,0,1000,560);ctx.restore();}else if(view.activeLayer==='biomes'){for(const biome of config.biomes||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(biome.visibility))continue;ctx.beginPath();worldMapTracePolygon(ctx,biome.polygon);ctx.fillStyle=biome.color||'#6f8b6c';ctx.globalAlpha=.38;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(245,245,230,.74)';ctx.lineWidth=(view.selectedLayerItem===String(biome.id||'biome-'+config.biomes.indexOf(biome))?2.6:.8)/screenScale;ctx.stroke();}}
