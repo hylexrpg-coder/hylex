@@ -92,7 +92,9 @@ assert(app.includes('if(southDrop>.009&&southNW>sea&&southNE>sea){'),'south reli
 assert(app.includes('if(eastDrop>.009&&eastNE>sea&&eastSE>sea){'),'east relief walls must not extrude into ocean cells');
 assert(app.includes('const volcanic=biome===20;'),'the volcanic barren biome must have its own material family');
 assert(app.includes('const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);'),'active volcanic biome must render coherent lava fissures');
-assert(app.includes('hot=[255,142,47]'),'active volcanic biome must render hot glowing details');
+assert(app.includes('hot=[255,153,55]'),'active volcanic biome must render hot glowing details');
+assert(app.includes('const calderaRim=clamp01((.035-Math.abs(calderaField-.62))*28)'),'volcanic material must render caldera rims');
+assert(app.includes('const branch=clamp01((.31-Math.abs(worldMapPeriodicFbm(nx,ny,seed+30237,stage,18.2)-.5))*8)*fissure;'),'lava fissures must include fine branching channels');
 assert(worker.includes('function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate,noise,tectonicBoundary=0,tectonicUplift=0)'),'volcanic biome classification must accept physical tectonic inputs');
 assert(worker.includes('if(tectonicBoundary>.14&&tectonicUplift>.065&&elev>.49&&landform>=1)return 20;'),'volcanic biomes must follow convergent uplift on elevated land');
 assert(worker.includes('if(counts[20]>=4&&own!==20&&counts[own]<=3)next[i]=20;'),'volcanic belts must retain contiguous edges during biome smoothing');
