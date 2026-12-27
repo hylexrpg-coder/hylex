@@ -1604,7 +1604,8 @@ function initWorldMapExplorer(root=document){
       const source=(v)=>({x:(v.nx-bounds.x)/spanX*texture.width,y:(v.ny-bounds.y)/spanY*texture.height});
       const snw=source(nw),sne=source(ne),ssw=source(sw),sse=source(se);
       const dx=(ne.y+sw.y-nw.y-se.y)*.5,dy=(nw.y+ne.y-sw.y-se.y)*.5;
-      const shade=Math.max(-.28,Math.min(.22,(dx*.018-dy*.012)+(nw.slope+ne.slope+sw.slope+se.slope)*.018-.035));
+      const gradX=((ne.elevation+se.elevation)-(nw.elevation+sw.elevation))*.5,gradY=((sw.elevation+se.elevation)-(nw.elevation+ne.elevation))*.5;
+      const shade=Math.max(-.3,Math.min(.24,(gradX*1.15-gradY*1.35)*.58));
       drawTriangle(nw,ne,se,snw,sne,sse,shade);
       drawTriangle(nw,se,sw,snw,sse,ssw,shade*.92);
     }
@@ -1625,7 +1626,7 @@ function initWorldMapExplorer(root=document){
     const xEnd=Math.min(w,Math.ceil((bounds.x+bounds.w)*w/stepX)*stepX+stepX);
     const yStart=Math.max(0,Math.floor(Math.max(0,bounds.y-.12)*h/stepY)*stepY);
     const yEnd=Math.min(h,Math.ceil((bounds.y+bounds.h)*h/stepY)*stepY+stepY);
-    const heightScale=14+strength*18;
+    const heightScale=72+strength*118;
     const elev=(x,y)=>worldMapSamplePhysical(grid,'elevation',x/w,y/h)??sea;
     const height=value=>Math.max(0,value-sea)*heightScale;
     ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.lineJoin='round';
