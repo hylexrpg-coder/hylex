@@ -47,6 +47,12 @@ assert(app.includes('code>=1&&code<=6'),'forest biomes must receive canopy and c
 assert(app.includes('code===11||code===15'),'savanna and shrub biomes must receive sparse vegetation patches');
 assert(app.includes('code===12||code===13||code===14||code===18'),'grassland and alpine meadow biomes must receive grass texture');
 assert(app.includes('code===16||code===17'),'wetland and mangrove biomes must receive wet vegetation texture');
+assert(app.includes('function worldMapGeologyTexture('),'geology must have a dedicated deterministic material pass');
+assert(app.includes('const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency),temperatureValue=worldMapSamplePhysical(grid,\'temperature\',nx,ny),geology=worldMapGeologyTexture(landform,elevation,slope,erosion,temperatureValue,nx,ny,seed,stage,frequency)'),'terrain colors must combine vegetation and geology materials');
+assert(app.includes('form===4'),'steep mountain faces must receive distinct rock strata and fracture detail');
+assert(app.includes('form===5'),'high peaks must receive exposed mineral and snow-cap treatment');
+assert(app.includes('const erosionLines='),'geological erosion marks must respond to physical erosion and slope');
+assert(app.includes('const snow=cold?'),'snow coverage must respond to elevation and physical temperature');
 assert(app.includes('function worldMapTerrainTextureColor('),'terrain texture must combine biome, landform, elevation and hillshade');
 assert(app.includes('function worldMapPeriodicNoise('),'terrain material noise must wrap continuously around the planet longitude');
 assert(app.includes('function worldMapPeriodicFbm('),'fractal terrain detail must use periodic noise at every octave');
