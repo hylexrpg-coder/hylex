@@ -872,6 +872,25 @@ function generateHylexWorld(input={}) {
   return{name:safeText(input.name,100)||`Mundo de ${makeName()}`,seed,moduleSeeds:worldBuildModuleSeedManifest(seed),scale,scaleLabel:label,geography,density,biomeMix,extent,landmassLabel:'Continente / Região',landmasses,islands,physical,physicalFeatures,summary:{landmasses:landmasses.length,continents:landmasses.length,islands:islands.length,territories:landmasses.reduce((n,l)=>n+l.territories.length,0),geographicRegions:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).length,0),0),localAreas:landmasses.reduce((n,l)=>n+l.territories.reduce((m,t)=>m+(t.geographicRegions||[]).reduce((k,r)=>k+(r.localAreas||[]).length,0),0),0),biomes:biomeList.length,biomePatches:physical.biomePatches?.length||0,biomeClasses:physical.biomeStats?.distribution?.length||0,specialBiomes:biomeList.filter(b=>!['natural','extreme'].includes(b.family)).length,hiddenBiomes:biomeList.filter(b=>['hidden','secret'].includes(b.visibility)).length,plates:physical.stats.plates,continentalPlates:physical.stats.continentalPlates,riverSegments:physical.stats.riverSegments,watershedCells:physical.stats.watershedCells,terrainModel:physical.terrainModel||'legacy-heightfield',landformClasses:Number(physical.stats?.landformClasses)||0,grid:`${physical.width}×${physical.height}`}};
   }finally{WORLD_MODULE_SEED_REVISIONS=previousModuleSeedRevisions;}
 }
+function worldRandomPointInPolygon(rng,polygon){
+  if(!Array.isArray(polygon)||polygon.length<3)return{x:0,y:0};
+  const xs=polygon.map(point=>Number(point?.x)),ys=polygon.map(point=>Number(point?.y));
+  if(xs.some(value=>!Number.isFinite(value))||ys.some(value=>!Number.isFinite(value)))return{x:polygon[0].x,y:polygon[0].y};
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  if(!(maxX>minX&&maxY>minY))return{x:polygon[0].x,y:polygon[0].y};
+  for(let attempt=0;attempt<4096;attempt++){
+    const point={x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY)};
+    if(worldPointInPolygon(point,polygon))return point;
+  }
+  const centroid={x:polygon.reduce((sum,point)=>sum+point.x,0)/polygon.length,y:polygon.reduce((sum,point)=>sum+point.y,0)/polygon.length};
+  if(worldPointInPolygon(centroid,polygon))return centroid;
+  const first=polygon[0];
+  for(let i=1;i<polygon.length;i++){
+    const candidate={x:first.x+(polygon[i].x-first.x)*.5,y:first.y+(polygon[i].y-first.y)*.5};
+    if(worldPointInPolygon(candidate,polygon))return candidate;
+  }
+  return{x:first.x,y:first.y};
+}
 function worldV8FindSettlementAnchor(polygon,physical,rootSeed='HYLEX-ANCHOR'){
   if(!polygon||polygon.length<3||!physical)return worldRandomPointInPolygon(worldSeedRandom(worldModuleSeed(rootSeed,'settlements','fallback')),polygon);
   const decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(0);}},w=physical.width,h=physical.height,e=decode(physical.elevation),m=decode(physical.moisture),p=decode(physical.precipitation);const xs=polygon.map(v=>v.x),ys=polygon.map(v=>v.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),rng=worldSeedRandom(worldModuleSeed(rootSeed,'settlements',`${polygon.length}:${minX.toFixed(4)}:${minY.toFixed(4)}`));let best=null,bestScore=-Infinity;
