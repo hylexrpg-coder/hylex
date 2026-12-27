@@ -53,6 +53,13 @@ assert(app.includes('form===4'),'steep mountain faces must receive distinct rock
 assert(app.includes('form===5'),'high peaks must receive exposed mineral and snow-cap treatment');
 assert(app.includes('const erosionLines='),'geological erosion marks must respond to physical erosion and slope');
 assert(app.includes('const snow=cold?'),'snow coverage must respond to elevation and physical temperature');
+assert(app.includes('function worldMapHydrologyTexture('),'hydrology must have a dedicated deterministic material pass');
+assert(app.includes("worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)"),'river and lake raster cells must affect the terrain material');
+assert(app.includes('const beach=nearSea&&elevation<=sea+.065&&slope<.24'),'beaches must be limited to low-slope coastal cells');
+assert(app.includes('const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44'),'ocean materials must use the generated physical sea level');
+assert(app.includes('const light=1+(broad-.5)*.12+(swell-.5)*.075'),'ocean surfaces must have multi-scale deterministic water texture');
+assert(app.includes('if(hydrology.beach)blend([221,201,157],.42)'),'coastal sand must blend with the underlying terrain');
+assert(app.includes('if(hydrology.water)color=hydrology.rgb.map(value=>Math.round(value))'),'ocean and lake water must receive a distinct water palette');
 assert(app.includes('function worldMapTerrainTextureColor('),'terrain texture must combine biome, landform, elevation and hillshade');
 assert(app.includes('function worldMapPeriodicNoise('),'terrain material noise must wrap continuously around the planet longitude');
 assert(app.includes('function worldMapPeriodicFbm('),'fractal terrain detail must use periodic noise at every octave');
