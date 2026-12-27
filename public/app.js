@@ -1291,36 +1291,101 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const moisture=sampledMoisture===null?worldMapPeriodicNoise(nx+3/27,ny-2/27,seed+881,27):sampledMoisture;
   const biome=worldMapSamplePhysicalNearest(grid,'biome',nx,ny),landform=worldMapSamplePhysicalNearest(grid,'landform',nx,ny);
   const temperatureValue=worldMapSamplePhysical(grid,'temperature',nx,ny);
-  let color=biome>0?worldMapBiomeColor(biome):null;
-  if(!color){if(elevation>.84)color=[216,216,202];else if(elevation>.75)color=[178,174,150];else if(elevation>.65)color=[135,143,112];else if(elevation>.55)color=[111,133,91];else if(moisture>.68)color=[43,105,76];else if(moisture<.25)color=[165,146,99];else color=[91,132,82];}
-  const blend=(target,amount)=>{const a=Math.max(0,Math.min(.9,amount));color=color.map((value,index)=>Math.round(value*(1-a)+target[index]*a));};
-  const stepX=1/Math.max(1,grid?.width||192),stepY=1/Math.max(1,grid?.height||96);
-  const west=worldMapSamplePhysical(grid,'elevation',nx-stepX,ny)??elevation,east=worldMapSamplePhysical(grid,'elevation',nx+stepX,ny)??elevation,north=worldMapSamplePhysical(grid,'elevation',nx,ny-stepY)??elevation,south=worldMapSamplePhysical(grid,'elevation',nx,ny+stepY)??elevation;
   const slope=worldMapSamplePhysical(grid,'slope',nx,ny)??0,erosion=worldMapSamplePhysical(grid,'erosion',nx,ny)??0;
-  const broad=worldMapPeriodicFbm(nx,ny,seed+29,stage,1.8),ridge=worldMapPeriodicFbm(nx,ny,seed+193,stage,Math.max(1,(24+stage*5)/3));
-  const grain=worldMapPeriodicNoise(nx,ny,seed+1901,Math.round(frequency*1.7)),pixel=worldMapPeriodicNoise(nx,ny,seed+3117,Math.round(frequency*3.4)),micro=worldMapPeriodicNoise(nx,ny,seed+4919,Math.round(frequency*7.2));
-  const strata=worldMapPeriodicNoise(nx,ny,seed+5101,Math.max(7,Math.round(frequency*.52))),patch=worldMapPeriodicFbm(nx,ny,seed+5209,stage,1.15);
-  const rockTerrain=(landform>=2&&landform<=5)||elevation>.67;
-  const rockExposure=Math.max(0,Math.min(1,(elevation-.56)*2.8+slope*.72+(landform===4||landform===5?.22:0)));
-  const forest=biome>=1&&biome<=6,desert=biome===9||biome===10||biome===11;
+  const stepX=1/Math.max(1,grid?.width||192),stepY=1/Math.max(1,grid?.height||96);
+  const west=worldMapSamplePhysical(grid,'elevation',nx-stepX,ny)??elevation,east=worldMapSamplePhysical(grid,'elevation',nx+stepX,ny)??elevation;
+  const north=worldMapSamplePhysical(grid,'elevation',nx,ny-stepY)??elevation,south=worldMapSamplePhysical(grid,'elevation',nx,ny+stepY)??elevation;
+  const broad=worldMapPeriodicFbm(nx,ny,seed+29,stage,1.8);
+  const medium=worldMapPeriodicFbm(nx,ny,seed+193,stage,3.1);
+  const patch=worldMapPeriodicFbm(nx,ny,seed+5209,stage,1.15);
+  const grain=worldMapPeriodicNoise(nx,ny,seed+1901,Math.max(9,Math.round(frequency*.72)));
+  const pixel=worldMapPeriodicNoise(nx,ny,seed+3117,Math.max(17,Math.round(frequency*1.8)));
+  const micro=worldMapPeriodicNoise(nx,ny,seed+4919,Math.max(29,Math.round(frequency*3.6)));
+  const strata=worldMapPeriodicNoise(nx,ny,seed+5101,Math.max(7,Math.round(frequency*.52)));
+  const ridgeNoise=worldMapPeriodicFbm(nx,ny,seed+6101,stage,Math.max(2.2,(18+stage*4)/4));
+  const ridge=1-Math.abs(ridgeNoise*2-1);
+  const clamp01=value=>Math.max(0,Math.min(1,value));
+  const blend=(target,amount)=>{const a=clamp01(amount);color=color.map((value,index)=>Math.round(value*(1-a)+target[index]*a));};
+  // Materiais-base independentes: o bioma define a família, mas não pode
+  // apagar a identidade geomorfológica do terreno.
+  let color;
+  if(biome>=1&&biome<=6)color=biome<=2?[48,91,57]:biome<=4?[67,105,65]:[91,112,70];
+  else if(biome===7||biome===8||biome===19)color=[151,157,151];
+  else if(biome===9||biome===10)color=[190,158,101];
+  else if(biome===11||biome===15)color=[155,145,91];
+  else if(biome===12||biome===13||biome===14||biome===18)color=[133,145,83];
+  else if(biome===16||biome===17)color=[70,112,86];
+  else if(biome===20)color=[105,83,75];
+  else if(elevation>.82)color=[170,166,151];
+  else if(elevation>.68)color=[130,126,104];
+  else if(moisture>.68)color=[48,103,69];
+  else if(moisture<.25)color=[169,145,96];
+  else color=[116,137,83];
+  const forest=biome>=1&&biome<=6,desert=biome===9||biome===10||biome===11||biome===15;
+  const grassland=biome===12||biome===13||biome===14||biome===18;
+  const wetland=biome===16||biome===17;
+  // Cobertura vegetal em manchas, não apenas um multiplicador verde.
   if(forest){
-    const canopy=Math.max(0,Math.min(1,(patch-.39)*2.35+(grain-.5)*.7)),clearing=Math.max(0,Math.min(1,(.43-patch)*2.2));
-    blend([27,65,43],canopy*.43);blend([133,145,91],clearing*.18);if(micro>.66)blend([40,83,49],.12);
+    const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72);
+    const clearing=clamp01((.47-patch)*1.85);
+    const crown=worldMapPeriodicNoise(nx,ny,seed+6203,Math.max(19,Math.round(frequency*1.12)));
+    blend([25,61,39],canopy*.62);
+    blend([142,151,91],clearing*.31);
+    if(crown>.63)blend([17,45,31],.24);
+    if(micro>.73)blend([91,124,67],.12);
   }else if(desert){
-    const dune=Math.max(0,Math.min(1,(patch-.43)*1.8+(strata-.5)*.5));blend([204,174,112],.22+dune*.22);blend([132,111,77],Math.max(0,strata-.72)*.34);
-  }else if(biome===12||biome===13||biome===14||biome===18){
-    const grassPatch=Math.max(0,Math.min(1,(patch-.35)*1.8));blend([153,157,91],grassPatch*.2);blend([75,103,57],Math.max(0,strata-.72)*.16);
-  }else if(biome===16||biome===17){blend([45,94,83],Math.max(0,patch-.42)*.3);blend([171,157,104],Math.max(0,strata-.76)*.22);}
-  if(rockTerrain){
-    const mineral=[139+(broad-.5)*38,132+(grain-.5)*34,116+(micro-.5)*34];blend(mineral,Math.max(.18,rockExposure*(landform===5?.72:landform===4?.66:.48)));
-    const ridgeLine=1-Math.abs(strata*2-1);blend([210,205,185],Math.max(0,ridgeLine-.76)*rockExposure*.72);blend([76,76,72],Math.max(0,.27-ridgeLine)*rockExposure*.48);
-    if(temperatureValue!==null&&temperatureValue<.29)blend([224,232,235],Math.max(0,Math.min(.82,(elevation-.62)*2.8+(landform===5?.28:0))));
-  }else if(landform===2||landform===3){const reliefBands=1-Math.abs(strata*2-1);blend([137,125,91],Math.max(0,reliefBands-.68)*.25);blend([175,165,125],Math.max(0,.36-reliefBands)*.16);}
-  const hillshade=(west-east)*5.4+(north-south)*4.2,materialRelief=(broad-.5)*.28+(ridge-.5)*.32+(grain-.5)*.38+(pixel-.5)*.25+(micro-.5)*.18;
-  const erosionDetail=(erosion-.35)*.24,slopeShade=Math.max(0,Math.min(.18,slope*.16)),shade=Math.max(.48,Math.min(1.62,.96+hillshade+materialRelief+erosionDetail-slopeShade));
+    const dune=clamp01((patch-.38)*2.0+(strata-.5)*.65);
+    const duneShadow=clamp01((.48-patch)*1.7);
+    blend([211,181,119],.38+dune*.28);
+    blend([119,96,65],duneShadow*.22);
+    if(grain>.72)blend([231,204,145],.13);
+  }else if(grassland){
+    const grass=clamp01((patch-.34)*2.0);
+    blend([157,157,91],.26+grass*.24);
+    blend([76,101,57],clamp01((strata-.72)*1.5)*.24);
+    if(micro>.76)blend([184,171,107],.12);
+  }else if(wetland){
+    const wetPatch=clamp01((patch-.39)*2.0);
+    blend([39,91,75],.36+wetPatch*.2);
+    blend([160,151,91],clamp01((strata-.7)*1.8)*.22);
+  }else if(biome===7||biome===8){
+    const frost=clamp01((.42-patch)*1.7);
+    blend([190,199,196],.24+frost*.25);
+  }
+  // Máscara geológica usa classes físicas do Worker: 2 colinas, 3 planaltos,
+  // 4 montanhas e 5 picos. A elevação/slope complementam classes ausentes.
+  const mountainMask=Math.max(landform===5?1:0,landform===4?.88:0,clamp01((elevation-.70)*3.0),clamp01((slope-.34)*1.15)*.58);
+  const plateauMask=landform===3?.82:0,hillMask=landform===2?.72:0;
+  if(plateauMask>0){blend([145,126,91],plateauMask*.46);blend([190,169,119],clamp01((ridge-.58)*1.7)*plateauMask*.32);}
+  if(hillMask>0){blend([125,119,82],hillMask*.28);blend([174,157,105],clamp01((ridge-.55)*1.8)*hillMask*.26);}
+  if(mountainMask>.08){
+    const rock=[128+(broad-.5)*52,119+(grain-.5)*45,103+(micro-.5)*42];
+    blend(rock,clamp01(.48+mountainMask*.48));
+    const crest=clamp01((ridge-.48)*2.0)*mountainMask;
+    const ravine=clamp01((.32-ridge)*2.7)*mountainMask;
+    blend([207,199,177],crest*.68);
+    blend([48,51,49],ravine*.62);
+    const fracture=worldMapPeriodicNoise(nx,ny,seed+8123,Math.max(17,Math.round(frequency*1.42)));
+    if(fracture>.68&&slope>.18)blend([61,61,57],mountainMask*.24);
+    const cold=temperatureValue!==null&&temperatureValue<.34;
+    const snow=cold?clamp01((elevation-.69)*3.6+(landform===5?.28:0)):0;
+    if(snow>0)blend([231,235,230],snow*.82);
+  }
+  // Hillshade direcional: usa o heightfield real e também a inclinação
+  // quantizada para manter leitura mesmo em células com gradiente discreto.
+  const light=(west-east)*8.5+(north-south)*7.0;
+  const aspectShade=clamp01(.5+light*.9)-.5;
+  const slopeRelief=(slope-.12)*.34;
+  const erosionDetail=clamp01((erosion-.28)*1.65)*clamp01(slope*1.45);
+  const materialVariation=(broad-.5)*.13+(medium-.5)*.12+(grain-.5)*.16+(pixel-.5)*.11+(micro-.5)*.09;
+  const shade=Math.max(.48,Math.min(1.58,1+aspectShade*.72+slopeRelief+materialVariation-erosionDetail*.16));
   color=color.map(value=>Math.max(0,Math.min(255,Math.round(value*shade))));
-  const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency),geology=worldMapGeologyTexture(landform,elevation,slope,erosion,temperatureValue,nx,ny,seed,stage,frequency),hydrology=worldMapHydrologyTexture(grid,elevation,moisture,temperatureValue,nx,ny,seed,stage,frequency);
-  if(hydrology.beach)blend([222+(grain-.5)*30,202+(strata-.5)*22,153+(micro-.5)*18],.62);if(hydrology.lake)blend([42,116,157],.72);if(hydrology.river)blend([54,129,168],.62);
+  const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency);
+  const geology=worldMapGeologyTexture(landform,elevation,slope,erosion,temperatureValue,nx,ny,seed,stage,frequency);
+  const hydrology=worldMapHydrologyTexture(grid,elevation,moisture,temperatureValue,nx,ny,seed,stage,frequency);
+  if(hydrology.beach){blend([224+(grain-.5)*28,202+(strata-.5)*24,151+(micro-.5)*20],.72);blend([177,157,111],clamp01((.5-patch)*1.4)*.16);}
+  if(hydrology.lake)blend([42,116,157],.78);
+  if(hydrology.river)blend([48,126,169],.72);
   if(hydrology.water)return hydrology.rgb.map(value=>Math.max(0,Math.min(255,Math.round(value*(.96+(grain-.5)*.12)*hydrology.detail))));
   return color.map((value,index)=>Math.max(0,Math.min(255,Math.round(value*vegetation[index]*geology[index]*hydrology.rgb[index]))));
 }
