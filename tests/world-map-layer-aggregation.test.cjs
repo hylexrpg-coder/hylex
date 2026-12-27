@@ -103,7 +103,7 @@ assert(worker.includes('climate,noise,plateBoundaries[i]/255,uplift[i]/255)'),'b
 assert(worker.includes("||current[i]===20)continue;"),'volcanic regions must survive biome raster smoothing');
 
 assert(app.includes('const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);'),'volcanic lava channels must form coherent regional patterns');
-assert(app.includes('return finalColor.map((value,index)=>Math.max(0,Math.min(255,Math.round((value*.30+ash[index]*.70)'),'volcanic colors must remain visible after vegetation, geology and hillshade composition');
+assert(app.includes('const basalt=[Math.round(27+ashNoise*24),Math.round(25+ashNoise*22),Math.round(26+ashNoise*20)]'),'volcanic basalt material must remain visible after terrain shading');
 
 
 assert(app.includes('const heightScale=72+strength*118;'),'extruded terrain faces must align with the displaced top surface');
