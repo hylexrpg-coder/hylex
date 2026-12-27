@@ -75,7 +75,7 @@ assert(app.includes('function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){
 assert(app.includes('function obliqueProjection(zoom=view.zoom){'),'map tilt must be driven progressively by zoom');
 assert(app.includes('const angle=(amount*amount*(3-2*amount))*Math.PI*.34'),'oblique camera angle must transition smoothly rather than snap');
 assert(app.includes('function drawObliqueRelief(screenScale=1){'),'the 2.5D renderer must build visible elevation faces from physical terrain');
-assert(app.includes('const heightScale=48+strength*42'),'mountain height must be expressed as projected relief, not just a texture filter');
+assert(app.includes('heightScale=48+strength*42,bounds=visibleWorldBounds()'),'mountain height must be expressed as projected relief and clipped to the visible map bounds');
 assert(app.includes('drawObliqueRelief(screenScale);'),'oblique terrain must be composited into the existing 2D map');
 assert(app.includes('ctx.transform(1,0,0,projection.cosine,0,projection.offset)'),'cartographic overlays must share the oblique projection');
 
