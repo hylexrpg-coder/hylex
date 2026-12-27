@@ -530,7 +530,7 @@ function worldV8GeneratePhysical(seed,density,geography,onProgress=()=>{},scale=
   const rivers=[],usedSources=new Set();for(let i=0;i<N&&rivers.length<70;i++){if(!stream[i]||upstream[i]!==0)continue;const points=[];let cur=i,steps=0;while(cur>=0&&steps++<N){if(!mask[cur])break;const x=cur%w,y=Math.floor(cur/w);points.push({x:(x+.5)/w,y:(y+.5)/h});const next=parent[cur];if(next<0||!stream[next])break;cur=next;}if(points.length>=5){const key=points[0].x.toFixed(3)+':'+points[0].y.toFixed(3);if(!usedSources.has(key)){usedSources.add(key);const peak=flow[i];rivers.push({points,width:clamp(.55+Math.log2(peak+1)*.22,.55,2.8),major:peak>riverLimit*3});}}}
   const hydrologyRaster=new Uint8Array(N);
   // A vazão define leitos de rios com largura real na malha.
-  for(let i=0;i<N;i++)if(stream[i]){const ratio=flow[i]/Math.max(1,riverLimit),radius=ratio>=9?2:ratio>=2.5?1:0,x=i%w,y=Math.floor(i/w);for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){if(dx*dx+dy*dy>radius*radius+.35)continue;const nx=x+dx,ny=y+dy;if(nx<0||nx>=w||ny<0||ny>=h)continue;const j=ny*w+nx;if(mask[j])hydrologyRaster[j]=1;}}
+  for(let i=0;i<N;i++)if(stream[i]){const ratio=flow[i]/Math.max(1,riverLimit),radius=ratio>=9?1:0,x=i%w,y=Math.floor(i/w);for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){if(dx*dx+dy*dy>radius*radius+.35)continue;const nx=x+dx,ny=y+dy;if(nx<0||nx>=w||ny<0||ny>=h)continue;const j=ny*w+nx;if(mask[j])hydrologyRaster[j]=1;}}
   const lakes=[],lakeMask=new Uint8Array(N);
   // First preserve closed depressions detected by Priority-Flood.
   for(let i=0;i<N;i++)if(mask[i]&&filled[i]-elev[i]>.022&&flow[i]<riverLimit*2.4)lakeMask[i]=1;
