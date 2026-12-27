@@ -1474,7 +1474,7 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
     const fissure=clamp01((.39-Math.abs(lavaChannels-.5))*8.5)*clamp01((.72-lavaField)*3.2);
     const ember=clamp01((worldMapPeriodicNoise(nx,ny,seed+30231,Math.max(24,Math.round(frequency*1.3)))-.64)*3.2);
     const ash=[31,29,30],lava=[224,54,25],hot=[255,142,47];
-    return finalColor.map((value,index)=>Math.round(value*.30+ash[index]*.70)*(1-fissure*.72)+lava[index]*fissure*.72*(1-ember*.45)+hot[index]*ember*.45);
+    return finalColor.map((value,index)=>Math.max(0,Math.min(255,Math.round((value*.30+ash[index]*.70)*(1-fissure*.72)+lava[index]*fissure*.72*(1-ember*.45)+hot[index]*ember*.45))));
   }
   return finalColor;
 }
