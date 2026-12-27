@@ -33,7 +33,7 @@ assert(app.includes('function drawPersistentTerritoryBoundaries('),'administrati
 assert(app.includes('worldMapBuildBiomeRaster(physicalTerrain)'),'biomes must render from the global ecological raster');
 assert(app.includes('worldMapBuildHydrologyRaster(physicalTerrain)'),'rivers and lakes must render as water surfaces');
 assert(app.includes('Rios e lagos do raster já são compostos como materiais na textura física; não sobrepor células opacas em escala planetária.'),'physical river and lake rasters must not obscure the continuous terrain material');
-assert(app.includes('const mountainLimit=z>=13?Math.max(1,Math.floor(features.mountains.length*Math.min(.18,.035+(z-13)/180))):0;'),'mountain symbols must remain local-scale markers instead of substituting for mountain textures at world scale');
+assert(app.includes('const mountainLimit=z>=13&&obliqueProjection().strength<.25?Math.max(1,Math.floor(features.mountains.length*Math.min(.18,.035+(z-13)/180))):0;'),'mountain symbols must yield to projected physical relief once the oblique view is active');
 assert(app.includes('const mountainMask=Math.max(landform===5?1:0,landform===4?.88:0,clamp01((elevation-.70)*3.0)'),'mountain material must use the physical geomorphology raster, not the mountain marker list');
 assert(app.includes("if(view.activeLayer==='oceans')return(config.physical?.oceanRegions||[]).map"),'the atlas must have independent sea/ocean regions');
 assert(app.includes('<option value="oceans">Mares e oceanos</option>'),'the atlas must expose a dedicated oceans layer');
@@ -75,7 +75,12 @@ assert(app.includes('function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){
 assert(app.includes('function obliqueProjection(zoom=view.zoom){'),'map tilt must be driven progressively by zoom');
 assert(app.includes('const angle=(amount*amount*(3-2*amount))*Math.PI*.34'),'oblique camera angle must transition smoothly rather than snap');
 assert(app.includes('function drawObliqueRelief(screenScale=1){'),'the 2.5D renderer must build visible elevation faces from physical terrain');
-assert(app.includes('heightScale=48+strength*42,bounds=visibleWorldBounds()'),'mountain height must be expressed as projected relief and clipped to the visible map bounds');
+assert(app.includes('const heightScale=14+strength*18'),'mountain height must use a restrained physical elevation extrusion');
+assert(app.includes('const stepX=Math.max(.12,Math.min(3,9/Math.max(.1,screenScale*cellW)))'),'relief mesh must use sub-cell sampling tied to screen-space detail');
+assert(app.includes("worldMapSamplePhysical(grid,'elevation',x/w,y/h)"),'relief mesh must interpolate the physical elevation raster');
+assert(app.includes('const southDrop=Math.max(0,((sw+seValue)-(southNW+southNE))*.5)'),'south-facing relief walls must use neighboring terrain heights');
+assert(app.includes('const eastDrop=Math.max(0,((ne+seValue)-(eastNE+eastSE))*.5)'),'east-facing relief walls must use neighboring terrain heights');
+assert(!app.includes('const stride=view.zoom<4?3:view.zoom<7?2:1'),'relief mesh must not extrude coarse whole raster cells');
 assert(app.includes('drawObliqueRelief(screenScale);'),'oblique terrain must be composited into the existing 2D map');
 assert(app.includes('ctx.transform(1,0,0,projection.cosine,0,projection.offset)'),'cartographic overlays must share the oblique projection');
 
