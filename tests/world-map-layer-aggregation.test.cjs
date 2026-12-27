@@ -32,6 +32,9 @@ assert(app.includes('micro=worldMapPeriodicNoise(nx,ny,seed+4919,Math.max(29,Mat
 assert(app.includes('function drawPersistentTerritoryBoundaries('),'administrative boundaries must be a dedicated persistent map layer');
 assert(app.includes('worldMapBuildBiomeRaster(physicalTerrain)'),'biomes must render from the global ecological raster');
 assert(app.includes('worldMapBuildHydrologyRaster(physicalTerrain)'),'rivers and lakes must render as water surfaces');
+assert(app.includes('Rios e lagos do raster já são compostos como materiais na textura física; não sobrepor células opacas em escala planetária.'),'physical river and lake rasters must not obscure the continuous terrain material');
+assert(app.includes('const mountainLimit=z>=13?Math.max(1,Math.floor(features.mountains.length*Math.min(.18,.035+(z-13)/180))):0;'),'mountain symbols must remain local-scale markers instead of substituting for mountain textures at world scale');
+assert(app.includes('const mountainMask=Math.max(landform===5?1:0,landform===4?.88:0,clamp01((elevation-.70)*3.0)'),'mountain material must use the physical geomorphology raster, not the mountain marker list');
 assert(app.includes("if(view.activeLayer==='oceans')return(config.physical?.oceanRegions||[]).map"),'the atlas must have independent sea/ocean regions');
 assert(app.includes('<option value="oceans">Mares e oceanos</option>'),'the atlas must expose a dedicated oceans layer');
 assert(app.includes('drawPersistentTerritoryBoundaries(ctx,config.regions,screenScale'),'persistent territory boundaries must render independently of the selected thematic layer');
