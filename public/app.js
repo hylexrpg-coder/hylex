@@ -1193,10 +1193,23 @@ function worldMapClimateColor(value,layer){if(value===null||value===undefined)re
 function worldMapBuildClimateRaster(grid,layer){if(!grid||!layer||layer==='off')return null;const fields={temperature:grid.temperature,precipitation:grid.precipitation,moisture:grid.moisture,wind:grid.windClimate,currents:grid.oceanCurrentStrength};if(['spring','summer','autumn','winter'].includes(layer)){if(!grid.seasonalTemperature)return null;}else if(!fields[layer])return null;const canvas=document.createElement('canvas');canvas.width=grid.width;canvas.height=grid.height;const context=canvas.getContext('2d'),image=context.createImageData(grid.width,grid.height),size=grid.width*grid.height;for(let i=0;i<size;i++){const color=worldMapClimateColor(worldMapClimateValue(grid,layer,i),layer);if(!color)continue;const p=i*4;image.data[p]=color.rgb[0];image.data[p+1]=color.rgb[1];image.data[p+2]=color.rgb[2];image.data[p+3]=color.alpha;}context.putImageData(image,0,0);return canvas;}
 function worldMapSamplePhysical(grid,field,x,y){if(!grid?.[field])return null;const w=grid.width,h=grid.height,fx=((x%1)+1)%1*w-.5,fy=Math.max(0,Math.min(h-1,y*h-.5)),x0=Math.floor(fx),y0=Math.floor(fy);let tx=fx-x0,ty=fy-y0;tx=tx*tx*(3-2*tx);ty=ty*ty*(3-2*ty);const wrap=n=>(n%w+w)%w,at=(ix,iy)=>grid[field][Math.max(0,Math.min(h-1,iy))*w+wrap(ix)]/255,a=at(x0,y0),b=at(x0+1,y0),c=at(x0,y0+1),d=at(x0+1,y0+1);return((a+(b-a)*tx)*(1-ty)+(c+(d-c)*tx)*ty);}
 function worldMapSamplePhysicalNearest(grid,field,x,y){if(!grid?.[field])return null;const w=grid.width,h=grid.height,ix=Math.floor((((x%1)+1)%1)*w),iy=Math.max(0,Math.min(h-1,Math.floor(y*h)));return grid[field][iy*w+ix];}
+function worldMapPeriodicNoise(nx,ny,seed,frequency=32){
+  const period=Math.max(1,Math.round(frequency)),x=((nx%1)+1)%1*period,y=ny*period;
+  const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy);
+  const a=worldMapHash(((ix%period)+period)%period,iy,seed),b=worldMapHash((((ix+1)%period)+period)%period,iy,seed),c=worldMapHash(((ix%period)+period)%period,iy+1,seed),d=worldMapHash((((ix+1)%period)+period)%period,iy+1,seed);
+  const top=a+(b-a)*sx,bottom=c+(d-c)*sx;return top+(bottom-top)*sy;
+}
+function worldMapPeriodicFbm(nx,ny,seed,stage=0,scale=1){
+  return worldMapPeriodicNoise(nx,ny,seed,Math.max(3,Math.round(3.1*scale)))*.46+
+    worldMapPeriodicNoise(nx,ny,seed+17,Math.max(5,Math.round(8.7*scale)))*.25+
+    worldMapPeriodicNoise(nx,ny,seed+41,Math.max(7,Math.round(23*scale)))*.15+
+    worldMapPeriodicNoise(nx,ny,seed+73,Math.max(9,Math.round((59+stage*32)*scale)))*.09+
+    worldMapPeriodicNoise(nx,ny,seed+109,Math.max(11,Math.round((110+stage*82)*scale)))*.05;
+}
 function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const sampledElevation=worldMapSamplePhysical(grid,'elevation',nx,ny),sampledMoisture=worldMapSamplePhysical(grid,'moisture',nx,ny);
-  const elevation=sampledElevation===null?Math.max(0,Math.min(1,.06+worldMapFbm(nx,ny,seed,stage)*.72+worldMapNoise(nx*frequency,ny*frequency,seed+311)*.22)):Math.max(0,Math.min(1,sampledElevation));
-  const moisture=sampledMoisture===null?worldMapNoise(nx*27+3,ny*27-2,seed+881):sampledMoisture;
+  const elevation=sampledElevation===null?Math.max(0,Math.min(1,.06+worldMapPeriodicFbm(nx,ny,seed,stage)*.72+worldMapPeriodicNoise(nx,ny,seed+311,frequency)*.22)):Math.max(0,Math.min(1,sampledElevation));
+  const moisture=sampledMoisture===null?worldMapPeriodicNoise(nx+3/27,ny-2/27,seed+881,27):sampledMoisture;
   const biome=worldMapSamplePhysicalNearest(grid,'biome',nx,ny),landform=worldMapSamplePhysicalNearest(grid,'landform',nx,ny);
   let color=biome>0?worldMapBiomeColor(biome):null;
   if(!color){if(elevation>.84)color=[216,216,202];else if(elevation>.75)color=[178,174,150];else if(elevation>.65)color=[135,143,112];else if(elevation>.55)color=[111,133,91];else if(moisture>.68)color=[43,105,76];else if(moisture<.25)color=[165,146,99];else color=[91,132,82];}
@@ -1204,7 +1217,7 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   if(landform===5)blend([205,210,205],.58);else if(landform===4)blend([151,143,128],.48);else if(landform===3)blend([166,151,119],.34);else if(landform===2)blend([125,139,102],.24);else if(landform===6)blend([73,117,101],.38);
   const stepX=1/Math.max(1,grid?.width||192),stepY=1/Math.max(1,grid?.height||96);
   const west=worldMapSamplePhysical(grid,'elevation',nx-stepX,ny)??elevation,east=worldMapSamplePhysical(grid,'elevation',nx+stepX,ny)??elevation,north=worldMapSamplePhysical(grid,'elevation',nx,ny-stepY)??elevation,south=worldMapSamplePhysical(grid,'elevation',nx,ny+stepY)??elevation,slope=worldMapSamplePhysical(grid,'slope',nx,ny)??0;
-  const erosion=worldMapSamplePhysical(grid,'erosion',nx,ny)??0,broad=worldMapFbm(nx*7,ny*7,seed+29,2),ridge=worldMapFbm(nx*(24+stage*2.5),ny*(24+stage*2.5),seed+193,2),grain=worldMapNoise(nx*(frequency*1.7),ny*(frequency*1.7),seed+1901),pixel=worldMapNoise(nx*(frequency*3.4),ny*(frequency*3.4),seed+3117),micro=worldMapNoise(nx*(frequency*7.2),ny*(frequency*7.2),seed+4919);
+  const erosion=worldMapSamplePhysical(grid,'erosion',nx,ny)??0,broad=worldMapPeriodicFbm(nx,ny,seed+29,2,2.25),ridge=worldMapPeriodicFbm(nx,ny,seed+193,2,Math.max(1,Math.round((24+stage*3)/3))),grain=worldMapPeriodicNoise(nx,ny,seed+1901,Math.round(frequency*1.7)),pixel=worldMapPeriodicNoise(nx,ny,seed+3117,Math.round(frequency*3.4)),micro=worldMapPeriodicNoise(nx,ny,seed+4919,Math.round(frequency*7.2));
   const erosionDetail=(erosion-.42)*.22,contourDetail=(ridge-.5)*.58+(micro-.5)*.34,hillshade=(west-east)*3.8+(north-south)*2.8,relief=(broad-.5)*.56+(ridge-.5)*.50+(grain-.5)*.46+(pixel-.5)*.28+(micro-.5)*.18,shade=Math.max(.38,Math.min(1.66,.76+hillshade+relief+erosionDetail-slope*.055));
   const textureTint=Math.max(.82,Math.min(1.18,1+(contourDetail+erosionDetail)*.12));
   return color.map(value=>Math.max(0,Math.min(255,Math.round(value*shade*textureTint))));
@@ -1507,7 +1520,7 @@ function worldGeneratorEnsurePrepared(payload,target){
   if(!payload.seed){payload.seed=`HV-${crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase()}`;const seedInput=$('#world-generator-form')?.elements.seed;if(seedInput)seedInput.value=payload.seed;}
   return new Promise((resolve,reject)=>{
     if(typeof Worker==='undefined'){reject(new Error('Este navegador não oferece Web Workers. Atualize o navegador para gerar o planeta sem bloquear a interface.'));return;}
-    const worker=new Worker('/world-generator.worker.js?v=0.25.30');let finished=false;
+    const worker=new Worker('/world-generator.worker.js?v=0.25.31');let finished=false;
     const finish=(fn,value)=>{if(finished)return;finished=true;worker.terminate();fn(value);};
     if(target)target.innerHTML=worldGeneratorProgressMarkup({stage:1,percent:2,label:'Iniciando geração planetária'});
     worker.onmessage=event=>{const message=event.data||{};
