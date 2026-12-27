@@ -1206,6 +1206,39 @@ function worldMapPeriodicFbm(nx,ny,seed,stage=0,scale=1){
     worldMapPeriodicNoise(nx,ny,seed+73,Math.max(9,Math.round((59+stage*32)*scale)))*.09+
     worldMapPeriodicNoise(nx,ny,seed+109,Math.max(11,Math.round((110+stage*82)*scale)))*.05;
 }
+function worldMapVegetationTexture(biome,nx,ny,seed,stage=0,frequency=44){
+  const code=Number(biome)||0;
+  if(code<1||code>18)return[1,1,1];
+  const broad=worldMapPeriodicFbm(nx,ny,seed+7001,stage,1.35);
+  const patch=worldMapPeriodicNoise(nx,ny,seed+7013,Math.max(7,Math.round(frequency*.42)));
+  const detail=worldMapPeriodicNoise(nx,ny,seed+7027,Math.max(13,Math.round(frequency*1.18)));
+  const fine=worldMapPeriodicNoise(nx,ny,seed+7043,Math.max(23,Math.round(frequency*2.65)));
+  const wave=worldMapPeriodicNoise(nx*1.7,ny,seed+7057,Math.max(11,Math.round(frequency*.72)));
+  let shade=1,green=1,blue=1;
+  if(code>=1&&code<=6){
+    const density=code===1||code===2?.72:code===5||code===6?.64:.58;
+    const canopy=Math.max(0,Math.min(1,(broad-.38)*1.5+(patch-.5)*.62));
+    const crowns=detail>.47+density*.06;
+    shade=1-canopy*.19-(crowns?.055:0)+(fine-.5)*.09;
+    green=1+canopy*.075+(fine-.5)*.12;
+    blue=1-canopy*.035;
+  }else if(code===11||code===15){
+    const shrubs=patch>.57&&broad>.39;
+    shade=1-(shrubs?.13:0)+(detail-.5)*.09;
+    green=1+(shrubs?.11:0)+(fine-.5)*.1;
+  }else if(code===12||code===13||code===14||code===18){
+    const grass=wave>.38;
+    shade=1+(detail-.5)*.13-(grass?.035:0);
+    green=1+(grass?.09:0)+(fine-.5)*.12;
+    blue=1-(grass?.025:0);
+  }else if(code===16||code===17){
+    const wetPatch=patch>.48;
+    shade=1-(wetPatch?.11:0)+(detail-.5)*.08;
+    green=1+(wetPatch?.08:0)+(fine-.5)*.08;
+    blue=1+(wetPatch?.045:0);
+  }
+  return[shade,green,blue];
+}
 function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const sampledElevation=worldMapSamplePhysical(grid,'elevation',nx,ny),sampledMoisture=worldMapSamplePhysical(grid,'moisture',nx,ny);
   const elevation=sampledElevation===null?Math.max(0,Math.min(1,.06+worldMapPeriodicFbm(nx,ny,seed,stage)*.72+worldMapPeriodicNoise(nx,ny,seed+311,frequency)*.22)):Math.max(0,Math.min(1,sampledElevation));
@@ -1220,7 +1253,7 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const erosion=worldMapSamplePhysical(grid,'erosion',nx,ny)??0,broad=worldMapPeriodicFbm(nx,ny,seed+29,2,2.25),ridge=worldMapPeriodicFbm(nx,ny,seed+193,2,Math.max(1,Math.round((24+stage*3)/3))),grain=worldMapPeriodicNoise(nx,ny,seed+1901,Math.round(frequency*1.7)),pixel=worldMapPeriodicNoise(nx,ny,seed+3117,Math.round(frequency*3.4)),micro=worldMapPeriodicNoise(nx,ny,seed+4919,Math.round(frequency*7.2));
   const erosionDetail=(erosion-.42)*.22,contourDetail=(ridge-.5)*.58+(micro-.5)*.34,hillshade=(west-east)*3.8+(north-south)*2.8,relief=(broad-.5)*.56+(ridge-.5)*.50+(grain-.5)*.46+(pixel-.5)*.28+(micro-.5)*.18,shade=Math.max(.38,Math.min(1.66,.76+hillshade+relief+erosionDetail-slope*.055));
   const textureTint=Math.max(.82,Math.min(1.18,1+(contourDetail+erosionDetail)*.12));
-  return color.map(value=>Math.max(0,Math.min(255,Math.round(value*shade*textureTint))));
+  const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency);return color.map((value,index)=>Math.max(0,Math.min(255,Math.round(value*shade*textureTint*vegetation[index]))));
 }
 function worldMapBiomeColor(code){const colors=['#356b91','#176b3a','#43813b','#34745a','#668b48','#356b55','#54765b','#9ba98b','#c4d0d2','#d7b36c','#b9a98d','#b5a34e','#9caa4e','#8e9b5d','#b6a56c','#8d8954','#477f78','#397d69','#91a77d','#858b91','#665b58'];const value=Number(code);if(!Number.isInteger(value)||value<0||value>=colors.length)return null;const hex=colors[value];return[parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];}
 function worldMapBiomeHex(code){const rgb=worldMapBiomeColor(code);return rgb?'#'+rgb.map(value=>value.toString(16).padStart(2,'0')).join(''):'#668b48';}
