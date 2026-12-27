@@ -72,6 +72,14 @@ assert(app.includes('preview.width=Math.min(240,tex.width);preview.height=Math.m
 assert(app.includes('const dpr=Math.max(1,Math.min(2.5,Number(view.dpr)||1))'),'texture DPR must be bounded to avoid oversized mobile canvases');
 assert(app.includes('function worldMapTerrainTextureColor(')&&app.includes('const plateauMask=landform===3?.82:0,hillMask=landform===2?.72:0;'),'terrain texture must compose distinct physical materials for plains, hills, plateaus and mountains');
 assert(app.includes('function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){'),'zoom must generate new geographic relief detail from the physical terrain');
+assert(app.includes('function obliqueProjection(zoom=view.zoom){'),'map tilt must be driven progressively by zoom');
+assert(app.includes('const angle=(amount*amount*(3-2*amount))*Math.PI*.34'),'oblique camera angle must transition smoothly rather than snap');
+assert(app.includes('function drawObliqueRelief(screenScale=1){'),'the 2.5D renderer must build visible elevation faces from physical terrain');
+assert(app.includes('const heightScale=48+strength*42'),'mountain height must be expressed as projected relief, not just a texture filter');
+assert(app.includes('drawObliqueRelief(screenScale);'),'oblique terrain must be composited into the existing 2D map');
+assert(app.includes('ctx.transform(1,0,0,projection.cosine,0,projection.offset)'),'cartographic overlays must share the oblique projection');
+
+
 assert(app.includes('const factor=[1,1.5,2,3,4.5,6,8][stage]'),'terrain detail must increase its spatial sampling with zoom');
 assert(app.includes('worldMapPeriodicFbm(nx,ny,seed+18031,stage,1.35+stage*.24)'),'new relief must be deterministic and derived from the world seed');
 assert(app.includes('const detail=(broad-.5)*amplitude+(ridge-.5)*amplitude*.42'),'micro-relief must modulate the physical elevation instead of replacing it');
