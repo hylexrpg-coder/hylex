@@ -101,4 +101,9 @@ assert(worker.includes('function worldRandomPointInPolygon(rng,polygon){'),'sett
 assert(worker.includes('if(worldPointInPolygon(point,polygon))return point;'),'random polygon points must be checked against the polygon boundary');
 assert(worker.includes('radius=ratio>=9?1:0'),'river raster must avoid expanding ordinary river channels into oversized multi-cell bands');
 assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,continentId,land'),'continent special regions must persist on the continent map so both continent and world views can load them');
+assert(app.includes('const rockTerrain=(landform>=2&&landform<=5)||elevation>.67'),'terrain renderer must visibly compose exposed mountain and rock materials');
+assert(app.includes('const canopy=Math.max(0,Math.min(1,(patch-.39)*2.35+(grain-.5)*.7))'),'forest biomes must render clustered canopy and clearing patterns');
+assert(app.includes('const dune=Math.max(0,Math.min(1,(patch-.43)*1.8+(strata-.5)*.5))'),'desert biomes must render dune and sediment variation');
+assert(app.includes('const hillshade=(west-east)*5.4+(north-south)*4.2'),'terrain materials must use stronger physical elevation hillshade');
+assert(app.includes('materialRelief=(broad-.5)*.28+(ridge-.5)*.32+(grain-.5)*.38'),'terrain texture must combine multi-scale material relief and fine grain');
 console.log('world-map-layer-aggregation: world overview receives all generated layers.');
