@@ -1433,7 +1433,7 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const aspectShade=clamp01(.5+light*.9)-.5;
   const slopeRelief=(slope-.12)*.34;
   const erosionDetail=clamp01((erosion-.28)*1.65)*clamp01(slope*1.45);
-  const materialVariation=(broad-.5)*.13+(medium-.5)*.12+(grain-.5)*.16+(pixel-.5)*.11+(micro-.5)*.09;
+  const materialVariation=(broad-.5)*.11+(medium-.5)*.10+(grain-.5)*.18+(pixel-.5)*.17+(micro-.5)*.16;
   const shade=Math.max(.48,Math.min(1.58,1+aspectShade*.72+slopeRelief+materialVariation-erosionDetail*.16));
   color=color.map(value=>Math.max(0,Math.min(255,Math.round(value*shade))));
   const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency);
@@ -1726,7 +1726,7 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     mctx.setTransform(tex.width/(1000*bounds.w),0,0,tex.height/(560*bounds.h),-bounds.x*tex.width/bounds.w,-bounds.y*tex.height/bounds.h);
     drawCoastPath(mctx,coasts);mctx.fillStyle='#fff';mctx.fill('nonzero');mctx.restore();
     const maskData=mctx.getImageData(0,0,mask.width,mask.height).data,tctx=tex.getContext('2d'),image=tctx.createImageData(tex.width,tex.height),seed=worldSeedNumber(config.seed);
-    let row=0,lastProgress=0;const frequency=[44,68,100,145,205,285,390,520][stage],frameBudgetMs=7;
+    let row=0,lastProgress=0;const frequency=Math.max([44,80,140,240,400,640,960,1400][stage],Math.round(56/Math.max(bounds.w,bounds.h,.001))),frameBudgetMs=7;
     const preview=document.createElement('canvas');preview.width=Math.min(240,tex.width);preview.height=Math.min(135,tex.height);
     const previewContext=preview.getContext('2d'),previewImage=previewContext.createImageData(preview.width,preview.height);
     for(let y=0;y<preview.height;y++)for(let x=0;x<preview.width;x++){
