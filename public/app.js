@@ -1241,7 +1241,8 @@ function worldMapVegetationTexture(biome,nx,ny,seed,stage=0,frequency=44){
 }
 function worldMapGeologyTexture(landform,elevation,slope,erosion,temperature,nx,ny,seed,stage=0,frequency=44){
   const form=Number(landform)||0;
-  if(form<2&&elevation<.64)return[1,1,1];
+  const terrainExposure=Math.max(0,Math.min(1,(elevation-.48)*2.1+(slope-.12)*.5));
+  if(form<2&&terrainExposure<.08)return[1,1,1];
   const broad=worldMapPeriodicFbm(nx,ny,seed+8101,stage,1.7);
   const strata=worldMapPeriodicNoise(nx,ny,seed+8117,Math.max(5,Math.round(frequency*.31)));
   const fracture=worldMapPeriodicNoise(nx,ny,seed+8123,Math.max(17,Math.round(frequency*1.42)));
@@ -1257,7 +1258,8 @@ function worldMapGeologyTexture(landform,elevation,slope,erosion,temperature,nx,
   else{shade=1-ridges*.08+(grain-.5)*.08;}
   const exposed=Math.max(0,Math.min(1,(elevation-.58)*2.2+(slope-.24)*.42));
   const erosionLines=Math.max(0,Math.min(1,(erosion-.35)*1.7))*Math.max(0,Math.min(1,slope*1.35));
-  shade*=1-exposed*.055-(fractures?.035:0)-erosionLines*.065;
+  shade*=1-exposed*.12-(fractures?.055:0)-erosionLines*.10;
+  shade*=1+terrainExposure*.12;
   const cold=temperature!==null&&temperature!==undefined&&temperature<.29;
   const snow=cold?Math.max(0,Math.min(1,(elevation-.62)*3.2+(form===5?.24:0))):0;
   const mineral=1+(ridges-.5)*.035+(fine-.5)*.045;
@@ -1460,7 +1462,7 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     const z=view.zoom;
     if(hydrologyRasterCanvas){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(hydrologyRasterCanvas,0,0,1000,560);ctx.restore();}else{if(z>=1.08){for(const lake of features.lakes){ctx.beginPath();ctx.ellipse(lake.x*1000,lake.y*560,lake.rx*1000,lake.ry*560,-.2,0,Math.PI*2);ctx.fillStyle='#3a8290';ctx.fill();ctx.strokeStyle='#9fc8c3';ctx.lineWidth=.65/screenScale;ctx.stroke();}}
     if(z>=1.02){for(const river of features.rivers){ctx.beginPath();worldMapTraceLine(ctx,river.points);ctx.strokeStyle='#2f7489';ctx.lineWidth=(river.width+1.3)/screenScale;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();ctx.strokeStyle='#8ac6ca';ctx.lineWidth=(river.width*.72)/screenScale;ctx.stroke();}}}
-    if(z>=1.28){const mountainLimit=Math.max(1,Math.floor(features.mountains.length*Math.min(1,.12+(z-1.28)/6)));for(const peak of features.mountains.slice(0,mountainLimit)){const x=peak.x*1000,y=peak.y*560,s=peak.size/screenScale;ctx.beginPath();ctx.moveTo(x-s*1.5,y+s);ctx.lineTo(x,y-s*1.8);ctx.lineTo(x+s*1.5,y+s);ctx.closePath();ctx.fillStyle=peak.high?'#d4d5c3':'#9c9c83';ctx.fill();ctx.strokeStyle='#5d675c';ctx.lineWidth=.55;ctx.stroke();ctx.beginPath();ctx.moveTo(x-s*.35,y-s*.65);ctx.lineTo(x,y-s*1.8);ctx.lineTo(x+s*.42,y-s*.57);ctx.fillStyle='#f2eedb';ctx.fill();}}
+    {const mountainLimit=Math.max(1,Math.floor(features.mountains.length*Math.min(1,.34+Math.max(0,z-1)/3.2)));for(const peak of features.mountains.slice(0,mountainLimit)){const x=peak.x*1000,y=peak.y*560,s=peak.size/screenScale;ctx.beginPath();ctx.moveTo(x-s*1.5,y+s);ctx.lineTo(x,y-s*1.8);ctx.lineTo(x+s*1.5,y+s);ctx.closePath();ctx.fillStyle=peak.high?'#d4d5c3':'#9c9c83';ctx.fill();ctx.strokeStyle='#5d675c';ctx.lineWidth=.55;ctx.stroke();ctx.beginPath();ctx.moveTo(x-s*.35,y-s*.65);ctx.lineTo(x,y-s*1.8);ctx.lineTo(x+s*.42,y-s*.57);ctx.fillStyle='#f2eedb';ctx.fill();}}
     if(z>=1.72){const forestLimit=Math.max(1,Math.floor(features.forests.length*Math.min(1,.08+(z-1.72)/6)));for(const tree of features.forests.slice(0,forestLimit)){const x=tree.x*1000,y=tree.y*560,s=tree.size/screenScale;ctx.beginPath();ctx.moveTo(x,y-s*2);ctx.lineTo(x-s,y+s);ctx.lineTo(x+s,y+s);ctx.closePath();ctx.fillStyle='#285b48';ctx.fill();ctx.beginPath();ctx.moveTo(x,y-s*1.2);ctx.lineTo(x-s*.8,y+s*.5);ctx.lineTo(x+s*.8,y+s*.5);ctx.closePath();ctx.fillStyle='#47795a';ctx.fill();}}
     ctx.restore();
     // A divisão administrativa é progressiva: países, estados, distritos e assentamentos.
@@ -1497,13 +1499,13 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
   function scheduleTexture(){clearTimeout(view.textureTimer);view.textureTimer=setTimeout(()=>ensureTexture(),190);}
   function ensureTexture(){
     const stage=textureStage(),bounds=visibleWorldBounds();if(!bounds)return;
-    const dpr=Math.max(1,Math.min(2,Number(view.dpr)||1));
+    const dpr=Math.max(1,Math.min(2.5,Number(view.dpr)||1));
     const key=[stage,bounds.x.toFixed(4),bounds.y.toFixed(4),bounds.w.toFixed(4),bounds.h.toFixed(4),Math.round(view.width),Math.round(view.height),dpr.toFixed(2)].join(':');
     if(view.textureKey===key)return;
     const job=++view.textureJob;view.textureKey=key;view.textureStage=stage;view.buildingStage=stage;
     const pixelScale=[1.02,.98,.94,.90,.86,.82,.78,.74][stage];
     const desiredWidth=Math.max(180,Math.round(view.width*dpr*1.08/pixelScale)),desiredHeight=Math.max(100,Math.round(view.height*dpr*1.08/pixelScale));
-    const resolutionScale=Math.min(1,1400/desiredWidth,760/desiredHeight,Math.sqrt(900000/(desiredWidth*desiredHeight)));
+    const resolutionScale=Math.min(1,1800/desiredWidth,1200/desiredHeight,Math.sqrt(1800000/(desiredWidth*desiredHeight)));
     const tex=document.createElement('canvas');
     tex.width=Math.max(180,Math.floor(desiredWidth*resolutionScale));
     tex.height=Math.max(100,Math.floor(desiredHeight*resolutionScale));
