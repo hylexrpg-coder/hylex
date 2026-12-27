@@ -1177,11 +1177,11 @@ function worldMapDecodePhysical(physical){
   if(!physical||![7,8].includes(Number(physical.version)))return null;
   const width=Number(physical.width),height=Number(physical.height),size=width*height;
   if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||size>65536)return null;
-  const decode=field=>worldMapDecodeByteGrid(physical[field]),elevation=decode('elevation'),moisture=decode('moisture'),temperature=decode('temperature'),biome=decode('biomeRaster'),hydrology=decode('hydrologyRaster');
+  const decode=field=>worldMapDecodeByteGrid(physical[field]),elevation=decode('elevation'),landMask=decode('landMask'),moisture=decode('moisture'),temperature=decode('temperature'),biome=decode('biomeRaster'),hydrology=decode('hydrologyRaster');
   const hasClimate=elevation?.length===size&&moisture?.length===size&&temperature?.length===size;
   if(!hasClimate&&biome?.length!==size&&hydrology?.length!==size)return null;
-  const grid={width,height,biome,hydrology,landform:decode('landform'),erosion:decode('erosion'),seaLevel:Number.isFinite(Number(physical.seaLevel))?Math.max(0,Math.min(1,Number(physical.seaLevel))):.44,elevation,slope:decode('slope'),moisture,temperature,precipitation:decode('precipitation'),windClimate:decode('windClimate'),oceanCurrentDirection:decode('oceanCurrentDirection'),oceanCurrentStrength:decode('oceanCurrentStrength'),seasonalTemperature:decode('seasonalTemperature')};
-  for(const field of ['biome','hydrology','landform','erosion','slope','precipitation','windClimate','oceanCurrentDirection','oceanCurrentStrength'])if(grid[field]?.length!==size)grid[field]=null;
+  const grid={width,height,biome,hydrology,landMask,landform:decode('landform'),erosion:decode('erosion'),seaLevel:Number.isFinite(Number(physical.seaLevel))?Math.max(0,Math.min(1,Number(physical.seaLevel))):.44,elevation,slope:decode('slope'),moisture,temperature,precipitation:decode('precipitation'),windClimate:decode('windClimate'),oceanCurrentDirection:decode('oceanCurrentDirection'),oceanCurrentStrength:decode('oceanCurrentStrength'),seasonalTemperature:decode('seasonalTemperature')};
+  for(const field of ['biome','hydrology','landMask','landform','erosion','slope','precipitation','windClimate','oceanCurrentDirection','oceanCurrentStrength'])if(grid[field]?.length!==size)grid[field]=null;
   if(grid.seasonalTemperature?.length!==size*4)grid.seasonalTemperature=null;
   for(const field of ['elevation','moisture','temperature'])if(grid[field]?.length!==size)grid[field]=null;
   return grid;
@@ -1597,7 +1597,7 @@ function initWorldMapExplorer(root=document){
       const fractureRelief=worldMapPeriodicNoise(nx,ny,seed+27227,Math.max(96,Math.round(screenReliefFrequency*2.1)));
       const micro=(broad-.5)*(.0025+slope*.006+mountain*.009)+(ridge-.5)*(.0015+slope*.004)+(fineRelief-.5)*(.0012+slope*.0035+mountain*.004)+(fractureRelief-.5)*(.00045+slope*.0012);
       const raised=Math.max(0,elevation-sea+micro)*heightScale;
-      vertices[y*(columns+1)+x]={x:nx*1000,y:ny*560-raised,elevation,slope,form,nx,ny};
+      const land=grid.landMask?.length===w*h?worldMapSamplePhysicalNearest(grid,'landMask',nx,ny)>0:elevation>sea;vertices[y*(columns+1)+x]={x:nx*1000,y:ny*560-(land?raised:0),elevation,slope,form,nx,ny,land};
     }
     const drawTriangle=(a,b,c,sa,sb,sc,shade)=>{
       const det=sa.x*(sb.y-sc.y)+sb.x*(sc.y-sa.y)+sc.x*(sa.y-sb.y);
@@ -1624,10 +1624,10 @@ function initWorldMapExplorer(root=document){
     const drawLandTriangle=(a,b,c,shade)=>{
       const input=[a,b,c],polygon=[];
       for(let i=0;i<input.length;i++){
-        const current=input[i],previous=input[(i+input.length-1)%input.length],inside=current.elevation>sea,previousInside=previous.elevation>sea;
+        const current=input[i],previous=input[(i+input.length-1)%input.length],inside=current.land===true,previousInside=previous.land===true;
         if(inside!==previousInside){
-          const t=(sea-previous.elevation)/(current.elevation-previous.elevation);
-          const point={nx:previous.nx+(current.nx-previous.nx)*t,ny:previous.ny+(current.ny-previous.ny)*t,elevation:sea};
+          const t=.5;
+          const point={nx:previous.nx+(current.nx-previous.nx)*t,ny:previous.ny+(current.ny-previous.ny)*t,elevation:sea,land:true};
           point.x=point.nx*1000;point.y=point.ny*560;
           polygon.push(point);
         }
@@ -1640,7 +1640,7 @@ function initWorldMapExplorer(root=document){
     ctx.save();
     for(let y=0;y<rows;y++)for(let x=0;x<columns;x++){
       const nw=at(x,y),ne=at(x+1,y),sw=at(x,y+1),se=at(x+1,y+1);
-      if(Math.max(nw.elevation,ne.elevation,sw.elevation,se.elevation)<=sea)continue;
+      if(!nw.land&&!ne.land&&!sw.land&&!se.land)continue;
       const gradX=((ne.elevation+se.elevation)-(nw.elevation+sw.elevation))*.5,gradY=((sw.elevation+se.elevation)-(nw.elevation+ne.elevation))*.5;
       const shade=Math.max(-.3,Math.min(.24,(gradX*1.15-gradY*1.35)*.58));
       drawLandTriangle(nw,ne,se,shade);
@@ -1665,12 +1665,14 @@ function initWorldMapExplorer(root=document){
     const yEnd=Math.min(h,Math.ceil((bounds.y+bounds.h)*h/stepY)*stepY+stepY);
     const heightScale=72+strength*118;
     const elev=(x,y)=>worldMapSamplePhysical(grid,'elevation',x/w,y/h)??sea;
+    const land=(x,y)=>grid.landMask?.length===w*h?worldMapSamplePhysicalNearest(grid,'landMask',x/w,y/h)>0:elev(x,y)>sea;
     const height=value=>Math.max(0,value-sea)*heightScale;
     ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.lineJoin='round';
     for(let y=yStart;y<yEnd;y+=stepY)for(let x=xStart;x<xEnd;x+=stepX){
       const x1=Math.min(w,x+stepX),y1=Math.min(h,y+stepY);
       const nw=elev(x,y),ne=elev(x1,y),sw=elev(x,y1),seValue=elev(x1,y1),southNW=elev(x,y1+stepY),southNE=elev(x1,y1+stepY),eastNE=elev(x1+stepX,y),eastSE=elev(x1+stepX,y1);
-      if(Math.max(nw,ne,sw,seValue)<=sea)continue;
+      const landNW=land(x,y),landNE=land(x1,y),landSW=land(x,y1),landSE=land(x1,y1);
+      if(!landNW&&!landNE&&!landSW&&!landSE)continue;
       const hNW=height(nw),hNE=height(ne),hSW=height(sw),hSE=height(seValue);
       const slope=worldMapSamplePhysical(grid,'slope',(x+x1)*.5/w,(y+y1)*.5/h)??0;
       const form=worldMapSamplePhysicalNearest(grid,'landform',(x+x1)*.5/w,(y+y1)*.5/h)||0;
@@ -1678,7 +1680,7 @@ function initWorldMapExplorer(root=document){
       // Faces sul e leste são desenhadas como superfícies contínuas,
       // sem pintar quadrados opacos sobre a textura do topo.
       const southDrop=Math.max(0,((sw+seValue)-(southNW+southNE))*.5);
-      if(southDrop>.009&&southNW>sea&&southNE>sea){
+      if(southDrop>.009&&land(x,y1+stepY)&&land(x1,y1+stepY)){
         ctx.beginPath();
         ctx.moveTo(x*cellW,y1*cellH-hSW);ctx.lineTo(x1*cellW,y1*cellH-hSE);
         ctx.lineTo(x1*cellW,y1*cellH-height(southNE));
@@ -1687,7 +1689,7 @@ function initWorldMapExplorer(root=document){
         ctx.strokeStyle='rgba(18,27,27,'+(alpha*.38)+')';ctx.lineWidth=.35/Math.max(.1,screenScale);ctx.stroke();
       }
       const eastDrop=Math.max(0,((ne+seValue)-(eastNE+eastSE))*.5);
-      if(eastDrop>.009&&eastNE>sea&&eastSE>sea){
+      if(eastDrop>.009&&land(x1+stepX,y)&&land(x1+stepX,y1)){
         ctx.beginPath();
         ctx.moveTo(x1*cellW,y*cellH-hNE);ctx.lineTo(x1*cellW,y1*cellH-hSE);
         ctx.lineTo(x1*cellW,y1*cellH-height(eastSE));
@@ -1747,8 +1749,10 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
   }
   function draw2D(){
     const d=view.dpr;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,view.width,view.height);const t=mapTransform(),screenScale=Math.max(.1,t.scale);ctx.setTransform(d*t.scale,0,0,d*t.scale,d*t.left,d*t.top);const projection=obliqueProjection();ctx.transform(1,0,0,projection.cosine,0,projection.offset);drawOcean(ctx);const climate=climateRaster();if(climate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(climate,0,0,1000,560);ctx.restore();}drawOceanDivisions(ctx,screenScale,view.activeLayer==='oceans');
+    drawFallbackLand(ctx,screenScale);
+    const obliqueSurface=view.texture&&view.textureBounds?drawObliqueSurface(view.texture,view.textureBounds,screenScale):false;
+    if(view.texture&&view.textureBounds&&!obliqueSurface){const b=view.textureBounds;ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.imageSmoothingEnabled=false;ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);ctx.restore();}
     ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');
-    drawFallbackLand(ctx,screenScale);if(view.texture&&view.textureBounds){const b=view.textureBounds;const projected=drawObliqueSurface(view.texture,b,screenScale);if(!projected){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);ctx.restore();}}
     drawObliqueRelief(screenScale);
     if(view.zoom>=2.35&&view.detail.terrainContours?.length){ctx.save();ctx.lineCap='round';ctx.beginPath();for(const line of view.detail.terrainContours){if(line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(42,57,43,.34)';ctx.lineWidth=.58/screenScale;ctx.stroke();ctx.beginPath();for(const line of view.detail.terrainContours){if(!line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(238,222,177,.48)';ctx.lineWidth=.92/screenScale;ctx.stroke();ctx.restore();}
     const landClimate=climateRaster();if(landClimate){ctx.save();ctx.globalAlpha=projection.strength>.12?.12:.76;ctx.drawImage(landClimate,0,0,1000,560);ctx.restore();}
