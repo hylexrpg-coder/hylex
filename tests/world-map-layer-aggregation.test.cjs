@@ -77,7 +77,11 @@ assert(app.includes('const angle=(amount*amount*(3-2*amount))*Math.PI*.34'),'obl
 assert(app.includes('function drawObliqueRelief(screenScale=1){'),'the 2.5D renderer must build visible elevation faces from physical terrain');
 assert(app.includes('function drawObliqueSurface(texture,bounds,screenScale=1){'),'oblique view must texture-map the terrain surface onto a displaced mesh');
 assert(app.includes('const heightScale=72+strength*118'),'oblique mesh must show substantial elevation rather than a flat shear');
-assert(app.includes('const columns=Math.max(12,Math.min(64,Math.ceil(spanX*1000*screenScale/15)))'),'oblique mesh density must adapt to visible screen resolution');
+assert(app.includes('const columns=Math.max(24,Math.min(160,Math.ceil(spanX*1000*screenScale/9)))'),'oblique mesh density must track screen resolution instead of stretching a coarse grid');
+assert(app.includes('const rows=Math.max(16,Math.min(96,Math.ceil(spanY*560*screenScale/9)))'),'oblique mesh vertical density must track screen resolution');
+assert(app.includes('const screenReliefFrequency=Math.max(48,Math.round(88/Math.max(spanX,.001)))'),'oblique microrelief frequency must scale with the visible geographic area');
+assert(app.includes('const fineRelief=worldMapPeriodicNoise(nx,ny,seed+27211,screenReliefFrequency);'),'oblique terrain must add deterministic fine-scale height variation');
+assert(app.includes('Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001))'),'material texture frequency must increase with zoom in both map dimensions');
 assert(app.includes('const raised=Math.max(0,elevation-sea+micro)*heightScale'),'terrain vertices must include physical elevation and deterministic microrelief');
 assert(app.includes('ctx.transform(mA,mB,mC,mD,mE,mF);ctx.imageSmoothingEnabled=true;ctx.drawImage(texture,0,0)'),'the existing procedural texture must be warped across the displaced terrain mesh');
 assert(app.includes('const gradX=((ne.elevation+se.elevation)-(nw.elevation+sw.elevation))*.5,gradY=((sw.elevation+se.elevation)-(nw.elevation+ne.elevation))*.5;'),'surface lighting must respond to the terrain gradient');
