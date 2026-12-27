@@ -707,8 +707,10 @@ const WORLD_BIOME_CLASSES = [
   {id:19,key:'alpine-rock',label:'Rocha alpina',family:'extreme',color:'#858b91'},
   {id:20,key:'volcanic-barren',label:'Terreno vulcânico estéril',family:'extreme',color:'#665b58'}
 ];
-function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate,noise){
+function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate,noise,tectonicBoundary=0,tectonicUplift=0){
   if(climate===0)return 0;
+  // Arcos vulcânicos são derivados de convergência tectônica real, não de ruído aleatório por pixel.
+  if(tectonicBoundary>.18&&tectonicUplift>.105&&elev>.52&&landform>=2)return 20;
   if(landform===5&&elev>.84&&temp<.38)return 19;
   if(landform===5&&noise>.91&&elev>.78)return 20;
   if(elev>.78)return temp<.28?19:18;
@@ -729,14 +731,14 @@ function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate
   if(slope>.66&&moist<.4)return 15;
   return 13;
 }
-function worldV8SmoothBiomeRaster(source,climate,w,h){let current=source.slice();for(let pass=0;pass<2;pass++){const next=current.slice();for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(!current[i]||!(climate[i]&7))continue;const counts=new Uint8Array(21);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const j=(y+dy)*w+x+dx,code=current[j];if(code>0&&(climate[j]&7))counts[code]++;}const own=current[i];let winner=own,best=counts[own];for(let code=1;code<21;code++)if(counts[code]>best){winner=code;best=counts[code];}if(winner!==own&&counts[own]<=2&&best>=6)next[i]=winner;}current=next;}return current;}
+function worldV8SmoothBiomeRaster(source,climate,w,h){let current=source.slice();for(let pass=0;pass<2;pass++){const next=current.slice();for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(!current[i]||!(climate[i]&7)||current[i]===20)continue;const counts=new Uint8Array(21);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const j=(y+dy)*w+x+dx,code=current[j];if(code>0&&(climate[j]&7))counts[code]++;}const own=current[i];let winner=own,best=counts[own];for(let code=1;code<21;code++)if(counts[code]>best){winner=code;best=counts[code];}if(winner!==own&&counts[own]<=2&&best>=6)next[i]=winner;}current=next;}return current;}
 function worldV8GenerateBiomeEngine(physical,seed){
   const w=physical.width,h=physical.height,N=w*h,decode=v=>{try{const bin=atob(v);return Uint8Array.from(bin,c=>c.charCodeAt(0));}catch{return new Uint8Array(N);}};
-  const elevation=decode(physical.elevation),moisture=decode(physical.moisture),temperature=decode(physical.temperature),precipitation=decode(physical.precipitation),slope=decode(physical.slope),landform=decode(physical.landform),windClimate=decode(physical.windClimate),seasonal=decode(physical.seasonalAmplitude);
+  const elevation=decode(physical.elevation),moisture=decode(physical.moisture),temperature=decode(physical.temperature),precipitation=decode(physical.precipitation),slope=decode(physical.slope),landform=decode(physical.landform),plateBoundaries=decode(physical.plateBoundaries),uplift=decode(physical.uplift),windClimate=decode(physical.windClimate),seasonal=decode(physical.seasonalAmplitude);
   const biome=new Uint8Array(N),counts=new Uint32Array(WORLD_BIOME_CLASSES.length),hash=worldV8HashText(worldModuleSeed(seed,'biomes','raster-v1'));
   for(let i=0;i<N;i++){
     const climate=windClimate[i]&7,noise=((Math.imul((i+1)^hash,1597334677)>>>0)%1000)/1000;
-    const code=worldV8ClassifyBiome(temperature[i]/255,moisture[i]/255,precipitation[i]/255,elevation[i]/255,slope[i]/255,landform[i],seasonal[i]/255,climate,noise);
+    const code=worldV8ClassifyBiome(temperature[i]/255,moisture[i]/255,precipitation[i]/255,elevation[i]/255,slope[i]/255,landform[i],seasonal[i]/255,climate,noise,plateBoundaries[i]/255,uplift[i]/255);
     biome[i]=code;
   }
   const smoothRaster=worldV8SmoothBiomeRaster(biome,windClimate,w,h);biome.set(smoothRaster);for(let i=0;i<N;i++)counts[biome[i]]++;
