@@ -1448,10 +1448,20 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   if(volcanic){
     const lavaField=worldMapPeriodicFbm(nx,ny,seed+30201,stage,4.6);
     const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);
+    const calderaField=worldMapPeriodicFbm(nx,ny,seed+30223,stage,7.8);
+    const ashNoise=worldMapPeriodicNoise(nx,ny,seed+30229,Math.max(18,Math.round(frequency*.82)));
     const fissure=clamp01((.39-Math.abs(lavaChannels-.5))*8.5)*clamp01((.72-lavaField)*3.2);
+    const branch=clamp01((.31-Math.abs(worldMapPeriodicFbm(nx,ny,seed+30237,stage,18.2)-.5))*8)*fissure;
+    const calderaRim=clamp01((.035-Math.abs(calderaField-.62))*28)*clamp01((.76-lavaField)*2.4);
     const ember=clamp01((worldMapPeriodicNoise(nx,ny,seed+30231,Math.max(24,Math.round(frequency*1.3)))-.64)*3.2);
-    const ash=[31,29,30],lava=[224,54,25],hot=[255,142,47];
-    return finalColor.map((value,index)=>Math.max(0,Math.min(255,Math.round((value*.30+ash[index]*.70)*(1-fissure*.72)+lava[index]*fissure*.72*(1-ember*.45)+hot[index]*ember*.45))));
+    const basalt=[Math.round(27+ashNoise*24),Math.round(25+ashNoise*22),Math.round(26+ashNoise*20)];
+    const lava=[232,57,25],hot=[255,153,55],rim=[112,47,34];
+    return finalColor.map((value,index)=>{
+      const base=value*.22+basalt[index]*.78;
+      const rimmed=base*(1-calderaRim*.38)+rim[index]*calderaRim*.38;
+      const glowing=rimmed*(1-fissure*.76)+lava[index]*fissure*.76;
+      return Math.max(0,Math.min(255,Math.round(glowing*(1-ember*.32)+hot[index]*Math.max(ember*.32,branch*.42))));
+    });
   }
   return finalColor;
 }
