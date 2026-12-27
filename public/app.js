@@ -1667,7 +1667,7 @@ function initWorldMapExplorer(root=document){
     const elev=(x,y)=>worldMapSamplePhysical(grid,'elevation',x/w,y/h)??sea;
     const land=(x,y)=>grid.landMask?.length===w*h?worldMapSamplePhysicalNearest(grid,'landMask',x/w,y/h)>0:elev(x,y)>sea;
     const height=value=>Math.max(0,value-sea)*heightScale;
-    ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.lineJoin='round';
+    ctx.save();ctx.lineJoin='round';
     for(let y=yStart;y<yEnd;y+=stepY)for(let x=xStart;x<xEnd;x+=stepX){
       const x1=Math.min(w,x+stepX),y1=Math.min(h,y+stepY);
       const nw=elev(x,y),ne=elev(x1,y),sw=elev(x,y1),seValue=elev(x1,y1),southNW=elev(x,y1+stepY),southNE=elev(x1,y1+stepY),eastNE=elev(x1+stepX,y),eastSE=elev(x1+stepX,y1);
@@ -1680,6 +1680,24 @@ function initWorldMapExplorer(root=document){
       // Faces sul e leste são desenhadas como superfícies contínuas,
       // sem pintar quadrados opacos sobre a textura do topo.
       const southDrop=Math.max(0,((sw+seValue)-(southNW+southNE))*.5);
+      const coastSouth=land(x,y1)&&!land(x,y1+stepY);
+      if(coastSouth){
+        const edgeA=height(sw),edgeB=height(seValue);
+        if(Math.max(edgeA,edgeB)>.002){
+          ctx.beginPath();ctx.moveTo(x*cellW,y1*cellH-edgeA);ctx.lineTo(x1*cellW,y1*cellH-edgeB);ctx.lineTo(x1*cellW,y1*cellH);ctx.lineTo(x*cellW,y1*cellH);ctx.closePath();
+          ctx.fillStyle='rgba(19,31,34,'+Math.min(.68,.34+strength*.22+Math.max(slope,0)*.12)+')';ctx.fill();
+          ctx.strokeStyle='rgba(8,20,26,.48)';ctx.lineWidth=.42/Math.max(.1,screenScale);ctx.stroke();
+        }
+      }
+      const coastEast=land(x1,y)&&!land(x1+stepX,y);
+      if(coastEast){
+        const edgeA=height(ne),edgeB=height(seValue);
+        if(Math.max(edgeA,edgeB)>.002){
+          ctx.beginPath();ctx.moveTo(x1*cellW,y*cellH-edgeA);ctx.lineTo(x1*cellW,y1*cellH-edgeB);ctx.lineTo(x1*cellW,y1*cellH);ctx.lineTo(x1*cellW,y*cellH);ctx.closePath();
+          ctx.fillStyle='rgba(14,26,31,'+Math.min(.64,.30+strength*.2+Math.max(slope,0)*.1)+')';ctx.fill();
+          ctx.strokeStyle='rgba(8,20,26,.42)';ctx.lineWidth=.38/Math.max(.1,screenScale);ctx.stroke();
+        }
+      }
       if(southDrop>.009&&land(x,y1+stepY)&&land(x1,y1+stepY)){
         ctx.beginPath();
         ctx.moveTo(x*cellW,y1*cellH-hSW);ctx.lineTo(x1*cellW,y1*cellH-hSE);
@@ -1752,8 +1770,8 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     drawFallbackLand(ctx,screenScale);
     const obliqueSurface=view.texture&&view.textureBounds?drawObliqueSurface(view.texture,view.textureBounds,screenScale):false;
     if(view.texture&&view.textureBounds&&!obliqueSurface){const b=view.textureBounds;ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.imageSmoothingEnabled=false;ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);ctx.restore();}
-    ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');
     drawObliqueRelief(screenScale);
+    ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');
     if(view.zoom>=2.35&&view.detail.terrainContours?.length){ctx.save();ctx.lineCap='round';ctx.beginPath();for(const line of view.detail.terrainContours){if(line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(42,57,43,.34)';ctx.lineWidth=.58/screenScale;ctx.stroke();ctx.beginPath();for(const line of view.detail.terrainContours){if(!line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(238,222,177,.48)';ctx.lineWidth=.92/screenScale;ctx.stroke();ctx.restore();}
     const landClimate=climateRaster();if(landClimate){ctx.save();ctx.globalAlpha=projection.strength>.12?.12:.76;ctx.drawImage(landClimate,0,0,1000,560);ctx.restore();}
     if(view.activeLayer==='biomes'&&biomeRasterCanvas){ctx.save();ctx.imageSmoothingEnabled=false;ctx.globalAlpha=.76;ctx.drawImage(biomeRasterCanvas,0,0,1000,560);ctx.restore();}else if(view.activeLayer==='biomes'){for(const biome of config.biomes||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(biome.visibility))continue;ctx.beginPath();worldMapTracePolygon(ctx,biome.polygon);ctx.fillStyle=biome.color||'#6f8b6c';ctx.globalAlpha=.38;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(245,245,230,.74)';ctx.lineWidth=(view.selectedLayerItem===String(biome.id||'biome-'+config.biomes.indexOf(biome))?2.6:.8)/screenScale;ctx.stroke();}}
