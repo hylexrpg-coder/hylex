@@ -60,10 +60,10 @@ assert(app.includes('const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44
 assert(app.includes('const light=1+(broad-.5)*.12+(swell-.5)*.075'),'ocean surfaces must have multi-scale deterministic water texture');
 assert(app.includes('if(hydrology.beach)blend([221,201,157],.42)'),'coastal sand must blend with the underlying terrain');
 assert(app.includes('if(hydrology.water)color=hydrology.rgb.map(value=>Math.round(value))'),'ocean and lake water must receive a distinct water palette');
-assert(app.includes('const frameBudgetMs=7'),'texture refinement must use a bounded per-frame time budget');
+assert(app.includes('frameBudgetMs=7'),'texture refinement must use a bounded per-frame time budget');
 assert(app.includes('performance.now()-frameStart<frameBudgetMs'),'texture work must yield to the browser between frames');
 assert(app.includes('Math.sqrt(900000/(desiredWidth*desiredHeight))'),'texture resolution must be capped by total pixel budget');
-assert(app.includes('Math.min(1400/desiredWidth,760/desiredHeight'),'texture dimensions must be bounded for large and high-DPI screens');
+assert(app.includes('Math.min(1,1400/desiredWidth,760/desiredHeight'),'texture dimensions must be bounded for large and high-DPI screens');
 assert(app.includes('preview.width=Math.min(240,tex.width);preview.height=Math.min(135,tex.height);'),'initial preview must stay lightweight');
 assert(app.includes('const dpr=Math.max(1,Math.min(2,Number(view.dpr)||1))'),'texture DPR must be bounded to avoid oversized mobile canvases');
 assert(app.includes('function worldMapTerrainTextureColor('),'terrain texture must combine biome, landform, elevation and hillshade');
