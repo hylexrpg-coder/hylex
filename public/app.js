@@ -1559,8 +1559,8 @@ function initWorldMapExplorer(root=document){
     const grid=physicalTerrain,w=grid.width,h=grid.height,sea=grid.seaLevel||.44,projection=obliqueProjection(),strength=projection.strength;
     if(strength<.035)return false;
     const spanX=Math.max(.0001,bounds.w),spanY=Math.max(.0001,bounds.h);
-    const columns=Math.max(12,Math.min(84,Math.ceil(spanX*1000*screenScale/11)));
-    const rows=Math.max(10,Math.min(64,Math.ceil(spanY*560*screenScale/11)));
+    const columns=Math.max(12,Math.min(64,Math.ceil(spanX*1000*screenScale/15)));
+    const rows=Math.max(10,Math.min(48,Math.ceil(spanY*560*screenScale/15)));
     const heightScale=72+strength*118,seed=worldSeedNumber(config.seed);
     const vertices=new Array((columns+1)*(rows+1));
     const at=(x,y)=>vertices[y*(columns+1)+x];
@@ -1593,8 +1593,8 @@ function initWorldMapExplorer(root=document){
         affine(a.x,b.x,c.x)[4],affine(a.y,b.y,c.y)[4]
       ];
       ctx.save();ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();ctx.clip();
-      ctx.transform(mA,mB,mC,mD,mE,mF);ctx.imageSmoothingEnabled=true;ctx.drawImage(texture,0,0);
-      if(shade!==0){ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();ctx.clip();ctx.fillStyle=shade>0?'rgba(255,239,195,'+Math.min(.25,shade)+')':'rgba(13,22,29,'+Math.min(.34,-shade)+')';ctx.fill();}
+      const baseTransform=ctx.getTransform();ctx.transform(mA,mB,mC,mD,mE,mF);ctx.imageSmoothingEnabled=true;ctx.drawImage(texture,0,0);
+      if(shade!==0){ctx.setTransform(baseTransform);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();ctx.fillStyle=shade>0?'rgba(255,239,195,'+Math.min(.25,shade)+')':'rgba(13,22,29,'+Math.min(.34,-shade)+')';ctx.fill();}
       ctx.restore();
     };
     ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');
@@ -1713,7 +1713,7 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     drawFallbackLand(ctx,screenScale);if(view.texture&&view.textureBounds){const b=view.textureBounds;const projected=drawObliqueSurface(view.texture,b,screenScale);if(!projected){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);ctx.restore();}}
     drawObliqueRelief(screenScale);
     if(view.zoom>=2.35&&view.detail.terrainContours?.length){ctx.save();ctx.lineCap='round';ctx.beginPath();for(const line of view.detail.terrainContours){if(line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(42,57,43,.34)';ctx.lineWidth=.58/screenScale;ctx.stroke();ctx.beginPath();for(const line of view.detail.terrainContours){if(!line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(238,222,177,.48)';ctx.lineWidth=.92/screenScale;ctx.stroke();ctx.restore();}
-    const landClimate=climateRaster();if(landClimate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(landClimate,0,0,1000,560);ctx.restore();}
+    const landClimate=climateRaster();if(landClimate){ctx.save();ctx.globalAlpha=projection.strength>.12?.12:.76;ctx.drawImage(landClimate,0,0,1000,560);ctx.restore();}
     if(view.activeLayer==='biomes'&&biomeRasterCanvas){ctx.save();ctx.imageSmoothingEnabled=false;ctx.globalAlpha=.76;ctx.drawImage(biomeRasterCanvas,0,0,1000,560);ctx.restore();}else if(view.activeLayer==='biomes'){for(const biome of config.biomes||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(biome.visibility))continue;ctx.beginPath();worldMapTracePolygon(ctx,biome.polygon);ctx.fillStyle=biome.color||'#6f8b6c';ctx.globalAlpha=.38;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(245,245,230,.74)';ctx.lineWidth=(view.selectedLayerItem===String(biome.id||'biome-'+config.biomes.indexOf(biome))?2.6:.8)/screenScale;ctx.stroke();}}
     if(view.activeLayer==='special'){for(const special of config.specialRegions||[]){if(!config.canSeeHidden&&['hidden','secret'].includes(special.visibility))continue;const palette={cursed:'#8f4b9e',divine:'#e8c86c',demonic:'#c34e54',spatial_distortion:'#55b7c8',dimensional_overlap:'#8a78d6',forbidden:'#d77d42',temporal:'#7b9dd1',sacred:'#e6d7a2',corrupted:'#7f9b4f',physical_law:'#d2a15f',anomaly:'#b56ac2',other:'#a58bba'};ctx.beginPath();worldMapTracePolygon(ctx,special.polygon);ctx.fillStyle=palette[special.type]||palette.other;ctx.globalAlpha=special.visibility==='hinted'?.07:.16+Math.min(.12,special.intensity/500);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=palette[special.type]||palette.other;ctx.lineWidth=(1.5+special.intensity/50)/screenScale;ctx.setLineDash([8/screenScale,4/screenScale]);ctx.stroke();ctx.setLineDash([]);if(view.zoom>=2.4){const c=special.polygon.reduce((v,p)=>({x:v.x+p.x/special.polygon.length,y:v.y+p.y/special.polygon.length}),{x:0,y:0});ctx.font=`${10/screenScale}px system-ui`;ctx.textAlign='center';ctx.lineWidth=2.8/screenScale;ctx.strokeStyle='rgba(5,13,20,.9)';ctx.fillStyle='#fff0d5';ctx.strokeText(special.name,c.x*1000,c.y*560);ctx.fillText(special.name,c.x*1000,c.y*560);}}}
     if(view.activeLayer==='cultures'){(config.culturalRegions||[]).forEach((culture,index)=>{if(!config.canSeeHidden&&['hidden','secret'].includes(culture.visibility))return;const color=['#a879c8','#579bb1','#c28c55','#779c68','#b86f7d','#7d83c1'][index%6];ctx.beginPath();worldMapTracePolygon(ctx,culture.polygon);ctx.fillStyle=color;ctx.globalAlpha=.36;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='rgba(245,245,245,.72)';ctx.lineWidth=(view.selectedLayerItem==='culture-'+index?2.7:.8)/screenScale;ctx.stroke();});for(const area of config.unculturedCells||[]){for(const polygon of area.polygons||[area.polygon]){ctx.beginPath();worldMapTracePolygon(ctx,polygon);ctx.fillStyle='#92999d';ctx.globalAlpha=.32;ctx.fill();ctx.globalAlpha=1;if(view.selectedLayerItem===area.id){ctx.strokeStyle='#fff';ctx.lineWidth=3/screenScale;ctx.setLineDash([6/screenScale,3/screenScale]);ctx.stroke();ctx.setLineDash([]);}}}}
