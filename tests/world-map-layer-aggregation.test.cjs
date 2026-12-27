@@ -86,6 +86,14 @@ assert(app.includes('const raised=Math.max(0,elevation-sea+micro)*heightScale'),
 assert(app.includes('ctx.transform(mA,mB,mC,mD,mE,mF);ctx.imageSmoothingEnabled=true;ctx.drawImage(texture,0,0)'),'the existing procedural texture must be warped across the displaced terrain mesh');
 assert(app.includes('const gradX=((ne.elevation+se.elevation)-(nw.elevation+sw.elevation))*.5,gradY=((sw.elevation+se.elevation)-(nw.elevation+ne.elevation))*.5;'),'surface lighting must respond to the terrain gradient');
 assert(app.includes('drawObliqueSurface(view.texture,b,screenScale)'),'the oblique terrain mesh must replace the flat texture image when tilted');
+assert(app.includes('const drawLandTriangle=(a,b,c,shade)=>{'),'oblique surface triangles must be clipped against the physical sea level');
+assert(app.includes('const inside=current.elevation>sea,previousInside=previous.elevation>sea'),'coastline mesh clipping must classify land and ocean vertices');
+assert(app.includes('if(southDrop>.009&&southNW>sea&&southNE>sea){'),'south relief walls must not extrude into ocean cells');
+assert(app.includes('if(eastDrop>.009&&eastNE>sea&&eastSE>sea){'),'east relief walls must not extrude into ocean cells');
+assert(app.includes('const volcanic=biome===20;'),'the volcanic barren biome must have its own material family');
+assert(app.includes('blend([255,111,32],fissure*.66);'),'active volcanic biome must render visible orange lava fissures');
+assert(app.includes('blend([255,190,83],ember*.42);'),'active volcanic biome must render glowing hot spots');
+
 assert(app.includes('const heightScale=72+strength*118;'),'extruded terrain faces must align with the displaced top surface');
 assert(app.includes('projection.strength>.12?.12:.76'),'flat climate overlays must not wash out the oblique terrain material');
 
