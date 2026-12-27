@@ -1467,7 +1467,16 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   if(hydrology.lake)blend([42,116,157],.78);
   if(hydrology.river)blend([48,126,169],.72);
   if(hydrology.water)return hydrology.rgb.map(value=>Math.max(0,Math.min(255,Math.round(value*(.96+(grain-.5)*.12)*hydrology.detail))));
-  return color.map((value,index)=>Math.max(0,Math.min(255,Math.round(value*vegetation[index]*geology[index]*hydrology.rgb[index]))));
+  const finalColor=color.map((value,index)=>Math.max(0,Math.min(255,Math.round(value*vegetation[index]*geology[index]*hydrology.rgb[index]))));
+  if(volcanic){
+    const lavaField=worldMapPeriodicFbm(nx,ny,seed+30201,stage,4.6);
+    const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);
+    const fissure=clamp01((.39-Math.abs(lavaChannels-.5))*8.5)*clamp01((.72-lavaField)*3.2);
+    const ember=clamp01((worldMapPeriodicNoise(nx,ny,seed+30231,Math.max(24,Math.round(frequency*1.3)))-.64)*3.2);
+    const ash=[31,29,30],lava=[224,54,25],hot=[255,142,47];
+    return finalColor.map((value,index)=>Math.round(value*.30+ash[index]*.70)*(1-fissure*.72)+lava[index]*fissure*.72*(1-ember*.45)+hot[index]*ember*.45);
+  }
+  return finalColor;
 }
 function worldMapBiomeColor(code){const colors=['#356b91','#176b3a','#43813b','#34745a','#668b48','#356b55','#54765b','#9ba98b','#c4d0d2','#d7b36c','#b9a98d','#b5a34e','#9caa4e','#8e9b5d','#b6a56c','#8d8954','#477f78','#397d69','#91a77d','#858b91','#665b58'];const value=Number(code);if(!Number.isInteger(value)||value<0||value>=colors.length)return null;const hex=colors[value];return[parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];}
 function worldMapBiomeHex(code){const rgb=worldMapBiomeColor(code);return rgb?'#'+rgb.map(value=>value.toString(16).padStart(2,'0')).join(''):'#668b48';}
