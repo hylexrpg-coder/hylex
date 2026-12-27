@@ -147,7 +147,7 @@ assert(worker.includes('function worldRandomPointInPolygon(rng,polygon){'),'sett
 assert(worker.includes('if(worldPointInPolygon(point,polygon))return point;'),'random polygon points must be checked against the polygon boundary');
 assert(worker.includes('radius=ratio>=9?1:0'),'river raster must avoid expanding ordinary river channels into oversized multi-cell bands');
 assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,continentId,land'),'continent special regions must persist on the continent map so both continent and world views can load them');
-assert(app.includes('const mountainMask=Math.max(landform===5?1:0,landform===4?.88:0,clamp01((elevation-.70)*3.0)'),'mountain material must be driven by physical mountain classes and elevation');
+assert(app.includes('const mountainMask=volcanic?Math.max(.42,landform===5?1:0'),'mountain and volcanic materials must be driven by physical geomorphology and elevation');
 assert(app.includes('const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72)'),'forest biomes must render clustered canopy and clearing patterns');
 assert(app.includes('const dune=clamp01((patch-.38)*2.0+(strata-.5)*.65)'),'desert biomes must render dune and sediment variation');
 assert(app.includes('const light=(west-east)*8.5+(north-south)*7.0'),'terrain materials must use directional physical elevation hillshade');
