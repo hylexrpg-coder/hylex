@@ -1377,9 +1377,23 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   else if(moisture>.68)color=[48,103,69];
   else if(moisture<.25)color=[169,145,96];
   else color=[116,137,83];
+  const volcanic=biome===20;
   const forest=biome>=1&&biome<=6,desert=biome===9||biome===10||biome===11||biome===15;
   const grassland=biome===12||biome===13||biome===14||biome===18;
   const wetland=biome===16||biome===17;
+  if(volcanic){
+    const ash=clamp01((broad-.32)*1.65+(grain-.5)*.48);
+    color=[39+ash*35,35+ash*27,34+ash*22];
+    blend([91,48,39],clamp01((patch-.43)*1.7)*.38);
+    const lavaField=worldMapPeriodicFbm(nx,ny,seed+20201,stage,5.4);
+    const lavaRidge=1-Math.abs(worldMapPeriodicNoise(nx,ny,seed+20217,Math.max(13,Math.round(frequency*.46)))*2-1);
+    const fissure=clamp01((lavaRidge-.79)*5.2)*clamp01((.62-lavaField)*3.4);
+    const ember=clamp01((worldMapPeriodicNoise(nx,ny,seed+20231,Math.max(37,Math.round(frequency*1.7)))-.72)*5);
+    blend([111,37,27],fissure*.72);
+    blend([210,61,24],fissure*.76);
+    blend([255,133,42],fissure*.42);
+    blend([255,190,83],ember*.32);
+  }
   // Cobertura vegetal em manchas, não apenas um multiplicador verde.
   if(forest){
     const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72);
@@ -1410,7 +1424,7 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   }
   // Máscara geológica usa classes físicas do Worker: 2 colinas, 3 planaltos,
   // 4 montanhas e 5 picos. A elevação/slope complementam classes ausentes.
-  const mountainMask=Math.max(landform===5?1:0,landform===4?.88:0,clamp01((elevation-.70)*3.0),clamp01((slope-.34)*1.15)*.58);
+  const mountainMask=volcanic?Math.max(.42,landform===5?1:0,landform===4?.88:0,clamp01((elevation-.70)*3.0),clamp01((slope-.34)*1.15)*.58):Math.max(landform===5?1:0,landform===4?.88:0,clamp01((elevation-.70)*3.0),clamp01((slope-.34)*1.15)*.58);
   const plateauMask=landform===3?.82:0,hillMask=landform===2?.72:0;
   if(plateauMask>0){blend([145,126,91],plateauMask*.46);blend([190,169,119],clamp01((ridge-.58)*1.7)*plateauMask*.32);}
   if(hillMask>0){blend([125,119,82],hillMask*.28);blend([174,157,105],clamp01((ridge-.55)*1.8)*hillMask*.26);}
@@ -1600,17 +1614,31 @@ function initWorldMapExplorer(root=document){
       if(shade!==0){ctx.setTransform(baseTransform);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();ctx.fillStyle=shade>0?'rgba(255,239,195,'+Math.min(.25,shade)+')':'rgba(13,22,29,'+Math.min(.34,-shade)+')';ctx.fill();}
       ctx.restore();
     };
-    ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');
+    const source=(v)=>({x:(v.nx-bounds.x)/spanX*texture.width,y:(v.ny-bounds.y)/spanY*texture.height});
+    const drawLandTriangle=(a,b,c,shade)=>{
+      const input=[a,b,c],polygon=[];
+      for(let i=0;i<input.length;i++){
+        const current=input[i],previous=input[(i+input.length-1)%input.length],inside=current.elevation>sea,previousInside=previous.elevation>sea;
+        if(inside!==previousInside){
+          const t=(sea-previous.elevation)/(current.elevation-previous.elevation);
+          const point={nx:previous.nx+(current.nx-previous.nx)*t,ny:previous.ny+(current.ny-previous.ny)*t,elevation:sea};
+          point.x=point.nx*1000;point.y=point.ny*560;
+          polygon.push(point);
+        }
+        if(inside)polygon.push(current);
+      }
+      if(polygon.length<3)return;
+      const first=polygon[0],firstSource=source(first);
+      for(let i=1;i<polygon.length-1;i++)drawTriangle(first,polygon[i],polygon[i+1],firstSource,source(polygon[i]),source(polygon[i+1]),shade);
+    };
+    ctx.save();
     for(let y=0;y<rows;y++)for(let x=0;x<columns;x++){
       const nw=at(x,y),ne=at(x+1,y),sw=at(x,y+1),se=at(x+1,y+1);
       if(Math.max(nw.elevation,ne.elevation,sw.elevation,se.elevation)<=sea)continue;
-      const source=(v)=>({x:(v.nx-bounds.x)/spanX*texture.width,y:(v.ny-bounds.y)/spanY*texture.height});
-      const snw=source(nw),sne=source(ne),ssw=source(sw),sse=source(se);
-      const dx=(ne.y+sw.y-nw.y-se.y)*.5,dy=(nw.y+ne.y-sw.y-se.y)*.5;
       const gradX=((ne.elevation+se.elevation)-(nw.elevation+sw.elevation))*.5,gradY=((sw.elevation+se.elevation)-(nw.elevation+ne.elevation))*.5;
       const shade=Math.max(-.3,Math.min(.24,(gradX*1.15-gradY*1.35)*.58));
-      drawTriangle(nw,ne,se,snw,sne,sse,shade);
-      drawTriangle(nw,se,sw,snw,sse,ssw,shade*.92);
+      drawLandTriangle(nw,ne,se,shade);
+      drawLandTriangle(nw,se,sw,shade*.92);
     }
     ctx.restore();
     return true;
@@ -1644,7 +1672,7 @@ function initWorldMapExplorer(root=document){
       // Faces sul e leste são desenhadas como superfícies contínuas,
       // sem pintar quadrados opacos sobre a textura do topo.
       const southDrop=Math.max(0,((sw+seValue)-(southNW+southNE))*.5);
-      if(southDrop>.009){
+      if(southDrop>.009&&southNW>sea&&southNE>sea){
         ctx.beginPath();
         ctx.moveTo(x*cellW,y1*cellH-hSW);ctx.lineTo(x1*cellW,y1*cellH-hSE);
         ctx.lineTo(x1*cellW,y1*cellH-height(southNE));
@@ -1653,7 +1681,7 @@ function initWorldMapExplorer(root=document){
         ctx.strokeStyle='rgba(18,27,27,'+(alpha*.38)+')';ctx.lineWidth=.35/Math.max(.1,screenScale);ctx.stroke();
       }
       const eastDrop=Math.max(0,((ne+seValue)-(eastNE+eastSE))*.5);
-      if(eastDrop>.009){
+      if(eastDrop>.009&&eastNE>sea&&eastSE>sea){
         ctx.beginPath();
         ctx.moveTo(x1*cellW,y*cellH-hNE);ctx.lineTo(x1*cellW,y1*cellH-hSE);
         ctx.lineTo(x1*cellW,y1*cellH-height(eastSE));
