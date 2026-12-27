@@ -1441,6 +1441,16 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
     const snow=cold?clamp01((elevation-.69)*3.6+(landform===5?.28:0)):0;
     if(snow>0)blend([231,235,230],snow*.82);
   }
+  if(volcanic){
+    const lavaField=worldMapPeriodicFbm(nx,ny,seed+20201,stage,5.4);
+    const lavaRidge=1-Math.abs(worldMapPeriodicNoise(nx,ny,seed+20217,Math.max(13,Math.round(frequency*.46)))*2-1);
+    const fissure=clamp01((lavaRidge-.82)*5.8)*clamp01((.64-lavaField)*3.8);
+    const ember=clamp01((worldMapPeriodicNoise(nx,ny,seed+20231,Math.max(37,Math.round(frequency*1.7)))-.72)*5);
+    blend([25,23,24],.20);
+    blend([177,49,27],fissure*.78);
+    blend([255,111,32],fissure*.66);
+    blend([255,190,83],ember*.42);
+  }
   // Hillshade direcional: usa o heightfield real e também a inclinação
   // quantizada para manter leitura mesmo em células com gradiente discreto.
   const light=(west-east)*8.5+(north-south)*7.0;
