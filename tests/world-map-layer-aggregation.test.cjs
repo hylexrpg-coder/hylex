@@ -92,8 +92,8 @@ assert(app.includes("landMask=decode('landMask')"),'renderer must decode the aut
 assert(app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)'),'raised texture mesh must render outside the flat coastline clip');
 assert(app.includes('land(x,y1+stepY)&&land(x1,y1+stepY)'),'relief faces must validate the authoritative land mask');
 assert(worker.includes('landMask:encode(rotateMask)'),'generator must export the final seam-rotated land mask');
-assert(app.includes('if(southDrop>.009&&southNW>sea&&southNE>sea){'),'south relief walls must not extrude into ocean cells');
-assert(app.includes('if(eastDrop>.009&&eastNE>sea&&eastSE>sea){'),'east relief walls must not extrude into ocean cells');
+assert(app.includes('if(southDrop>.009&&land(x,y1+stepY)&&land(x1,y1+stepY)){'),'south relief walls must not extrude into ocean cells');
+assert(app.includes('if(eastDrop>.009&&land(x1+stepX,y)&&land(x1+stepX,y1)){'),'east relief walls must not extrude into ocean cells');
 assert(app.includes('const volcanic=biome===20;'),'the volcanic barren biome must have its own material family');
 assert(app.includes('const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);'),'active volcanic biome must render coherent lava fissures');
 assert(app.includes('hot=[255,153,55]'),'active volcanic biome must render hot glowing details');
