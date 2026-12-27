@@ -1497,21 +1497,24 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
   function scheduleTexture(){clearTimeout(view.textureTimer);view.textureTimer=setTimeout(()=>ensureTexture(),190);}
   function ensureTexture(){
     const stage=textureStage(),bounds=visibleWorldBounds();if(!bounds)return;
-    const key=[stage,bounds.x.toFixed(4),bounds.y.toFixed(4),bounds.w.toFixed(4),bounds.h.toFixed(4),Math.round(view.width),Math.round(view.height)].join(':');
+    const dpr=Math.max(1,Math.min(2,Number(view.dpr)||1));
+    const key=[stage,bounds.x.toFixed(4),bounds.y.toFixed(4),bounds.w.toFixed(4),bounds.h.toFixed(4),Math.round(view.width),Math.round(view.height),dpr.toFixed(2)].join(':');
     if(view.textureKey===key)return;
     const job=++view.textureJob;view.textureKey=key;view.textureStage=stage;view.buildingStage=stage;
-    const pixelScale=[.92,.88,.82,.78,.72,.66,.60,.55][stage];
+    const pixelScale=[1.02,.98,.94,.90,.86,.82,.78,.74][stage];
+    const desiredWidth=Math.max(180,Math.round(view.width*dpr*1.08/pixelScale)),desiredHeight=Math.max(100,Math.round(view.height*dpr*1.08/pixelScale));
+    const resolutionScale=Math.min(1,1400/desiredWidth,760/desiredHeight,Math.sqrt(900000/(desiredWidth*desiredHeight)));
     const tex=document.createElement('canvas');
-    tex.width=Math.max(180,Math.min(1500,Math.round(view.width*view.dpr*1.25/pixelScale)));
-    tex.height=Math.max(100,Math.min(820,Math.round(view.height*view.dpr*1.25/pixelScale)));
+    tex.width=Math.max(180,Math.floor(desiredWidth*resolutionScale));
+    tex.height=Math.max(100,Math.floor(desiredHeight*resolutionScale));
     const mask=document.createElement('canvas');mask.width=tex.width;mask.height=tex.height;
     const mctx=mask.getContext('2d',{willReadFrequently:true});
     mctx.save();
     mctx.setTransform(tex.width/(1000*bounds.w),0,0,tex.height/(560*bounds.h),-bounds.x*tex.width/bounds.w,-bounds.y*tex.height/bounds.h);
     drawCoastPath(mctx,coasts);mctx.fillStyle='#fff';mctx.fill('nonzero');mctx.restore();
     const maskData=mctx.getImageData(0,0,mask.width,mask.height).data,tctx=tex.getContext('2d'),image=tctx.createImageData(tex.width,tex.height),seed=worldSeedNumber(config.seed);
-    let row=0;const frequency=[44,68,100,145,205,285,390,520][stage],rowsPerFrame=48;
-    const preview=document.createElement('canvas');preview.width=Math.min(320,tex.width);preview.height=Math.min(180,tex.height);
+    let row=0,lastProgress=0;const frequency=[44,68,100,145,205,285,390,520][stage],frameBudgetMs=7;
+    const preview=document.createElement('canvas');preview.width=Math.min(240,tex.width);preview.height=Math.min(135,tex.height);
     const previewContext=preview.getContext('2d'),previewImage=previewContext.createImageData(preview.width,preview.height);
     for(let y=0;y<preview.height;y++)for(let x=0;x<preview.width;x++){
       const sx=Math.min(mask.width-1,Math.floor((x+.5)/preview.width*mask.width)),sy=Math.min(mask.height-1,Math.floor((y+.5)/preview.height*mask.height)),source=(sy*mask.width+sx)*4;
@@ -1523,18 +1526,18 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     status('Textura cartográfica ativa',`Prévia pixelada aplicada; refinando o relevo no nível ${stage+1}/8.`);
     const tick=()=>{
       if(destroyed||job!==view.textureJob)return;
-      const stop=Math.min(tex.height,row+rowsPerFrame);
-      for(let y=row;y<stop;y++){
-        const ny=bounds.y+(y/tex.height)*bounds.h;
+      const frameStart=performance.now();
+      while(row<tex.height&&(row===0||performance.now()-frameStart<frameBudgetMs)){
+        const y=row++,ny=bounds.y+(y/tex.height)*bounds.h;
         for(let x=0;x<tex.width;x++){
           const idx=(y*tex.width+x)*4;if(!maskData[idx+3])continue;
           const nx=bounds.x+(x/tex.width)*bounds.w,color=worldMapTerrainTextureColor(physicalTerrain,nx,ny,seed,stage,frequency);
           image.data[idx]=color[0];image.data[idx+1]=color[1];image.data[idx+2]=color[2];image.data[idx+3]=248;
         }
       }
-      row=stop;
       if(row<tex.height){
-        if(row%144===0)status('Refinando textura do terreno…',`Nível ${stage+1}/8 · ${Math.round(row/tex.height*100)}% da área visível processada.`);
+        const progress=Math.floor(row/tex.height*100);
+        if(progress>=lastProgress+15){lastProgress=progress;status('Refinando textura do terreno…',`Nível ${stage+1}/8 · ${progress}% da área visível processada.`);}
         requestAnimationFrame(tick);
       }else{
         tctx.putImageData(image,0,0);if(job!==view.textureJob)return;
