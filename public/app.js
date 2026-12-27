@@ -1301,6 +1301,46 @@ function worldMapHydrologyTexture(grid,elevation,moisture,temperature,nx,ny,seed
   if(hydrology===2)return{water:false,lake:true,beach:false,rgb:[1,1,1],alpha:1,detail:1};
   return{water:false,beach:false,coastBlend:0,rgb:[1,1,1],alpha:1,detail:1};
 }
+function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){
+  if(!grid?.elevation||!bounds||zoom<2.35)return{stage:0,contours:[]};
+  const stage=zoom<4?1:zoom<8?2:zoom<16?3:zoom<32?4:zoom<64?5:6;
+  const factor=[1,1.5,2,3,4.5,6,8][stage],targetColumns=Math.min(176,Math.max(72,Math.round(82+stage*15)));
+  const baseStepX=1/(grid.width*factor),baseStepY=1/(grid.height*factor);
+  const stepX=Math.max(baseStepX,bounds.w/targetColumns),stepY=Math.max(baseStepY,bounds.h/Math.max(48,Math.round(targetColumns*.56)));
+  const x0=Math.floor(bounds.x/stepX)*stepX,y0=Math.floor(bounds.y/stepY)*stepY;
+  const columns=Math.min(180,Math.max(2,Math.ceil((bounds.x+bounds.w-x0)/stepX)+1)),rows=Math.min(112,Math.max(2,Math.ceil((bounds.y+bounds.h-y0)/stepY)+1));
+  const values=new Float32Array(columns*rows),land=new Uint8Array(columns*rows);
+  for(let y=0;y<rows;y++)for(let x=0;x<columns;x++){
+    const nx=x0+x*stepX,ny=y0+y*stepY,i=y*columns+x,elevation=worldMapSamplePhysical(grid,'elevation',nx,ny);
+    if(elevation===null||elevation<=grid.seaLevel){values[i]=0;continue;}
+    const slope=worldMapSamplePhysical(grid,'slope',nx,ny)??0,form=worldMapSamplePhysicalNearest(grid,'landform',nx,ny)||0;
+    const mountain=form>=4?1:form===3?.55:0,amplitude=.012+slope*.027+mountain*.018;
+    const broad=worldMapPeriodicFbm(nx,ny,seed+18031,stage,1.35+stage*.24);
+    const ridge=worldMapPeriodicFbm(nx,ny,seed+18047,stage,3.2+stage*.62);
+    const detail=(broad-.5)*amplitude+(ridge-.5)*amplitude*.42;
+    values[i]=Math.max(0,Math.min(1,elevation+detail));land[i]=1;
+  }
+  const contours=[],levels=[];
+  for(let level=.49;level<=.91;level+=stage>=4?.026:.034)levels.push(level);
+  for(let li=0;li<levels.length;li++){
+    const level=levels[li],major=li%4===0;
+    for(let y=0;y<rows-1;y++)for(let x=0;x<columns-1;x++){
+      const i=y*columns+x,ids=[i,i+1,i+columns+1,i+columns],v=ids.map(id=>values[id]);
+      if(ids.some(id=>!land[id]))continue;
+      const edges=[];
+      for(let edge=0;edge<4;edge++){
+        const next=(edge+1)%4,a=v[edge],b=v[next];
+        if((a<level)!==(b<level)){
+          const t=(level-a)/(b-a),ax=x+(edge===1||edge===2?1:0),ay=y+(edge>=2?1:0),bx=x+(next===1||next===2?1:0),by=y+(next>=2?1:0);
+          edges.push({x:(x0+(ax+(bx-ax)*t)*stepX),y:(y0+(ay+(by-ay)*t)*stepY)});
+        }
+      }
+      if(edges.length===2)contours.push({a:edges[0],b:edges[1],major});
+      else if(edges.length===4){const flip=((x+y+li)&1)===0;contours.push({a:edges[0],b:edges[flip?1:3],major},{a:edges[2],b:edges[flip?3:1],major});}
+    }
+  }
+  return{stage,contours};
+}
 function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const sampledElevation=worldMapSamplePhysical(grid,'elevation',nx,ny),sampledMoisture=worldMapSamplePhysical(grid,'moisture',nx,ny);
   const elevation=sampledElevation===null?Math.max(0,Math.min(1,.06+worldMapPeriodicFbm(nx,ny,seed,stage)*.72+worldMapPeriodicNoise(nx,ny,seed+311,frequency)*.22)):Math.max(0,Math.min(1,sampledElevation));
