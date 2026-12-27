@@ -91,6 +91,9 @@ assert(app.includes('inside=current.land===true,previousInside=previous.land===t
 assert(app.includes("landMask=decode('landMask')"),'renderer must decode the authoritative land mask');
 assert(app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)'),'raised texture mesh must render outside the flat coastline clip');
 assert(app.includes('land(x,y1+stepY)&&land(x1,y1+stepY)'),'relief faces must validate the authoritative land mask');
+assert(app.includes('const coastSouth=land(x,y1)&&!land(x,y1+stepY)'),'south-facing coastline walls must only follow true land-to-ocean boundaries');
+assert(app.includes('const coastEast=land(x1,y)&&!land(x1+stepX,y)'),'east-facing coastline walls must only follow true land-to-ocean boundaries');
+assert(app.includes("ctx.fillStyle='rgba(19,31,34,'"),'coastline faces must use a dedicated shaded side material');
 assert(worker.includes('landMask:encode(rotateMask)'),'generator must export the final seam-rotated land mask');
 assert(app.includes('if(southDrop>.009&&land(x,y1+stepY)&&land(x1,y1+stepY)){'),'south relief walls must not extrude into ocean cells');
 assert(app.includes('if(eastDrop>.009&&land(x1+stepX,y)&&land(x1+stepX,y1)){'),'east relief walls must not extrude into ocean cells');
