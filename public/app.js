@@ -1263,6 +1263,26 @@ function worldMapGeologyTexture(landform,elevation,slope,erosion,temperature,nx,
   const mineral=1+(ridges-.5)*.035+(fine-.5)*.045;
   return[shade*red*mineral*(1+snow*.055),shade*green*mineral*(1+snow*.075),shade*blue*mineral*(1+snow*.11)];
 }
+function worldMapHydrologyTexture(grid,elevation,moisture,temperature,nx,ny,seed,stage=0,frequency=44){
+  const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44,water=elevation<=sea,depth=Math.max(0,Math.min(1,(sea-elevation)*3.4));
+  const broad=worldMapPeriodicFbm(nx,ny,seed+9101,stage,1.25),swell=worldMapPeriodicNoise(nx,ny,seed+9113,Math.max(5,Math.round(frequency*.19))),ripple=worldMapPeriodicNoise(nx,ny,seed+9127,Math.max(13,Math.round(frequency*.78))),grain=worldMapPeriodicNoise(nx,ny,seed+9137,Math.max(27,Math.round(frequency*2.2)));
+  const hydrology=worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)||0;
+  if(water){
+    const shelf=Math.max(0,Math.min(1,(sea-elevation)*8)),deep=depth*.22+shelf*.12;
+    const light=1+(broad-.5)*.12+(swell-.5)*.075+(ripple-.5)*.045+(grain-.5)*.025;
+    return{water:true,beach:false,rgb:[Math.round((17+15*(1-depth))*light),Math.round((75+70*(1-depth))*light),Math.round((112+77*(1-depth))*light)],alpha:1,detail:1-deep*.12};
+  }
+  const stepX=1/Math.max(1,grid?.width||192),stepY=1/Math.max(1,grid?.height||96);
+  const nearSea=[worldMapSamplePhysical(grid,'elevation',nx-stepX,ny),worldMapSamplePhysical(grid,'elevation',nx+stepX,ny),worldMapSamplePhysical(grid,'elevation',nx,ny-stepY),worldMapSamplePhysical(grid,'elevation',nx,ny+stepY)].some(v=>v!==null&&v<=sea+.012);
+  const beach=nearSea&&elevation<=sea+.065&&slope<.24;
+  if(beach){
+    const wetness=moisture??.5,grainTone=(grain-.5)*.1+(swell-.5)*.045;
+    return{water:false,beach:true,rgb:[1.08+grainTone,1.025+grainTone, .91+grainTone],alpha:1,detail:1};
+  }
+  if(hydrology===1)return{water:false,beach:false,rgb:[.72,.91,1.12],alpha:1,detail:1};
+  if(hydrology===2)return{water:true,beach:false,rgb:[.28,.76,1.12],alpha:1,detail:1};
+  return{water:false,beach:false,rgb:[1,1,1],alpha:1,detail:1};
+}
 function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const sampledElevation=worldMapSamplePhysical(grid,'elevation',nx,ny),sampledMoisture=worldMapSamplePhysical(grid,'moisture',nx,ny);
   const elevation=sampledElevation===null?Math.max(0,Math.min(1,.06+worldMapPeriodicFbm(nx,ny,seed,stage)*.72+worldMapPeriodicNoise(nx,ny,seed+311,frequency)*.22)):Math.max(0,Math.min(1,sampledElevation));
@@ -1277,7 +1297,7 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const erosion=worldMapSamplePhysical(grid,'erosion',nx,ny)??0,broad=worldMapPeriodicFbm(nx,ny,seed+29,2,2.25),ridge=worldMapPeriodicFbm(nx,ny,seed+193,2,Math.max(1,Math.round((24+stage*3)/3))),grain=worldMapPeriodicNoise(nx,ny,seed+1901,Math.round(frequency*1.7)),pixel=worldMapPeriodicNoise(nx,ny,seed+3117,Math.round(frequency*3.4)),micro=worldMapPeriodicNoise(nx,ny,seed+4919,Math.round(frequency*7.2));
   const erosionDetail=(erosion-.42)*.22,contourDetail=(ridge-.5)*.58+(micro-.5)*.34,hillshade=(west-east)*3.8+(north-south)*2.8,relief=(broad-.5)*.56+(ridge-.5)*.50+(grain-.5)*.46+(pixel-.5)*.28+(micro-.5)*.18,shade=Math.max(.38,Math.min(1.66,.76+hillshade+relief+erosionDetail-slope*.055));
   const textureTint=Math.max(.82,Math.min(1.18,1+(contourDetail+erosionDetail)*.12));
-  const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency),temperatureValue=worldMapSamplePhysical(grid,'temperature',nx,ny),geology=worldMapGeologyTexture(landform,elevation,slope,erosion,temperatureValue,nx,ny,seed,stage,frequency);return color.map((value,index)=>Math.max(0,Math.min(255,Math.round(value*shade*textureTint*vegetation[index]*geology[index]))));
+  const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency),temperatureValue=worldMapSamplePhysical(grid,'temperature',nx,ny),geology=worldMapGeologyTexture(landform,elevation,slope,erosion,temperatureValue,nx,ny,seed,stage,frequency),hydrology=worldMapHydrologyTexture(grid,elevation,moisture,temperatureValue,nx,ny,seed,stage,frequency);if(hydrology.beach)blend([221,201,157],.42);if(hydrology.water)color=hydrology.rgb.map(value=>Math.round(value));return color.map((value,index)=>Math.max(0,Math.min(255,Math.round(value*shade*textureTint*(hydrology.water?hydrology.detail:vegetation[index]*geology[index])*hydrology.rgb[index]))));
 }
 function worldMapBiomeColor(code){const colors=['#356b91','#176b3a','#43813b','#34745a','#668b48','#356b55','#54765b','#9ba98b','#c4d0d2','#d7b36c','#b9a98d','#b5a34e','#9caa4e','#8e9b5d','#b6a56c','#8d8954','#477f78','#397d69','#91a77d','#858b91','#665b58'];const value=Number(code);if(!Number.isInteger(value)||value<0||value>=colors.length)return null;const hex=colors[value];return[parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];}
 function worldMapBiomeHex(code){const rgb=worldMapBiomeColor(code);return rgb?'#'+rgb.map(value=>value.toString(16).padStart(2,'0')).join(''):'#668b48';}
