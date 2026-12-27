@@ -42,6 +42,14 @@ assert(!app.includes("if(view.activeLayer==='territories'){ctx.save();drawCoastP
 assert(!app.includes("if(view.activeLayer==='biomes'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'biome layer must not paint an opaque gray background');
 assert(!app.includes("if(view.activeLayer==='cultures'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'culture layer must not paint an opaque gray background');
 assert(app.includes('function worldMapTerrainTextureColor('),'terrain texture must combine biome, landform, elevation and hillshade');
+assert(app.includes('function worldMapPeriodicNoise('),'terrain material noise must wrap continuously around the planet longitude');
+assert(app.includes('function worldMapPeriodicFbm('),'fractal terrain detail must use periodic noise at every octave');
+const periodicStart=app.indexOf('function worldMapPeriodicNoise(');
+const periodicEnd=app.indexOf('\nfunction worldMapPeriodicFbm(',periodicStart);
+const periodicSource=app.slice(periodicStart,periodicEnd);
+const periodicNoise=new Function('worldMapHash',periodicSource+';return worldMapPeriodicNoise;')((x,y,seed)=>{let n=(Math.imul(x|0,374761393)+Math.imul(y|0,668265263)+Math.imul(seed|0,1442695041))|0;n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967295;});
+for(const frequency of [3,27,44,145,520])for(const y of [-.2,0,.31,.9,1.2])assert(Math.abs(periodicNoise(0,y,991,frequency)-periodicNoise(1,y,991,frequency))<1e-12, 'periodic noise must match exactly at the longitude seam');
+
 assert(app.includes("const preview=document.createElement('canvas')"),'base map must receive an immediate coarse pixel-texture preview');
 assert(app.includes('worldMapTerrainTextureColor(physicalTerrain,nx,ny,seed,stage,frequency)'),'full resolution texture must use the shared terrain color function');
 assert(app.includes('rowsPerFrame=48'),'texture refinement must use larger animation batches');
