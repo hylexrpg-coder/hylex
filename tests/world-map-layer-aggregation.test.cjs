@@ -71,6 +71,14 @@ assert(app.includes('Math.min(1,1800/desiredWidth,1200/desiredHeight'),'texture 
 assert(app.includes('preview.width=Math.min(240,tex.width);preview.height=Math.min(135,tex.height);'),'initial preview must stay lightweight');
 assert(app.includes('const dpr=Math.max(1,Math.min(2.5,Number(view.dpr)||1))'),'texture DPR must be bounded to avoid oversized mobile canvases');
 assert(app.includes('function worldMapTerrainTextureColor(')&&app.includes('const plateauMask=landform===3?.82:0,hillMask=landform===2?.72:0;'),'terrain texture must compose distinct physical materials for plains, hills, plateaus and mountains');
+assert(app.includes('function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){'),'zoom must generate new geographic relief detail from the physical terrain');
+assert(app.includes('const factor=[1,1.5,2,3,4.5,6,8][stage]'),'terrain detail must increase its spatial sampling with zoom');
+assert(app.includes('worldMapPeriodicFbm(nx,ny,seed+18031,stage,1.35+stage*.24)'),'new relief must be deterministic and derived from the world seed');
+assert(app.includes('const detail=(broad-.5)*amplitude+(ridge-.5)*amplitude*.42'),'micro-relief must modulate the physical elevation instead of replacing it');
+assert(app.includes('view.detail.terrainContours=detail.contours'),'generated terrain detail must be cached in the map view');
+assert(app.includes('if(view.zoom>=2.35&&view.detail.terrainContours?.length)'),'new terrain contours must appear progressively when zooming in');
+assert(app.includes('ctx.strokeStyle=\'rgba(238,222,177,.48)\''),'major relief contours must be visually distinct from minor terrain lines');
+
 assert(app.includes('function worldMapPeriodicNoise('),'terrain material noise must wrap continuously around the planet longitude');
 assert(app.includes('function worldMapPeriodicFbm('),'fractal terrain detail must use periodic noise at every octave');
 const periodicStart=app.indexOf('function worldMapPeriodicNoise(');
