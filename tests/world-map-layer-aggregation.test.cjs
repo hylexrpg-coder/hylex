@@ -4,6 +4,7 @@ const fs=require('node:fs');
 const app=fs.readFileSync('public/app.js','utf8');
 const css=fs.readFileSync('public/styles.css','utf8');
 const server=fs.readFileSync('src/index.js','utf8');
+const worker=fs.readFileSync('public/world-generator.worker.js','utf8');
 assert(app.includes('mapPopulations=[...(selectedData.populationRegions||[])]'),'selected map populations must be retained');
 assert(app.includes('mapPopulations.push(...(d.populationRegions||[]))'),'world overview must aggregate population regions from continent maps');
 assert(app.includes('mapCultures.push(...(d.culturalRegions||[]))'),'world overview must aggregate cultural regions');
@@ -24,7 +25,7 @@ assert(!app.includes('mctx.moveTo(mapX(coast[0]),mapY(coast[0]))'),'terrain text
 assert(app.includes('polygons:polygonsForLand')&&app.includes('fragmentCount:fragments.length'),'unassigned culture fragments must be grouped into one legend entry per landmass');
 assert(app.includes('item.polygons?.flat?.()||item.polygon||[]'),'clicking a grouped unassigned-culture legend entry must frame all its fragments');
 assert(app.includes('for(const polygon of area.polygons||[area.polygon])'),'selecting an unassigned-culture group must outline all of its fragments');
-assert(app.includes('const pixelScale=[.92,.88,.82,.78,.72,.66,.60,.55][stage]'),'terrain texture must use a finer pixel grid at every zoom level');
+assert(app.includes('const pixelScale=[1.02,.98,.94,.90,.86,.82,.78,.74][stage]'),'terrain texture must adapt its sampling scale across zoom levels');
 assert(app.includes("erosion:decode('erosion')"),'terrain renderer must decode the physical erosion raster');
 assert(app.includes("worldMapSamplePhysical(grid,'erosion',nx,ny)"),'terrain texture must use erosion data for surface detail');
 assert(app.includes('micro=worldMapPeriodicNoise(nx,ny,seed+4919,Math.round(frequency*7.2))'),'terrain texture must include fine-scale surface variation');
@@ -59,13 +60,13 @@ assert(app.includes('const beach=nearSea&&elevation<=sea+.065&&slope<.24'),'beac
 assert(app.includes('const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44'),'ocean materials must use the generated physical sea level');
 assert(app.includes('const light=1+(broad-.5)*.12+(swell-.5)*.075'),'ocean surfaces must have multi-scale deterministic water texture');
 assert(app.includes('if(hydrology.beach)blend([221,201,157],.42)'),'coastal sand must blend with the underlying terrain');
-assert(app.includes('if(hydrology.water)color=hydrology.rgb.map(value=>Math.round(value))'),'ocean and lake water must receive a distinct water palette');
+assert(app.includes('if(hydrology.water)return hydrology.rgb.map(value=>Math.max(0,Math.min(255,Math.round(value*shade*textureTint*hydrology.detail))))'),'ocean water must receive its own water palette and detail treatment');
 assert(app.includes('frameBudgetMs=7'),'texture refinement must use a bounded per-frame time budget');
 assert(app.includes('performance.now()-frameStart<frameBudgetMs'),'texture work must yield to the browser between frames');
-assert(app.includes('Math.sqrt(900000/(desiredWidth*desiredHeight))'),'texture resolution must be capped by total pixel budget');
-assert(app.includes('Math.min(1,1400/desiredWidth,760/desiredHeight'),'texture dimensions must be bounded for large and high-DPI screens');
+assert(app.includes('Math.sqrt(1800000/(desiredWidth*desiredHeight))'),'2D texture resolution must retain a bounded pixel budget while allowing finer zoom detail');
+assert(app.includes('Math.min(1,1800/desiredWidth,1200/desiredHeight'),'texture dimensions must be bounded for large and high-DPI screens');
 assert(app.includes('preview.width=Math.min(240,tex.width);preview.height=Math.min(135,tex.height);'),'initial preview must stay lightweight');
-assert(app.includes('const dpr=Math.max(1,Math.min(2,Number(view.dpr)||1))'),'texture DPR must be bounded to avoid oversized mobile canvases');
+assert(app.includes('const dpr=Math.max(1,Math.min(2.5,Number(view.dpr)||1))'),'texture DPR must be bounded to avoid oversized mobile canvases');
 assert(app.includes('function worldMapTerrainTextureColor('),'terrain texture must combine biome, landform, elevation and hillshade');
 assert(app.includes('function worldMapPeriodicNoise('),'terrain material noise must wrap continuously around the planet longitude');
 assert(app.includes('function worldMapPeriodicFbm('),'fractal terrain detail must use periodic noise at every octave');
@@ -96,5 +97,7 @@ assert(!app.includes("target.bezierCurveTo(250,y-14,550,y+16,1000,y-4)"),'decora
 assert(!app.includes('const waves=Array.from({length:22}'),'legacy SVG cartography must not draw horizontal ocean waves');
 assert(!app.includes('${waves}<g clip-path'),'legacy SVG map must not inject horizontal wave paths over the ocean');
 
+assert(worker.includes('function worldRandomPointInPolygon(rng,polygon){'),'settlement anchor fallback must define its missing deterministic polygon sampler');
+assert(worker.includes('if(worldPointInPolygon(point,polygon))return point;'),'random polygon points must be checked against the polygon boundary');
 assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,continentId,land'),'continent special regions must persist on the continent map so both continent and world views can load them');
 console.log('world-map-layer-aggregation: world overview receives all generated layers.');
