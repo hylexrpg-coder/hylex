@@ -1381,19 +1381,6 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const forest=biome>=1&&biome<=6,desert=biome===9||biome===10||biome===11||biome===15;
   const grassland=biome===12||biome===13||biome===14||biome===18;
   const wetland=biome===16||biome===17;
-  if(volcanic){
-    const ash=clamp01((broad-.32)*1.65+(grain-.5)*.48);
-    color=[39+ash*35,35+ash*27,34+ash*22];
-    blend([91,48,39],clamp01((patch-.43)*1.7)*.38);
-    const lavaField=worldMapPeriodicFbm(nx,ny,seed+20201,stage,5.4);
-    const lavaRidge=1-Math.abs(worldMapPeriodicNoise(nx,ny,seed+20217,Math.max(13,Math.round(frequency*.46)))*2-1);
-    const fissure=clamp01((lavaRidge-.79)*5.2)*clamp01((.62-lavaField)*3.4);
-    const ember=clamp01((worldMapPeriodicNoise(nx,ny,seed+20231,Math.max(37,Math.round(frequency*1.7)))-.72)*5);
-    blend([111,37,27],fissure*.72);
-    blend([210,61,24],fissure*.76);
-    blend([255,133,42],fissure*.42);
-    blend([255,190,83],ember*.32);
-  }
   // Cobertura vegetal em manchas, não apenas um multiplicador verde.
   if(forest){
     const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72);
@@ -1440,16 +1427,6 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
     const cold=temperatureValue!==null&&temperatureValue<.34;
     const snow=cold?clamp01((elevation-.69)*3.6+(landform===5?.28:0)):0;
     if(snow>0)blend([231,235,230],snow*.82);
-  }
-  if(volcanic){
-    const lavaField=worldMapPeriodicFbm(nx,ny,seed+20201,stage,5.4);
-    const lavaRidge=1-Math.abs(worldMapPeriodicNoise(nx,ny,seed+20217,Math.max(13,Math.round(frequency*.46)))*2-1);
-    const fissure=clamp01((lavaRidge-.82)*5.8)*clamp01((.64-lavaField)*3.8);
-    const ember=clamp01((worldMapPeriodicNoise(nx,ny,seed+20231,Math.max(37,Math.round(frequency*1.7)))-.72)*5);
-    blend([25,23,24],.20);
-    blend([177,49,27],fissure*.78);
-    blend([255,111,32],fissure*.66);
-    blend([255,190,83],ember*.42);
   }
   // Hillshade direcional: usa o heightfield real e também a inclinação
   // quantizada para manter leitura mesmo em células com gradiente discreto.
