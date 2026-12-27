@@ -25,7 +25,7 @@ assert(app.includes('polygons:polygonsForLand')&&app.includes('fragmentCount:fra
 assert(app.includes('item.polygons?.flat?.()||item.polygon||[]'),'clicking a grouped unassigned-culture legend entry must frame all its fragments');
 assert(app.includes('for(const polygon of area.polygons||[area.polygon])'),'selecting an unassigned-culture group must outline all of its fragments');
 assert(app.includes('const pixelScale=[.92,.88,.82,.78,.72,.66,.60,.55][stage]'),'terrain texture must use a finer pixel grid at every zoom level');
-assert(app.includes("erosion:worldMapDecodeByteGrid(physical.erosion)"),'terrain renderer must decode the physical erosion raster');
+assert(app.includes("erosion:decode('erosion')"),'terrain renderer must decode the physical erosion raster');
 assert(app.includes("worldMapSamplePhysical(grid,'erosion',nx,ny)"),'terrain texture must use erosion data for surface detail');
 assert(app.includes('micro=worldMapNoise(nx*(frequency*7.2),ny*(frequency*7.2),seed+4919)'),'terrain texture must include fine-scale surface variation');
 assert(app.includes('function drawPersistentTerritoryBoundaries('),'administrative boundaries must be a dedicated persistent map layer');
