@@ -91,10 +91,11 @@ assert(app.includes('inside=current.elevation>sea,previousInside=previous.elevat
 assert(app.includes('if(southDrop>.009&&southNW>sea&&southNE>sea){'),'south relief walls must not extrude into ocean cells');
 assert(app.includes('if(eastDrop>.009&&eastNE>sea&&eastSE>sea){'),'east relief walls must not extrude into ocean cells');
 assert(app.includes('const volcanic=biome===20;'),'the volcanic barren biome must have its own material family');
-assert(app.includes('blend([255,111,32],fissure*.66);'),'active volcanic biome must render visible orange lava fissures');
-assert(app.includes('blend([255,190,83],ember*.42);'),'active volcanic biome must render glowing hot spots');
+assert(app.includes('const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);'),'active volcanic biome must render coherent lava fissures');
+assert(app.includes('hot=[255,142,47]'),'active volcanic biome must render hot glowing details');
 assert(worker.includes('function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate,noise,tectonicBoundary=0,tectonicUplift=0)'),'volcanic biome classification must accept physical tectonic inputs');
-assert(worker.includes('if(tectonicBoundary>.18&&tectonicUplift>.105&&elev>.52&&landform>=2)return 20;'),'volcanic biomes must follow convergent uplift on elevated land');
+assert(worker.includes('if(tectonicBoundary>.14&&tectonicUplift>.065&&elev>.49&&landform>=1)return 20;'),'volcanic biomes must follow convergent uplift on elevated land');
+assert(worker.includes('if(counts[20]>=4&&own!==20&&counts[own]<=3)next[i]=20;'),'volcanic belts must retain contiguous edges during biome smoothing');
 assert(worker.includes('plateBoundaries=decode(physical.plateBoundaries),uplift=decode(physical.uplift)'),'biome generation must read physical plate-boundary and uplift rasters');
 assert(worker.includes('climate,noise,plateBoundaries[i]/255,uplift[i]/255)'),'biome classifier must receive tectonic data for each cell');
 assert(worker.includes("||current[i]===20)continue;"),'volcanic regions must survive biome raster smoothing');
