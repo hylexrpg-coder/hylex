@@ -1209,11 +1209,11 @@ function worldMapPeriodicFbm(nx,ny,seed,stage=0,scale=1){
 function worldMapVegetationTexture(biome,nx,ny,seed,stage=0,frequency=44){
   const code=Number(biome)||0;
   if(code<1||code>18)return[1,1,1];
-  const broad=worldMapPeriodicFbm(nx,ny,seed+7001,stage,1.35);
-  const patch=worldMapPeriodicNoise(nx,ny,seed+7013,Math.max(7,Math.round(frequency*.42)));
-  const detail=worldMapPeriodicNoise(nx,ny,seed+7027,Math.max(13,Math.round(frequency*1.18)));
-  const fine=worldMapPeriodicNoise(nx,ny,seed+7043,Math.max(23,Math.round(frequency*2.65)));
-  const wave=worldMapPeriodicNoise(nx,ny,seed+7057,Math.max(11,Math.round(frequency*.72)));
+  const broad=worldMapPeriodicFbm(nx,ny,seed+7001+code*31,stage,1.35);
+  const patch=worldMapPeriodicNoise(nx,ny,seed+7013+code*37,Math.max(7,Math.round(frequency*.42)));
+  const detail=worldMapPeriodicNoise(nx,ny,seed+7027+code*41,Math.max(13,Math.round(frequency*1.18)));
+  const fine=worldMapPeriodicNoise(nx,ny,seed+7043+code*43,Math.max(23,Math.round(frequency*2.65)));
+  const wave=worldMapPeriodicNoise(nx,ny,seed+7057+code*47,Math.max(11,Math.round(frequency*.72)));
   let shade=1,green=1,blue=1;
   if(code>=1&&code<=6){
     const density=code===1||code===2?.72:code===5||code===6?.64:.58;
