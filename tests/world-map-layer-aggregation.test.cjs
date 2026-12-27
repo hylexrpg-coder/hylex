@@ -85,7 +85,7 @@ assert(app.includes('drawObliqueSurface(view.texture,b,screenScale)'),'the obliq
 assert(app.includes('const heightScale=72+strength*118;'),'extruded terrain faces must align with the displaced top surface');
 assert(app.includes('projection.strength>.12?.12:.76'),'flat climate overlays must not wash out the oblique terrain material');
 
-assert(app.includes('const heightScale=14+strength*18'),'mountain height must use a restrained physical elevation extrusion');
+assert(app.includes('const heightScale=72+strength*118'),'mountain height must create visible relief consistent with the displaced surface');
 assert(app.includes('const stepX=Math.max(.12,Math.min(3,9/Math.max(.1,screenScale*cellW)))'),'relief mesh must use sub-cell sampling tied to screen-space detail');
 assert(app.includes("worldMapSamplePhysical(grid,'elevation',x/w,y/h)"),'relief mesh must interpolate the physical elevation raster');
 assert(app.includes('const southDrop=Math.max(0,((sw+seValue)-(southNW+southNE))*.5)'),'south-facing relief walls must use neighboring terrain heights');
