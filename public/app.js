@@ -1574,7 +1574,7 @@ function initWorldMapExplorer(root=document){
     ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.lineJoin='round';
     for(let y=yStart;y<yEnd;y+=stepY)for(let x=xStart;x<xEnd;x+=stepX){
       const x1=Math.min(w,x+stepX),y1=Math.min(h,y+stepY);
-      const nw=elev(x,y),ne=elev(x1,y),sw=elev(x,y1),seValue=elev(x1,y1);
+      const nw=elev(x,y),ne=elev(x1,y),sw=elev(x,y1),seValue=elev(x1,y1),southNW=elev(x,y1+stepY),southNE=elev(x1,y1+stepY),eastNE=elev(x1+stepX,y),eastSE=elev(x1+stepX,y1);
       if(Math.max(nw,ne,sw,seValue)<=sea)continue;
       const hNW=height(nw),hNE=height(ne),hSW=height(sw),hSE=height(seValue);
       const slope=worldMapSamplePhysical(grid,'slope',(x+x1)*.5/w,(y+y1)*.5/h)??0;
@@ -1582,21 +1582,21 @@ function initWorldMapExplorer(root=document){
       const mountain=form>=4,alpha=Math.min(.58,.10+strength*.17+slope*.18+(mountain?.12:0));
       // Faces sul e leste são desenhadas como superfícies contínuas,
       // sem pintar quadrados opacos sobre a textura do topo.
-      const southDrop=Math.max(0,((nw+ne)-(sw+seValue))*.5);
+      const southDrop=Math.max(0,((sw+seValue)-(southNW+southNE))*.5);
       if(southDrop>.009){
         ctx.beginPath();
         ctx.moveTo(x*cellW,y1*cellH-hSW);ctx.lineTo(x1*cellW,y1*cellH-hSE);
-        ctx.lineTo(x1*cellW,y1*cellH-height(sea+(seValue-sea)*.22));
-        ctx.lineTo(x*cellW,y1*cellH-height(sea+(sw-sea)*.22));ctx.closePath();
+        ctx.lineTo(x1*cellW,y1*cellH-height(southNE));
+        ctx.lineTo(x*cellW,y1*cellH-height(southNW));ctx.closePath();
         ctx.fillStyle='rgba(22,31,29,'+(alpha*Math.min(1,southDrop*9))+')';ctx.fill();
         ctx.strokeStyle='rgba(18,27,27,'+(alpha*.38)+')';ctx.lineWidth=.35/Math.max(.1,screenScale);ctx.stroke();
       }
-      const eastDrop=Math.max(0,((nw+sw)-(ne+seValue))*.5);
+      const eastDrop=Math.max(0,((ne+seValue)-(eastNE+eastSE))*.5);
       if(eastDrop>.009){
         ctx.beginPath();
         ctx.moveTo(x1*cellW,y*cellH-hNE);ctx.lineTo(x1*cellW,y1*cellH-hSE);
-        ctx.lineTo(x1*cellW,y1*cellH-height(sea+(seValue-sea)*.22));
-        ctx.lineTo(x1*cellW,y*cellH-height(sea+(ne-sea)*.22));ctx.closePath();
+        ctx.lineTo(x1*cellW,y1*cellH-height(eastSE));
+        ctx.lineTo(x1*cellW,y*cellH-height(eastNE));ctx.closePath();
         ctx.fillStyle='rgba(14,26,31,'+(alpha*.82*Math.min(1,eastDrop*9))+')';ctx.fill();
       }
     }
