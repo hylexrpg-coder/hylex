@@ -1269,6 +1269,7 @@ function worldMapHydrologyTexture(grid,elevation,moisture,temperature,nx,ny,seed
   const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44,water=elevation<=sea,depth=Math.max(0,Math.min(1,(sea-elevation)*3.4));
   const broad=worldMapPeriodicFbm(nx,ny,seed+9101,stage,1.25),swell=worldMapPeriodicNoise(nx,ny,seed+9113,Math.max(5,Math.round(frequency*.19))),ripple=worldMapPeriodicNoise(nx,ny,seed+9127,Math.max(13,Math.round(frequency*.78))),grain=worldMapPeriodicNoise(nx,ny,seed+9137,Math.max(27,Math.round(frequency*2.2)));
   const hydrology=worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)||0;
+  const clamp01=value=>Math.max(0,Math.min(1,value));
   const stepX=1/Math.max(1,grid?.width||192),stepY=1/Math.max(1,grid?.height||96);
   // Distância costeira em células físicas: a costa ganha uma faixa gradual
   // em vez de um único pixel binário entre terra e oceano.
