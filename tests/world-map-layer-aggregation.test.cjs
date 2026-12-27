@@ -93,6 +93,9 @@ assert(app.includes('if(eastDrop>.009&&eastNE>sea&&eastSE>sea){'),'east relief w
 assert(app.includes('const volcanic=biome===20;'),'the volcanic barren biome must have its own material family');
 assert(app.includes('blend([255,111,32],fissure*.66);'),'active volcanic biome must render visible orange lava fissures');
 assert(app.includes('blend([255,190,83],ember*.42);'),'active volcanic biome must render glowing hot spots');
+assert(app.includes('const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);'),'volcanic lava channels must form coherent regional patterns');
+assert(app.includes('return finalColor.map((value,index)=>Math.max(0,Math.min(255,Math.round((value*.30+ash[index]*.70)'),'volcanic colors must remain visible after vegetation, geology and hillshade composition');
+
 
 assert(app.includes('const heightScale=72+strength*118;'),'extruded terrain faces must align with the displaced top surface');
 assert(app.includes('projection.strength>.12?.12:.76'),'flat climate overlays must not wash out the oblique terrain material');
