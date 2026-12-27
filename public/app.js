@@ -1269,21 +1269,35 @@ function worldMapHydrologyTexture(grid,elevation,moisture,temperature,nx,ny,seed
   const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44,water=elevation<=sea,depth=Math.max(0,Math.min(1,(sea-elevation)*3.4));
   const broad=worldMapPeriodicFbm(nx,ny,seed+9101,stage,1.25),swell=worldMapPeriodicNoise(nx,ny,seed+9113,Math.max(5,Math.round(frequency*.19))),ripple=worldMapPeriodicNoise(nx,ny,seed+9127,Math.max(13,Math.round(frequency*.78))),grain=worldMapPeriodicNoise(nx,ny,seed+9137,Math.max(27,Math.round(frequency*2.2)));
   const hydrology=worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)||0;
-  if(water){
-    const shelf=Math.max(0,Math.min(1,(sea-elevation)*8)),deep=depth*.22+shelf*.12;
-    const light=1+(broad-.5)*.12+(swell-.5)*.075+(ripple-.5)*.045+(grain-.5)*.025;
-    return{water:true,beach:false,rgb:[Math.round((17+15*(1-depth))*light),Math.round((75+70*(1-depth))*light),Math.round((112+77*(1-depth))*light)],alpha:1,detail:1-deep*.12};
-  }
   const stepX=1/Math.max(1,grid?.width||192),stepY=1/Math.max(1,grid?.height||96);
-  const nearSea=[worldMapSamplePhysical(grid,'elevation',nx-stepX,ny),worldMapSamplePhysical(grid,'elevation',nx+stepX,ny),worldMapSamplePhysical(grid,'elevation',nx,ny-stepY),worldMapSamplePhysical(grid,'elevation',nx,ny+stepY)].some(v=>v!==null&&v<=sea+.012);
-  const beach=nearSea&&elevation<=sea+.065&&slope<.24;
+  // Distância costeira em células físicas: a costa ganha uma faixa gradual
+  // em vez de um único pixel binário entre terra e oceano.
+  let coastDistance=4;
+  for(let radius=1;radius<=3;radius++){
+    let found=false;
+    for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+      if(Math.max(Math.abs(dx),Math.abs(dy))!==radius)continue;
+      const sample=worldMapSamplePhysical(grid,'elevation',nx+dx*stepX,ny+dy*stepY);
+      if(sample!==null&&sample<=sea){found=true;break;}
+    }
+    if(found){coastDistance=radius;break;}
+  }
+  if(water){
+    const shelf=Math.max(0,Math.min(1,(sea-elevation)*8)),nearShore=clamp01((3.5-coastDistance)/3.5);
+    const deep=depth*.22+shelf*.12,light=1+(broad-.5)*.12+(swell-.5)*.075+(ripple-.5)*.045+(grain-.5)*.025;
+    const deepColor=[17+15*(1-depth),75+70*(1-depth),112+77*(1-depth)];
+    const shallowColor=[37,133,151],shoreMix=nearShore*(1-shelf*.55)*.72;
+    return{water:true,beach:false,rgb:deepColor.map((value,index)=>Math.round((value*(1-shoreMix)+shallowColor[index]*shoreMix)*light)),alpha:1,detail:1-deep*.12};
+  }
+  const coastBlend=clamp01((3.5-coastDistance)/3.5)*clamp01((sea+.105-elevation)/.105)*clamp01(1-slope*.72);
+  const beach=coastBlend>.08&&elevation<=sea+.105&&slope<.36;
   if(beach){
     const wetness=moisture??.5,grainTone=(grain-.5)*.1+(swell-.5)*.045;
-    return{water:false,beach:true,rgb:[1.08+grainTone,1.025+grainTone, .91+grainTone],alpha:1,detail:1};
+    return{water:false,beach:true,coastBlend,rgb:[1.08+grainTone,1.025+grainTone,.91+grainTone],alpha:1,detail:1,wetness};
   }
   if(hydrology===1)return{water:false,river:true,beach:false,rgb:[1,1,1],alpha:1,detail:1};
   if(hydrology===2)return{water:false,lake:true,beach:false,rgb:[1,1,1],alpha:1,detail:1};
-  return{water:false,beach:false,rgb:[1,1,1],alpha:1,detail:1};
+  return{water:false,beach:false,coastBlend:0,rgb:[1,1,1],alpha:1,detail:1};
 }
 function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const sampledElevation=worldMapSamplePhysical(grid,'elevation',nx,ny),sampledMoisture=worldMapSamplePhysical(grid,'moisture',nx,ny);
@@ -1383,7 +1397,7 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency);
   const geology=worldMapGeologyTexture(landform,elevation,slope,erosion,temperatureValue,nx,ny,seed,stage,frequency);
   const hydrology=worldMapHydrologyTexture(grid,elevation,moisture,temperatureValue,nx,ny,seed,stage,frequency);
-  if(hydrology.beach){blend([224+(grain-.5)*28,202+(strata-.5)*24,151+(micro-.5)*20],.72);blend([177,157,111],clamp01((.5-patch)*1.4)*.16);}
+  if(hydrology.beach){blend([224+(grain-.5)*28,202+(strata-.5)*24,151+(micro-.5)*20],hydrology.coastBlend*.72);blend([177,157,111],hydrology.coastBlend*clamp01((.5-patch)*1.4)*.22);}
   if(hydrology.lake)blend([42,116,157],.78);
   if(hydrology.river)blend([48,126,169],.72);
   if(hydrology.water)return hydrology.rgb.map(value=>Math.max(0,Math.min(255,Math.round(value*(.96+(grain-.5)*.12)*hydrology.detail))));
