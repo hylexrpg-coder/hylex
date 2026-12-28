@@ -29,7 +29,7 @@ assert(app.includes('const pixelScale=[1.12,1.08,1.04,1,.94,.88,.82,.76][stage]'
 assert(app.includes("erosion:decode('erosion')"),'terrain renderer must decode the physical erosion raster');
 assert(app.includes("const temperature=sampleByte('temperature',null),slope=sampleByte('slope',0),erosion=sampleByte('erosion',0);"),'terrain material engine must sample physical erosion data');
 assert(app.includes('const erosionWear=Math.max(0,Math.min(1,(erosion-.24)*1.85))'),'erosion must visibly alter exposed soil and surface relief');
-assert(app.includes('const micro=worldMapPeriodicNoise(nx,ny,seed+4177+code*23,Math.max(25,Math.round(frequency*1.55)))'),'material engine must generate deterministic fine surface grain');
+assert(app.includes('const noiseSamples=[')&&app.includes('seed+4177+biome*23'),'material engine must generate deterministic shared surface-grain samples');
 assert(app.includes('function drawPersistentTerritoryBoundaries('),'administrative boundaries must be a dedicated persistent map layer');
 assert(app.includes('worldMapBuildBiomeRaster(physicalTerrain)'),'biomes must render from the global ecological raster');
 assert(app.includes('worldMapBuildHydrologyRaster(physicalTerrain)'),'rivers and lakes must render as water surfaces');
@@ -162,7 +162,7 @@ assert(!app.includes('function drawObliqueSurface(')&&!app.includes('function dr
 assert(!app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)')&&!app.includes('drawObliqueRelief(screenScale)'),'oblique zoom must render the shaded 2D texture directly');
 assert(app.includes('ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560)'),'the 2D texture must remain the sole terrain surface during tilt');
 assert(app.includes('const mineralGrain=(micro-.5)*.075+(grain-.5)*.045'),'terrain material variation must remain balanced for readable relief');
-assert(app.includes('Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001)))'),'procedural texture frequency must track visible screen detail at each zoom');
+assert(app.includes('Math.min(Math.floor(tex.width*.42),Math.max([64,110,180,280,420,600,820,1100][stage]'),'procedural texture frequency must be clamped to real output resolution to avoid aliasing');
 
 assert(app.includes('const pixelBudget=[180000,220000,280000,340000,420000,500000,560000,620000][stage]'),'texture resolution budget must scale gradually with zoom instead of allocating millions of pixels');
 assert(app.includes('const precision=stage<3?3:4'),'world overview texture cache must tolerate small pan changes and avoid unnecessary full rebuilds');
