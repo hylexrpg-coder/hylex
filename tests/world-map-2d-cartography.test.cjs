@@ -9,13 +9,13 @@ assert.ok(app.includes('preview.width=Math.min(128,tex.width);preview.height=Mat
 assert.ok(app.includes("ctx.imageSmoothingEnabled=false;ctx.imageSmoothingQuality='low';ctx.drawImage(view.texture"), 'terrain texture must use crisp pixel sampling at every zoom level');
 assert.ok(!app.includes('ctx.imageSmoothingEnabled=view.textureStage>=3'), 'high zoom must not re-enable blur on the pixel-art terrain');
 
-assert.ok(app.includes("worldMapSamplePhysical(physicalTerrain,'elevation'"), 'terrain shading must use physical elevation');
-assert.ok(app.includes("worldMapSamplePhysical(physicalTerrain,'moisture'"), 'biome palette must use physical moisture');
-assert.ok(app.includes("worldMapSamplePhysicalNearest(physicalTerrain,'biome'"), 'biome texture must use discrete physical biome IDs');
-assert.ok(app.includes('worldMapBiomeColor(biomeCode)'), 'terrain texture must use the generated biome palette');
-assert.ok(app.includes("worldMapSamplePhysical(physicalTerrain,'slope'"), 'terrain texture must use the physical slope raster');
-assert.ok(app.includes('ridgeDetail=worldMapFbm'), 'terrain texture must retain deterministic ridge detail');
-assert.ok(app.includes('const shade=Math.max(.7,Math.min(1.24,.99-slope*.24'), 'terrain shading must use physical slope and deterministic detail');
+assert.ok(app.includes("worldMapSamplePhysical(grid,'elevation'"), 'terrain shading must use physical elevation');
+assert.ok(app.includes("sampleByte('moisture',.5)"), 'biome palette must use physical moisture');
+assert.ok(app.includes("worldMapSamplePhysicalNearest(grid,'biome'"), 'biome texture must use discrete physical biome IDs');
+assert.ok(app.includes('function worldMapBiomeColor(code)'), 'terrain texture must expose the generated biome palette');
+assert.ok(app.includes("slope=sampleByte('slope',0)"), 'terrain texture must use the physical slope raster');
+assert.ok(app.includes('const ridge=worldMapPeriodicFbm(nx,ny,seed+18047,stage,3.2+stage*.62)'), 'terrain detail must retain deterministic multi-frequency ridge structure');
+assert.ok(app.includes('const shade=Math.max(.46,Math.min(1.58,materialShade-concavity*.17+convexity*.12+textureBump*.65'), 'terrain shading must combine material, relief and directional lighting');
 assert.ok(app.includes('const pixelScale=[1.12,1.08,1.04,1,.94,.88,.82,.76][stage]'), 'texture resolution must increase progressively with zoom');
 assert.ok(app.includes('ctx.imageSmoothingEnabled=false'), 'pixel-art texture must preserve crisp pixel edges');
 assert.ok(app.includes('function draw2D('), 'the 2D map renderer must remain available');
@@ -88,8 +88,8 @@ const currentScenario = latitude => {
 const currentSamples=[-89,-60,-30,0,30,60,89].map(currentScenario);
 assert.ok(currentSamples.every(value=>Number.isInteger(value.direction)&&value.direction>=0&&value.direction<=255&&Number.isInteger(value.strength)&&value.strength>=0&&value.strength<=255), 'controlled ocean-current samples must remain in the encoded byte range');
 assert.match(serverGenerator, /compact:\[128,64\],standard:\[192,96\],vast:\[256,128\]/, 'all three density presets must retain their expected climate grid dimensions');
-assert.ok(app.includes("showPopulations:false,showBiomes:true,showCultures:false,showRegions:true,showSpecialRegions:false"), 'dense overlays must start hidden while core map layers remain available');
-assert.ok(app.includes('data-world-biome-toggle')&&app.includes('data-world-culture-toggle')&&app.includes('data-world-region-toggle'), '2D map must expose independent biome, culture, and territory controls');
+assert.ok(app.includes("showPopulations:false,showBiomes:false,showCultures:false,showRegions:false,showSpecialRegions:false"), 'dense overlays must start hidden until explicitly selected');
+assert.ok(app.includes('data-world-map-layer')&&app.includes('data-world-climate-layer'), '2D map must expose independent cartographic and climate layer selectors');
 assert.ok(app.includes('pop.id===view.selectedPopulationId?Math.max(7,Math.min(100,pop.radius*1000)):0'), 'selected population influence radius must remain visible');
 assert.ok(app.includes('ctx.imageSmoothingEnabled=false'), 'pixel texture must render with crisp nearest-neighbor scaling');
 assert.ok(app.includes('worldGeoContract.splitNormalizedLine(points)')&&app.includes('worldMapTraceLine(ctx,river.points)'), '2D rivers must respect the antimeridian');
