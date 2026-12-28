@@ -82,11 +82,11 @@ assert(app.includes('const angle=(amount*amount*(3-2*amount))*Math.PI*.34'),'obl
 assert(app.includes('Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001))'),'material texture frequency must increase with zoom in both map dimensions');
 assert(app.includes("landMask=decode('landMask')"),'renderer must decode the authoritative land mask');
 assert(worker.includes('landMask:encode(rotateMask)'),'generator must export the final seam-rotated land mask');
-assert(app.includes('const volcanic=biome===20;'),'the volcanic barren biome must have its own material family');
-assert(app.includes('const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);'),'active volcanic biome must render coherent lava fissures');
-assert(app.includes('hot=[255,153,55]'),'active volcanic biome must render hot glowing details');
-assert(app.includes('const calderaRim=clamp01((.035-Math.abs(calderaField-.62))*28)'),'volcanic material must render caldera rims');
-assert(app.includes('const branch=clamp01((.31-Math.abs(worldMapPeriodicFbm(nx,ny,seed+30237,stage,18.2)-.5))*8)*fissure;'),'lava fissures must include fine branching channels');
+assert(app.includes('const volcanic=code===20,mountain=form>=4||elevation>.72;'),'the volcanic barren biome must have its own material family');
+assert(app.includes('const fissureField=worldMapPeriodicNoise(nx,ny,seed+4253'),'active volcanic biome must render coherent lava fissures');
+assert(app.includes('worldMapMixMaterial(color,[255,144,48]'),'active volcanic biome must render hot glowing details');
+assert(app.includes('const fissureBranch=worldMapPeriodicNoise(nx,ny,seed+4261'),'volcanic material must render secondary branching fissures');
+assert(app.includes('const branch=clamp01((.055-Math.abs(fissureBranch-.5))*17)*fissure;'),'lava fissures must include fine branching channels');
 assert(worker.includes('function worldV8ClassifyBiome(temp,moist,rain,elev,slope,landform,season,climate,noise,tectonicBoundary=0,tectonicUplift=0)'),'volcanic biome classification must accept physical tectonic inputs');
 assert(worker.includes('if(tectonicBoundary>.14&&tectonicUplift>.065&&elev>.49&&landform>=1)return 20;'),'volcanic biomes must follow convergent uplift on elevated land');
 assert(worker.includes('if(counts[20]>=4&&own!==20&&counts[own]<=3)next[i]=20;'),'volcanic belts must retain contiguous edges during biome smoothing');
@@ -94,8 +94,8 @@ assert(worker.includes('plateBoundaries=decode(physical.plateBoundaries),uplift=
 assert(worker.includes('climate,noise,plateBoundaries[i]/255,uplift[i]/255)'),'biome classifier must receive tectonic data for each cell');
 assert(worker.includes("||current[i]===20)continue;"),'volcanic regions must survive biome raster smoothing');
 
-assert(app.includes('const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);'),'volcanic lava channels must form coherent regional patterns');
-assert(app.includes('const basalt=[Math.round(27+ashNoise*24),Math.round(25+ashNoise*22),Math.round(26+ashNoise*20)]'),'volcanic basalt material must remain visible after terrain shading');
+assert(app.includes('const fissure=clamp01((.085-Math.abs(fissureField-.5))*15)*clamp01((.77-ash)*2.8);'),'volcanic lava channels must form coherent regional patterns');
+assert(app.includes('color=[Math.round(27+ash*24),Math.round(25+ash*21),Math.round(26+ash*20)]'),'volcanic basalt material must remain visible after terrain shading');
 
 
 assert(app.includes('projection.strength>.12?.12:.76'),'flat climate overlays must not wash out the oblique terrain material');
