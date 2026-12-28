@@ -3,6 +3,12 @@ const assert = require('node:assert/strict');
 const app = fs.readFileSync('public/app.js', 'utf8');
 const css = fs.readFileSync('public/styles.css', 'utf8');
 assert.ok(app.includes('function ensureTexture()'), '2D map must build its terrain texture progressively');
+assert.ok(app.includes('const pixelBudget=[1400000,1600000,1800000,2000000,2200000,2400000,2600000,2800000][stage]'), 'texture budget must scale progressively to preserve detail at every zoom level');
+assert.ok(app.includes('2200/desiredWidth,1400/desiredHeight'), 'texture dimensions must support higher-resolution displays without unbounded canvas allocation');
+assert.ok(app.includes('preview.width=Math.min(128,tex.width);preview.height=Math.min(72,tex.height)'), 'the interim texture preview must not be limited to a tiny 48x27 image');
+assert.ok(app.includes("ctx.imageSmoothingEnabled=false;ctx.imageSmoothingQuality='low';ctx.drawImage(view.texture"), 'terrain texture must use crisp pixel sampling at every zoom level');
+assert.ok(!app.includes('ctx.imageSmoothingEnabled=view.textureStage>=3'), 'high zoom must not re-enable blur on the pixel-art terrain');
+
 assert.ok(app.includes("worldMapSamplePhysical(physicalTerrain,'elevation'"), 'terrain shading must use physical elevation');
 assert.ok(app.includes("worldMapSamplePhysical(physicalTerrain,'moisture'"), 'biome palette must use physical moisture');
 assert.ok(app.includes("worldMapSamplePhysicalNearest(physicalTerrain,'biome'"), 'biome texture must use discrete physical biome IDs');
