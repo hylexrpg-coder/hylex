@@ -152,4 +152,13 @@ assert(!app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenS
 assert(app.includes('ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560)'),'the 2D texture must remain the sole terrain surface during tilt');
 assert(app.includes('const materialVariation=(broad-.5)*.085+(medium-.5)*.075+(grain-.5)*.13+(pixel-.5)*.12+(micro-.5)*.11'),'terrain texture must emphasize visible fine-grain and microdetail');
 assert(app.includes('Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001)))'),'procedural texture frequency must track visible screen detail at each zoom');
+
+assert(app.includes('const pixelBudget=[360000,420000,480000,540000,620000,700000,780000,900000][stage]'),'texture resolution budget must scale gradually with zoom instead of allocating millions of pixels');
+assert(app.includes('const precision=stage<3?3:4'),'world overview texture cache must tolerate small pan changes and avoid unnecessary full rebuilds');
+assert(app.includes('while(cursor<totalPixels&&processed<9000&&(processed===0||performance.now()-frameStart<5))'),'texture work must be split into bounded pixel chunks, not full rows');
+assert(app.includes('preview.width=Math.min(128,tex.width)'),'initial texture preview must be lightweight');
+assert(app.includes('const lightAltitude=34*Math.PI/180,lightAzimuth=315*Math.PI/180'),'terrain relief must use a dominant directional light');
+assert(app.includes('const ambient=.34,oppositeFill='),'directional hillshade must retain ambient fill without flattening the relief');
+assert(!app.includes('lightAzimuths=[225,270,315,360]'),'four equal lights must not wash out the world-scale relief');
+
 console.log('world-map-layer-aggregation: world overview receives all generated layers.');
