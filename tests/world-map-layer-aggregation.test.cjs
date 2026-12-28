@@ -142,7 +142,7 @@ assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,
 assert(app.includes('const mountainMask=volcanic?Math.max(.42,landform===5?1:0'),'mountain and volcanic materials must be driven by physical geomorphology and elevation');
 assert(app.includes('const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72)'),'forest biomes must render clustered canopy and clearing patterns');
 assert(app.includes('const dune=clamp01((patch-.38)*2.0+(strata-.5)*.65)'),'desert biomes must render dune and sediment variation');
-assert(app.includes('const lightAzimuths=[225,270,315,360]'),'terrain must use four-direction multidirectional hillshade');
+assert(app.includes('lightAzimuths=[225,270,315,360]'),'terrain must use four-direction multidirectional hillshade');
 assert(app.includes('const normalX=-gradientX*4.2,normalY=-gradientY*4.2,normalZ=1'),'surface normals must derive from the physical elevation raster');
 assert(app.includes('illumination/=lightAzimuths.length'),'multidirectional lighting must combine every light direction');
 assert(app.includes('const concavity=clamp01((localMean-elevation)'),'valleys must receive subtle ambient-occlusion shading');
