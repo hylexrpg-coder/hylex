@@ -74,29 +74,9 @@ assert(app.includes('function worldMapTerrainTextureColor(')&&app.includes('cons
 assert(app.includes('function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){'),'zoom must generate new geographic relief detail from the physical terrain');
 assert(app.includes('function obliqueProjection(zoom=view.zoom){'),'map tilt must be driven progressively by zoom');
 assert(app.includes('const angle=(amount*amount*(3-2*amount))*Math.PI*.34'),'oblique camera angle must transition smoothly rather than snap');
-assert(app.includes('function drawObliqueRelief(screenScale=1){'),'the 2.5D renderer must build visible elevation faces from physical terrain');
-assert(app.includes('function drawObliqueSurface(texture,bounds,screenScale=1){'),'oblique view must texture-map the terrain surface onto a displaced mesh');
-assert(app.includes('const heightScale=72+strength*118'),'oblique mesh must show substantial elevation rather than a flat shear');
-assert(app.includes('const columns=Math.max(24,Math.min(160,Math.ceil(spanX*1000*screenScale/9)))'),'oblique mesh density must track screen resolution instead of stretching a coarse grid');
-assert(app.includes('const rows=Math.max(16,Math.min(96,Math.ceil(spanY*560*screenScale/9)))'),'oblique mesh vertical density must track screen resolution');
-assert(app.includes('const screenReliefFrequency=Math.max(48,Math.round(88/Math.max(spanX,.001)))'),'oblique microrelief frequency must scale with the visible geographic area');
-assert(app.includes('const fineRelief=worldMapPeriodicNoise(nx,ny,seed+27211,screenReliefFrequency);'),'oblique terrain must add deterministic fine-scale height variation');
 assert(app.includes('Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001))'),'material texture frequency must increase with zoom in both map dimensions');
-assert(app.includes('const raised=Math.max(0,elevation-sea+micro)*heightScale'),'terrain vertices must include physical elevation and deterministic microrelief');
-assert(app.includes('ctx.transform(mA,mB,mC,mD,mE,mF);ctx.imageSmoothingEnabled=true;ctx.drawImage(texture,0,0)'),'the existing procedural texture must be warped across the displaced terrain mesh');
-assert(app.includes('const gradX=((ne.elevation+se.elevation)-(nw.elevation+sw.elevation))*.5,gradY=((sw.elevation+se.elevation)-(nw.elevation+ne.elevation))*.5;'),'surface lighting must respond to the terrain gradient');
-assert(app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)'),'the oblique terrain mesh must replace the flat texture image when tilted');
-assert(app.includes('const drawLandTriangle=(a,b,c,shade)=>{'),'oblique surface triangles must be clipped against the physical sea level');
-assert(app.includes('inside=current.land===true,previousInside=previous.land===true'),'coastline mesh clipping must use the generator land mask');
 assert(app.includes("landMask=decode('landMask')"),'renderer must decode the authoritative land mask');
-assert(app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)'),'raised texture mesh must render outside the flat coastline clip');
-assert(app.includes('land(x,y1+stepY)&&land(x1,y1+stepY)'),'relief faces must validate the authoritative land mask');
-assert(app.includes('const coastSouth=land(x,y1)&&!land(x,y1+stepY)'),'south-facing coastline walls must only follow true land-to-ocean boundaries');
-assert(app.includes('const coastEast=land(x1,y)&&!land(x1+stepX,y)'),'east-facing coastline walls must only follow true land-to-ocean boundaries');
-assert(app.includes("ctx.fillStyle='rgba(19,31,34,'"),'coastline faces must use a dedicated shaded side material');
 assert(worker.includes('landMask:encode(rotateMask)'),'generator must export the final seam-rotated land mask');
-assert(app.includes('if(southDrop>.009&&land(x,y1+stepY)&&land(x1,y1+stepY)){'),'south relief walls must not extrude into ocean cells');
-assert(app.includes('if(eastDrop>.009&&land(x1+stepX,y)&&land(x1+stepX,y1)){'),'east relief walls must not extrude into ocean cells');
 assert(app.includes('const volcanic=biome===20;'),'the volcanic barren biome must have its own material family');
 assert(app.includes('const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,stage,11.5);'),'active volcanic biome must render coherent lava fissures');
 assert(app.includes('hot=[255,153,55]'),'active volcanic biome must render hot glowing details');
@@ -113,16 +93,9 @@ assert(app.includes('const lavaChannels=worldMapPeriodicFbm(nx,ny,seed+30217,sta
 assert(app.includes('const basalt=[Math.round(27+ashNoise*24),Math.round(25+ashNoise*22),Math.round(26+ashNoise*20)]'),'volcanic basalt material must remain visible after terrain shading');
 
 
-assert(app.includes('const heightScale=72+strength*118;'),'extruded terrain faces must align with the displaced top surface');
 assert(app.includes('projection.strength>.12?.12:.76'),'flat climate overlays must not wash out the oblique terrain material');
 
-assert(app.includes('const heightScale=72+strength*118'),'mountain height must create visible relief consistent with the displaced surface');
-assert(app.includes('const stepX=Math.max(.12,Math.min(3,9/Math.max(.1,screenScale*cellW)))'),'relief mesh must use sub-cell sampling tied to screen-space detail');
-assert(app.includes("worldMapSamplePhysical(grid,'elevation',x/w,y/h)"),'relief mesh must interpolate the physical elevation raster');
-assert(app.includes('const southDrop=Math.max(0,((sw+seValue)-(southNW+southNE))*.5)'),'south-facing relief walls must use neighboring terrain heights');
-assert(app.includes('const eastDrop=Math.max(0,((ne+seValue)-(eastNE+eastSE))*.5)'),'east-facing relief walls must use neighboring terrain heights');
 assert(!app.includes('const stride=view.zoom<4?3:view.zoom<7?2:1'),'relief mesh must not extrude coarse whole raster cells');
-assert(app.includes('drawObliqueRelief(screenScale);'),'oblique terrain must be composited into the existing 2D map');
 assert(app.includes('ctx.transform(1,0,0,projection.cosine,0,projection.offset)'),'cartographic overlays must share the oblique projection');
 
 
@@ -169,7 +142,14 @@ assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,
 assert(app.includes('const mountainMask=volcanic?Math.max(.42,landform===5?1:0'),'mountain and volcanic materials must be driven by physical geomorphology and elevation');
 assert(app.includes('const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72)'),'forest biomes must render clustered canopy and clearing patterns');
 assert(app.includes('const dune=clamp01((patch-.38)*2.0+(strata-.5)*.65)'),'desert biomes must render dune and sediment variation');
-assert(app.includes('const light=(west-east)*8.5+(north-south)*7.0'),'terrain materials must use directional physical elevation hillshade');
+assert(app.includes('const lightAzimuths=[225,270,315,360]'),'terrain must use four-direction multidirectional hillshade');
+assert(app.includes('const normalX=-gradientX*4.2,normalY=-gradientY*4.2,normalZ=1'),'surface normals must derive from the physical elevation raster');
+assert(app.includes('illumination/=lightAzimuths.length'),'multidirectional lighting must combine every light direction');
+assert(app.includes('const concavity=clamp01((localMean-elevation)'),'valleys must receive subtle ambient-occlusion shading');
+assert(app.includes('const convexity=clamp01((elevation-localMean)'),'ridges must receive subtle highlight shading');
+assert(!app.includes('function drawObliqueSurface(')&&!app.includes('function drawObliqueRelief('),'2.5D renderer must not create displaced meshes or extruded walls');
+assert(!app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)')&&!app.includes('drawObliqueRelief(screenScale)'),'oblique zoom must render the shaded 2D texture directly');
+assert(app.includes('ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560)'),'the 2D texture must remain the sole terrain surface during tilt');
 assert(app.includes('const materialVariation=(broad-.5)*.11+(medium-.5)*.10+(grain-.5)*.18+(pixel-.5)*.17+(micro-.5)*.16'),'terrain texture must emphasize visible fine-grain and microdetail');
 assert(app.includes('Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001)))'),'procedural texture frequency must track visible screen detail at each zoom');
 console.log('world-map-layer-aggregation: world overview receives all generated layers.');
