@@ -1613,7 +1613,7 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
   function draw2D(){
     const d=view.dpr;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,view.width,view.height);const t=mapTransform(),screenScale=Math.max(.1,t.scale);ctx.setTransform(d*t.scale,0,0,d*t.scale,d*t.left,d*t.top);const projection=obliqueProjection();ctx.transform(1,0,0,projection.cosine,0,projection.offset);drawOcean(ctx);const climate=climateRaster();if(climate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(climate,0,0,1000,560);ctx.restore();}drawOceanDivisions(ctx,screenScale,view.activeLayer==='oceans');
     drawFallbackLand(ctx,screenScale);
-    if(view.texture&&view.textureBounds){const b=view.textureBounds;ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.imageSmoothingEnabled=view.textureStage>=3;ctx.imageSmoothingQuality='high';ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);ctx.restore();}
+    if(view.texture&&view.textureBounds){const b=view.textureBounds;ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.imageSmoothingEnabled=false;ctx.imageSmoothingQuality='low';ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);ctx.restore();}
     ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');
     if(view.zoom>=2.35&&view.detail.terrainContours?.length){ctx.save();ctx.lineCap='round';ctx.beginPath();for(const line of view.detail.terrainContours){if(line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(42,57,43,.34)';ctx.lineWidth=.58/screenScale;ctx.stroke();ctx.beginPath();for(const line of view.detail.terrainContours){if(!line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(238,222,177,.48)';ctx.lineWidth=.92/screenScale;ctx.stroke();ctx.restore();}
     const landClimate=climateRaster();if(landClimate){ctx.save();ctx.globalAlpha=projection.strength>.12?.12:.76;ctx.drawImage(landClimate,0,0,1000,560);ctx.restore();}
@@ -1679,8 +1679,8 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     const job=++view.textureJob;view.textureKey=key;view.textureStage=stage;view.buildingStage=stage;
     const pixelScale=[1.12,1.08,1.04,1,.94,.88,.82,.76][stage];
     const desiredWidth=Math.max(180,Math.round(view.width*dpr*1.02/pixelScale)),desiredHeight=Math.max(100,Math.round(view.height*dpr*1.02/pixelScale));
-    const pixelBudget=[180000,220000,280000,340000,420000,500000,560000,620000][stage];
-    const resolutionScale=Math.min(1,1440/desiredWidth,900/desiredHeight,Math.sqrt(pixelBudget/(desiredWidth*desiredHeight)));
+    const pixelBudget=[1400000,1600000,1800000,2000000,2200000,2400000,2600000,2800000][stage];
+    const resolutionScale=Math.min(1,2200/desiredWidth,1400/desiredHeight,Math.sqrt(pixelBudget/(desiredWidth*desiredHeight)));
     const tex=document.createElement('canvas');
     tex.width=Math.max(180,Math.floor(desiredWidth*resolutionScale));
     tex.height=Math.max(100,Math.floor(desiredHeight*resolutionScale));
@@ -1691,7 +1691,7 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     drawCoastPath(mctx,coasts);mctx.fillStyle='#fff';mctx.fill('nonzero');mctx.restore();
     const maskData=mctx.getImageData(0,0,mask.width,mask.height).data,tctx=tex.getContext('2d'),image=tctx.createImageData(tex.width,tex.height),seed=worldSeedNumber(config.seed);
     let cursor=0,lastProgress=0;const totalPixels=tex.width*tex.height;const frequency=Math.max(16,Math.min(Math.floor(tex.width*.42),Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001)))));
-    const preview=document.createElement('canvas');preview.width=Math.min(48,tex.width);preview.height=Math.min(27,tex.height);
+    const preview=document.createElement('canvas');preview.width=Math.min(128,tex.width);preview.height=Math.min(72,tex.height);
     const previewContext=preview.getContext('2d'),previewImage=previewContext.createImageData(preview.width,preview.height);
     for(let y=0;y<preview.height;y++)for(let x=0;x<preview.width;x++){
       const sx=Math.min(mask.width-1,Math.floor((x+.5)/preview.width*mask.width)),sy=Math.min(mask.height-1,Math.floor((y+.5)/preview.height*mask.height)),source=(sy*mask.width+sx)*4;
