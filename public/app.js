@@ -1428,14 +1428,27 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
     const snow=cold?clamp01((elevation-.69)*3.6+(landform===5?.28:0)):0;
     if(snow>0)blend([231,235,230],snow*.82);
   }
-  // Hillshade direcional: usa o heightfield real e também a inclinação
-  // quantizada para manter leitura mesmo em células com gradiente discreto.
-  const light=(west-east)*8.5+(north-south)*7.0;
-  const aspectShade=clamp01(.5+light*.9)-.5;
-  const slopeRelief=(slope-.12)*.34;
-  const erosionDetail=clamp01((erosion-.28)*1.65)*clamp01(slope*1.45);
-  const materialVariation=(broad-.5)*.11+(medium-.5)*.10+(grain-.5)*.18+(pixel-.5)*.17+(micro-.5)*.16;
-  const shade=Math.max(.48,Math.min(1.58,1+aspectShade*.72+slopeRelief+materialVariation-erosionDetail*.16));
+  // Multidirectional hillshade: a altitude permanece no raster 2D.
+  const gradientX=(east-west)*Math.max(1,grid?.width||192)*.5;
+  const gradientY=(south-north)*Math.max(1,grid?.height||96)*.5;
+  const normalX=-gradientX*4.2,normalY=-gradientY*4.2,normalZ=1;
+  const normalLength=Math.hypot(normalX,normalY,normalZ)||1;
+  const nxNormal=normalX/normalLength,nyNormal=normalY/normalLength,nzNormal=normalZ/normalLength;
+  const lightAltitude=38*Math.PI/180,lightAzimuths=[225,270,315,360];
+  let illumination=0;
+  for(const azimuth of lightAzimuths){
+    const az=azimuth*Math.PI/180;
+    const lx=Math.sin(az)*Math.cos(lightAltitude),ly=-Math.cos(az)*Math.cos(lightAltitude),lz=Math.sin(lightAltitude);
+    illumination+=Math.max(0,nxNormal*lx+nyNormal*ly+nzNormal*lz);
+  }
+  illumination/=lightAzimuths.length;
+  const localMean=(west+east+north+south)*.25;
+  const concavity=clamp01((localMean-elevation)*Math.max(1,grid?.width||192)*.34);
+  const convexity=clamp01((elevation-localMean)*Math.max(1,grid?.width||192)*.28);
+  const slopeRelief=clamp01(slope*1.35);
+  const erosionDetail=clamp01((erosion-.28)*1.65)*slopeRelief;
+  const materialVariation=(broad-.5)*.085+(medium-.5)*.075+(grain-.5)*.13+(pixel-.5)*.12+(micro-.5)*.11;
+  const shade=Math.max(.62,Math.min(1.42,.78+illumination*.58+slopeRelief*.055-concavity*.19+convexity*.075-erosionDetail*.11+materialVariation));
   color=color.map(value=>Math.max(0,Math.min(255,Math.round(value*shade))));
   const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency);
   const geology=worldMapGeologyTexture(landform,elevation,slope,erosion,temperatureValue,nx,ny,seed,stage,frequency);
@@ -1574,149 +1587,7 @@ function initWorldMapExplorer(root=document){
   function drawOcean(target){const g=target.createLinearGradient(0,0,1000,560);g.addColorStop(0,'#06192b');g.addColorStop(.52,'#0d2a3a');g.addColorStop(1,'#061424');target.fillStyle=g;target.fillRect(0,0,1000,560);}
   function drawOceanDivisions(target,screenScale,active=false){const physical=config.physical||{},borders=physical.oceanBorders||[];if(!borders.length)return;const scale=Math.max(.1,screenScale);target.save();target.beginPath();for(const edge of borders){if(!edge?.a||!edge?.b)continue;target.moveTo(edge.a.x*1000,edge.a.y*560);target.lineTo(edge.b.x*1000,edge.b.y*560);}target.lineWidth=(active?1.15:.52)/scale;target.strokeStyle=active?'rgba(170,210,218,.74)':'rgba(137,184,197,.25)';target.setLineDash(active?[6/scale,4/scale]:[3/scale,5/scale]);target.stroke();target.setLineDash([]);if(active&&view.zoom>=.95){for(const region of physical.oceanRegions||[]){if(!region.center)continue;const x=region.center.x*1000,y=region.center.y*560;target.font='bold '+(12/scale)+'px system-ui';target.textAlign='center';target.lineWidth=3/scale;target.strokeStyle='rgba(3,16,27,.92)';target.fillStyle=region.type==='ocean'?'rgba(184,218,224,.94)':'rgba(205,196,225,.92)';target.strokeText(region.name,x,y);target.fillText(region.name,x,y);}}target.restore();}
   function drawFallbackLand(target,screenScale=1){drawCoastPath(target,coasts);target.fillStyle='#718b65';target.fill();target.strokeStyle='#d7d7b7';target.lineWidth=1.35/Math.max(.1,screenScale);target.stroke();}
-  function drawObliqueSurface(texture,bounds,screenScale=1){
-    if(!texture||!physicalTerrain?.elevation||!bounds)return false;
-    const grid=physicalTerrain,w=grid.width,h=grid.height,sea=grid.seaLevel||.44,projection=obliqueProjection(),strength=projection.strength;
-    if(strength<.035)return false;
-    const spanX=Math.max(.0001,bounds.w),spanY=Math.max(.0001,bounds.h);
-    const columns=Math.max(24,Math.min(160,Math.ceil(spanX*1000*screenScale/9)));
-    const rows=Math.max(16,Math.min(96,Math.ceil(spanY*560*screenScale/9)));
-    const heightScale=72+strength*118,seed=worldSeedNumber(config.seed);
-    const vertices=new Array((columns+1)*(rows+1));
-    const at=(x,y)=>vertices[y*(columns+1)+x];
-    for(let y=0;y<=rows;y++)for(let x=0;x<=columns;x++){
-      const nx=bounds.x+spanX*x/columns,ny=bounds.y+spanY*y/rows;
-      const elevation=worldMapSamplePhysical(grid,'elevation',nx,ny)??sea;
-      const slope=worldMapSamplePhysical(grid,'slope',nx,ny)??0;
-      const form=worldMapSamplePhysicalNearest(grid,'landform',nx,ny)||0;
-      const mountain=form>=4?1:form===3?.45:0;
-      const broad=worldMapPeriodicFbm(nx,ny,seed+27181,4,2.8);
-      const ridge=worldMapPeriodicFbm(nx,ny,seed+27199,5,7.2);
-      const screenReliefFrequency=Math.max(48,Math.round(88/Math.max(spanX,.001)));
-      const fineRelief=worldMapPeriodicNoise(nx,ny,seed+27211,screenReliefFrequency);
-      const fractureRelief=worldMapPeriodicNoise(nx,ny,seed+27227,Math.max(96,Math.round(screenReliefFrequency*2.1)));
-      const micro=(broad-.5)*(.0025+slope*.006+mountain*.009)+(ridge-.5)*(.0015+slope*.004)+(fineRelief-.5)*(.0012+slope*.0035+mountain*.004)+(fractureRelief-.5)*(.00045+slope*.0012);
-      const raised=Math.max(0,elevation-sea+micro)*heightScale;
-      const land=grid.landMask?.length===w*h?worldMapSamplePhysicalNearest(grid,'landMask',nx,ny)>0:elevation>sea;vertices[y*(columns+1)+x]={x:nx*1000,y:ny*560-(land?raised:0),elevation,slope,form,nx,ny,land};
-    }
-    const drawTriangle=(a,b,c,sa,sb,sc,shade)=>{
-      const det=sa.x*(sb.y-sc.y)+sb.x*(sc.y-sa.y)+sc.x*(sa.y-sb.y);
-      if(Math.abs(det)<1e-8)return;
-      const affine=(v1,v2,v3)=>[
-        (v1*(sb.y-sc.y)+v2*(sc.y-sa.y)+v3*(sa.y-sb.y))/det,
-        (v1*(sc.x-sb.x)+v2*(sa.x-sc.x)+v3*(sb.x-sa.x))/det,
-        (v1*(sb.y-sc.y)+v2*(sc.y-sa.y)+v3*(sa.y-sb.y))/det,
-        (v1*(sc.x-sb.x)+v2*(sa.x-sc.x)+v3*(sb.x-sa.x))/det,
-        (v1*(sb.x*sc.y-sc.x*sb.y)+v2*(sc.x*sa.y-sa.x*sc.y)+v3*(sa.x*sb.y-sb.x*sa.y))/det,
-        (v1*(sb.y*sc.x-sc.y*sb.x)+v2*(sc.y*sa.x-sa.y*sc.x)+v3*(sa.y*sb.x-sb.y*sa.x))/det
-      ];
-      const [mA,mB,mC,mD,mE,mF]=[
-        affine(a.x,b.x,c.x)[0],affine(a.y,b.y,c.y)[0],
-        affine(a.x,b.x,c.x)[1],affine(a.y,b.y,c.y)[1],
-        affine(a.x,b.x,c.x)[4],affine(a.y,b.y,c.y)[4]
-      ];
-      ctx.save();ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();ctx.clip();
-      const baseTransform=ctx.getTransform();ctx.transform(mA,mB,mC,mD,mE,mF);ctx.imageSmoothingEnabled=true;ctx.drawImage(texture,0,0);
-      if(shade!==0){ctx.setTransform(baseTransform);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();ctx.fillStyle=shade>0?'rgba(255,239,195,'+Math.min(.25,shade)+')':'rgba(13,22,29,'+Math.min(.34,-shade)+')';ctx.fill();}
-      ctx.restore();
-    };
-    const source=(v)=>({x:(v.nx-bounds.x)/spanX*texture.width,y:(v.ny-bounds.y)/spanY*texture.height});
-    const drawLandTriangle=(a,b,c,shade)=>{
-      const input=[a,b,c],polygon=[];
-      for(let i=0;i<input.length;i++){
-        const current=input[i],previous=input[(i+input.length-1)%input.length],inside=current.land===true,previousInside=previous.land===true;
-        if(inside!==previousInside){
-          const t=.5;
-          const point={nx:previous.nx+(current.nx-previous.nx)*t,ny:previous.ny+(current.ny-previous.ny)*t,elevation:sea,land:true};
-          point.x=point.nx*1000;point.y=point.ny*560;
-          polygon.push(point);
-        }
-        if(inside)polygon.push(current);
-      }
-      if(polygon.length<3)return;
-      const first=polygon[0],firstSource=source(first);
-      for(let i=1;i<polygon.length-1;i++)drawTriangle(first,polygon[i],polygon[i+1],firstSource,source(polygon[i]),source(polygon[i+1]),shade);
-    };
-    ctx.save();
-    for(let y=0;y<rows;y++)for(let x=0;x<columns;x++){
-      const nw=at(x,y),ne=at(x+1,y),sw=at(x,y+1),se=at(x+1,y+1);
-      if(!nw.land&&!ne.land&&!sw.land&&!se.land)continue;
-      const gradX=((ne.elevation+se.elevation)-(nw.elevation+sw.elevation))*.5,gradY=((sw.elevation+se.elevation)-(nw.elevation+ne.elevation))*.5;
-      const shade=Math.max(-.3,Math.min(.24,(gradX*1.15-gradY*1.35)*.58));
-      drawLandTriangle(nw,ne,se,shade);
-      drawLandTriangle(nw,se,sw,shade*.92);
-    }
-    ctx.restore();
-    return true;
-  }
-  function drawObliqueRelief(screenScale=1){
-    if(!physicalTerrain?.elevation||view.zoom<2.35)return;
-    const projection=obliqueProjection(),strength=projection.strength;
-    if(strength<.015)return;
-    const grid=physicalTerrain,w=grid.width,h=grid.height,sea=grid.seaLevel||.44;
-    const cellW=1000/w,cellH=560/h,bounds=visibleWorldBounds()||{x:0,y:0,w:1,h:1};
-    // Amostragem subcelular: mantém as faces em tamanho de tela estável
-    // e interpola o raster físico em vez de ampliar blocos inteiros.
-    const stepX=Math.max(.12,Math.min(3,9/Math.max(.1,screenScale*cellW)));
-    const stepY=Math.max(.12,Math.min(3,9/Math.max(.1,screenScale*cellH)));
-    const xStart=Math.max(0,Math.floor(bounds.x*w/stepX)*stepX-stepX);
-    const xEnd=Math.min(w,Math.ceil((bounds.x+bounds.w)*w/stepX)*stepX+stepX);
-    const yStart=Math.max(0,Math.floor(Math.max(0,bounds.y-.12)*h/stepY)*stepY);
-    const yEnd=Math.min(h,Math.ceil((bounds.y+bounds.h)*h/stepY)*stepY+stepY);
-    const heightScale=72+strength*118;
-    const elev=(x,y)=>worldMapSamplePhysical(grid,'elevation',x/w,y/h)??sea;
-    const land=(x,y)=>grid.landMask?.length===w*h?worldMapSamplePhysicalNearest(grid,'landMask',x/w,y/h)>0:elev(x,y)>sea;
-    const height=value=>Math.max(0,value-sea)*heightScale;
-    ctx.save();ctx.lineJoin='round';
-    for(let y=yStart;y<yEnd;y+=stepY)for(let x=xStart;x<xEnd;x+=stepX){
-      const x1=Math.min(w,x+stepX),y1=Math.min(h,y+stepY);
-      const nw=elev(x,y),ne=elev(x1,y),sw=elev(x,y1),seValue=elev(x1,y1),southNW=elev(x,y1+stepY),southNE=elev(x1,y1+stepY),eastNE=elev(x1+stepX,y),eastSE=elev(x1+stepX,y1);
-      const landNW=land(x,y),landNE=land(x1,y),landSW=land(x,y1),landSE=land(x1,y1);
-      if(!landNW&&!landNE&&!landSW&&!landSE)continue;
-      const hNW=height(nw),hNE=height(ne),hSW=height(sw),hSE=height(seValue);
-      const slope=worldMapSamplePhysical(grid,'slope',(x+x1)*.5/w,(y+y1)*.5/h)??0;
-      const form=worldMapSamplePhysicalNearest(grid,'landform',(x+x1)*.5/w,(y+y1)*.5/h)||0;
-      const mountain=form>=4,alpha=Math.min(.58,.10+strength*.17+slope*.18+(mountain?.12:0));
-      // Faces sul e leste são desenhadas como superfícies contínuas,
-      // sem pintar quadrados opacos sobre a textura do topo.
-      const southDrop=Math.max(0,((sw+seValue)-(southNW+southNE))*.5);
-      const coastSouth=land(x,y1)&&!land(x,y1+stepY);
-      if(coastSouth){
-        const edgeA=height(sw),edgeB=height(seValue);
-        if(Math.max(edgeA,edgeB)>.002){
-          ctx.beginPath();ctx.moveTo(x*cellW,y1*cellH-edgeA);ctx.lineTo(x1*cellW,y1*cellH-edgeB);ctx.lineTo(x1*cellW,y1*cellH);ctx.lineTo(x*cellW,y1*cellH);ctx.closePath();
-          ctx.fillStyle='rgba(19,31,34,'+Math.min(.68,.34+strength*.22+Math.max(slope,0)*.12)+')';ctx.fill();
-          ctx.strokeStyle='rgba(8,20,26,.48)';ctx.lineWidth=.42/Math.max(.1,screenScale);ctx.stroke();
-        }
-      }
-      const coastEast=land(x1,y)&&!land(x1+stepX,y);
-      if(coastEast){
-        const edgeA=height(ne),edgeB=height(seValue);
-        if(Math.max(edgeA,edgeB)>.002){
-          ctx.beginPath();ctx.moveTo(x1*cellW,y*cellH-edgeA);ctx.lineTo(x1*cellW,y1*cellH-edgeB);ctx.lineTo(x1*cellW,y1*cellH);ctx.lineTo(x1*cellW,y*cellH);ctx.closePath();
-          ctx.fillStyle='rgba(14,26,31,'+Math.min(.64,.30+strength*.2+Math.max(slope,0)*.1)+')';ctx.fill();
-          ctx.strokeStyle='rgba(8,20,26,.42)';ctx.lineWidth=.38/Math.max(.1,screenScale);ctx.stroke();
-        }
-      }
-      if(southDrop>.009&&land(x,y1+stepY)&&land(x1,y1+stepY)){
-        ctx.beginPath();
-        ctx.moveTo(x*cellW,y1*cellH-hSW);ctx.lineTo(x1*cellW,y1*cellH-hSE);
-        ctx.lineTo(x1*cellW,y1*cellH-height(southNE));
-        ctx.lineTo(x*cellW,y1*cellH-height(southNW));ctx.closePath();
-        ctx.fillStyle='rgba(22,31,29,'+(alpha*Math.min(1,southDrop*9))+')';ctx.fill();
-        ctx.strokeStyle='rgba(18,27,27,'+(alpha*.38)+')';ctx.lineWidth=.35/Math.max(.1,screenScale);ctx.stroke();
-      }
-      const eastDrop=Math.max(0,((ne+seValue)-(eastNE+eastSE))*.5);
-      if(eastDrop>.009&&land(x1+stepX,y)&&land(x1+stepX,y1)){
-        ctx.beginPath();
-        ctx.moveTo(x1*cellW,y*cellH-hNE);ctx.lineTo(x1*cellW,y1*cellH-hSE);
-        ctx.lineTo(x1*cellW,y1*cellH-height(eastSE));
-        ctx.lineTo(x1*cellW,y*cellH-height(eastNE));ctx.closePath();
-        ctx.fillStyle='rgba(14,26,31,'+(alpha*.82*Math.min(1,eastDrop*9))+')';ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
+  // Inclinação cartográfica apenas comprime a superfície 2D; altitude e profundidade vêm do hillshade.
   const layerNames={none:'Mapa base',territories:'Territórios',peoples:'Povos',cultures:'Culturas',biomes:'Biomas',oceans:'Mares e oceanos',special:'Regiões especiais'};
   function layerItems(){
     if(view.activeLayer==='territories')return(config.regions||[]).map((item,index)=>({id:String(item.id||'territory-'+index),name:item.name||'Território sem nome',color:item.color||'#d5b36e',polygon:item.polygon,kind:'territory'}));
@@ -1768,9 +1639,7 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
   function draw2D(){
     const d=view.dpr;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,view.width,view.height);const t=mapTransform(),screenScale=Math.max(.1,t.scale);ctx.setTransform(d*t.scale,0,0,d*t.scale,d*t.left,d*t.top);const projection=obliqueProjection();ctx.transform(1,0,0,projection.cosine,0,projection.offset);drawOcean(ctx);const climate=climateRaster();if(climate){ctx.save();ctx.globalAlpha=.76;ctx.drawImage(climate,0,0,1000,560);ctx.restore();}drawOceanDivisions(ctx,screenScale,view.activeLayer==='oceans');
     drawFallbackLand(ctx,screenScale);
-    const obliqueSurface=view.texture&&view.textureBounds?drawObliqueSurface(view.texture,view.textureBounds,screenScale):false;
-    if(view.texture&&view.textureBounds&&!obliqueSurface){const b=view.textureBounds;ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.imageSmoothingEnabled=false;ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);ctx.restore();}
-    drawObliqueRelief(screenScale);
+    if(view.texture&&view.textureBounds){const b=view.textureBounds;ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.imageSmoothingEnabled=false;ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560);ctx.restore();}
     ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');
     if(view.zoom>=2.35&&view.detail.terrainContours?.length){ctx.save();ctx.lineCap='round';ctx.beginPath();for(const line of view.detail.terrainContours){if(line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(42,57,43,.34)';ctx.lineWidth=.58/screenScale;ctx.stroke();ctx.beginPath();for(const line of view.detail.terrainContours){if(!line.major)continue;ctx.moveTo(line.a.x*1000,line.a.y*560);ctx.lineTo(line.b.x*1000,line.b.y*560);}ctx.strokeStyle='rgba(238,222,177,.48)';ctx.lineWidth=.92/screenScale;ctx.stroke();ctx.restore();}
     const landClimate=climateRaster();if(landClimate){ctx.save();ctx.globalAlpha=projection.strength>.12?.12:.76;ctx.drawImage(landClimate,0,0,1000,560);ctx.restore();}
