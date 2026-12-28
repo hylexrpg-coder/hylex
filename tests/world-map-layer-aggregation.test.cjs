@@ -75,7 +75,7 @@ assert(app.includes('Math.sqrt(pixelBudget/(desiredWidth*desiredHeight))'),'2D t
 assert(app.includes('Math.min(1,1440/desiredWidth,900/desiredHeight'),'texture dimensions must be bounded for large and high-DPI screens');
 assert(app.includes('preview.width=Math.min(80,tex.width);preview.height=Math.min(45,tex.height);'),'initial preview must stay lightweight');
 assert(app.includes('const dpr=Math.max(1,Math.min(1.6,Number(view.dpr)||1))'),'texture DPR must be bounded to avoid oversized mobile canvases');
-assert(app.includes('function worldMapTerrainTextureColor(')&&app.includes('const plateauMask=landform===3?.82:0,hillMask=landform===2?.72:0;'),'terrain texture must compose distinct physical materials for plains, hills, plateaus and mountains');
+assert(app.includes('function worldMapBuildMaterialLayer(')&&app.includes('else if(mountain||form===2||form===3)'),'terrain texture must compose distinct materials for hills, plateaus and mountain surfaces');
 assert(app.includes('function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){'),'zoom must generate new geographic relief detail from the physical terrain');
 assert(app.includes('function obliqueProjection(zoom=view.zoom){'),'map tilt must be driven progressively by zoom');
 assert(app.includes('const angle=(amount*amount*(3-2*amount))*Math.PI*.34'),'oblique camera angle must transition smoothly rather than snap');
