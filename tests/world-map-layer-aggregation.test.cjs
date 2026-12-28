@@ -28,7 +28,7 @@ assert(app.includes('for(const polygon of area.polygons||[area.polygon])'),'sele
 assert(app.includes('const pixelScale=[1.12,1.08,1.04,1,.94,.88,.82,.76][stage]'),'terrain texture must adapt its sampling scale across zoom levels');
 assert(app.includes("erosion:decode('erosion')"),'terrain renderer must decode the physical erosion raster');
 assert(app.includes("worldMapSamplePhysical(grid,'erosion',nx,ny)"),'terrain texture must use erosion data for surface detail');
-assert(app.includes('micro=worldMapPeriodicNoise(nx,ny,seed+4919,Math.max(29,Math.round(frequency*3.6)))'),'terrain texture must include fine-scale surface variation');
+assert(app.includes('const micro=worldMapPeriodicNoise(nx,ny,seed+4177+code*23,Math.max(25,Math.round(frequency*1.55)))'),'material engine must generate deterministic fine surface grain');
 assert(app.includes('function drawPersistentTerritoryBoundaries('),'administrative boundaries must be a dedicated persistent map layer');
 assert(app.includes('worldMapBuildBiomeRaster(physicalTerrain)'),'biomes must render from the global ecological raster');
 assert(app.includes('worldMapBuildHydrologyRaster(physicalTerrain)'),'rivers and lakes must render as water surfaces');
