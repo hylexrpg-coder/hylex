@@ -25,8 +25,8 @@ assert.ok(!css.includes('world-globe-webgl')&&!css.includes('Three.js real 3D gl
 const serverGenerator = fs.readFileSync('src/index.js', 'utf8');
 const climateWorker = fs.readFileSync('public/world-generator.worker.js', 'utf8');
 assert.match(app, /function worldMapDecodePhysical\(physical\)/, 'physical decoder must expose optional climate rasters');
-assert.match(app, /seasonalTemperature:worldMapDecodeByteGrid\(physical\.seasonalTemperature\)/, 'seasonal temperature raster must be decoded');
-assert.match(app, /oceanCurrentDirection:worldMapDecodeByteGrid\(physical\.oceanCurrentDirection\)/, 'ocean current direction raster must be decoded');
+assert.match(app, /seasonalTemperature:decode\('seasonalTemperature'\)/, 'seasonal temperature raster must be decoded');
+assert.match(app, /oceanCurrentDirection:decode\('oceanCurrentDirection'\),oceanCurrentStrength:decode\('oceanCurrentStrength'\)/, 'ocean current direction and strength rasters must be decoded');
 assert.match(app, /function worldMapBuildClimateRaster\(grid,layer\)/, 'climate rasters must be converted into reusable image overlays');
 assert.match(app, /data-world-climate-layer/, 'map toolbar must expose climate layer selection');
 assert.match(app, /option value="spring"/, 'spring climate view must be selectable');
