@@ -65,11 +65,11 @@ assert(app.includes('light=1+(broad-.5)*.12+(swell-.5)*.075+(ripple-.5)*.045+(gr
 assert(app.includes('if(hydrology.beach){blend([224+(grain-.5)*28,202+(strata-.5)*24,151+(micro-.5)*20],hydrology.coastBlend*.72)'),'coastal sand must blend according to its physical coast-distance mask');
 assert(app.includes('if(hydrology.water)return hydrology.rgb.map(value=>Math.max(0,Math.min(255,Math.round(value*(.96+(grain-.5)*.12)*hydrology.detail))))'),'ocean water must receive its own water palette and detail treatment');
 assert(app.includes('while(cursor<totalPixels&&processed<9000'),'texture refinement must use bounded pixel chunks per frame');
-assert(app.includes('performance.now()-frameStart<frameBudgetMs'),'texture work must yield to the browser between frames');
-assert(app.includes('Math.sqrt(1800000/(desiredWidth*desiredHeight))'),'2D texture resolution must retain a bounded pixel budget while allowing finer zoom detail');
-assert(app.includes('Math.min(1,1800/desiredWidth,1200/desiredHeight'),'texture dimensions must be bounded for large and high-DPI screens');
-assert(app.includes('preview.width=Math.min(240,tex.width);preview.height=Math.min(135,tex.height);'),'initial preview must stay lightweight');
-assert(app.includes('const dpr=Math.max(1,Math.min(2.5,Number(view.dpr)||1))'),'texture DPR must be bounded to avoid oversized mobile canvases');
+assert(app.includes('performance.now()-frameStart<5'),'texture work must yield to the browser between frames');
+assert(app.includes('Math.sqrt(pixelBudget/(desiredWidth*desiredHeight))'),'2D texture resolution must retain a bounded pixel budget while allowing finer zoom detail');
+assert(app.includes('Math.min(1,1440/desiredWidth,900/desiredHeight'),'texture dimensions must be bounded for large and high-DPI screens');
+assert(app.includes('preview.width=Math.min(128,tex.width);preview.height=Math.min(72,tex.height);'),'initial preview must stay lightweight');
+assert(app.includes('const dpr=Math.max(1,Math.min(1.6,Number(view.dpr)||1))'),'texture DPR must be bounded to avoid oversized mobile canvases');
 assert(app.includes('function worldMapTerrainTextureColor(')&&app.includes('const plateauMask=landform===3?.82:0,hillMask=landform===2?.72:0;'),'terrain texture must compose distinct physical materials for plains, hills, plateaus and mountains');
 assert(app.includes('function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){'),'zoom must generate new geographic relief detail from the physical terrain');
 assert(app.includes('function obliqueProjection(zoom=view.zoom){'),'map tilt must be driven progressively by zoom');
