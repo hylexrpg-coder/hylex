@@ -64,10 +64,10 @@ assert(app.includes('code===12||code===13||code===14||code===18'),'grassland and
 assert(app.includes('code===16||code===17'),'wetland and mangrove biomes must receive wet vegetation texture');
 assert(app.includes('if(!volcanic&&(form===2||form===3||mountain))'),'geomorphology must overlay exposed rock independently of the biome material');
 assert(app.includes('const material=worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,erosion,temperature,nx,ny,seed,stage,frequency,noiseSamples)'),'terrain colors must compose a single biome-aware physical material layer');
-assert(app.includes('form===4'),'steep mountain faces must receive distinct rock strata and fracture detail');
+assert(app.includes('form>=4'),'steep mountain faces must receive distinct rock strata and fracture detail');
 assert(app.includes('form===5'),'high peaks must receive exposed mineral and snow-cap treatment');
 assert(app.includes('const erosionLines='),'geological erosion marks must respond to physical erosion and slope');
-assert(app.includes('const snow=cold?'),'snow coverage must respond to elevation and physical temperature');
+assert(app.includes('const snowTemp=temperature===null?0:clamp01((.35-temperature)*3.2)'),'snow coverage must respond to elevation and physical temperature');
 assert(app.includes("const hydrology=worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)??0;"),'the material engine must integrate the physical river and lake raster');
 assert(app.includes("worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)"),'river and lake raster cells must affect the terrain material');
 assert(app.includes('const nearSea=elevation<=sea+.12&&slope<.42;'),'coastal materials must only activate in low-slope cells near the physical sea level');
