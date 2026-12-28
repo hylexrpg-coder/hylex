@@ -64,11 +64,11 @@ assert(app.includes('const erosionLines='),'geological erosion marks must respon
 assert(app.includes('const snow=cold?'),'snow coverage must respond to elevation and physical temperature');
 assert(app.includes('function worldMapHydrologyTexture('),'hydrology must have a dedicated deterministic material pass');
 assert(app.includes("worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)"),'river and lake raster cells must affect the terrain material');
-assert(app.includes('const coastBlend=clamp01((3.5-coastDistance)/3.5)*clamp01((sea+.105-elevation)/.105)*clamp01(1-slope*.72)'),'coastal materials must transition over multiple physical cells');
+assert(app.includes('const nearSea=elevation<=sea+.12&&slope<.42;'),'coastal materials must only activate in low-slope cells near the physical sea level');
 assert(app.includes('const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44'),'ocean materials must use the generated physical sea level');
-assert(app.includes('light=1+(broad-.5)*.12+(swell-.5)*.075+(ripple-.5)*.045+(grain-.5)*.025'),'ocean surfaces must have multi-scale deterministic water texture');
-assert(app.includes('if(hydrology.beach){blend([224+(grain-.5)*28,202+(strata-.5)*24,151+(micro-.5)*20],hydrology.coastBlend*.72)'),'coastal sand must blend according to its physical coast-distance mask');
-assert(app.includes('if(hydrology.water)return hydrology.rgb.map(value=>Math.max(0,Math.min(255,Math.round(value*(.96+(grain-.5)*.12)*hydrology.detail))))'),'ocean water must receive its own water palette and detail treatment');
+assert(app.includes('const waterWave=.96+(broad-.5)*.11+(ripple-.5)*.075+(grit-.5)*.025;'),'ocean surfaces must have multi-scale deterministic water texture');
+assert(app.includes('color=worldMapMixMaterial(color,[220,196,145],coast*.78)'),'coastal sand must blend according to the physical land-mask boundary');
+assert(app.includes('if(!landMask){'),'ocean water must be rendered from the authoritative land mask and depth');
 assert(app.includes('while(cursor<totalPixels&&processed<9000'),'texture refinement must use bounded pixel chunks per frame');
 assert(app.includes('performance.now()-frameStart<5'),'texture work must yield to the browser between frames');
 assert(app.includes('Math.sqrt(pixelBudget/(desiredWidth*desiredHeight))'),'2D texture resolution must retain a bounded pixel budget while allowing finer zoom detail');
