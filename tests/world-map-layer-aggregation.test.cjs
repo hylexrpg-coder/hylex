@@ -66,7 +66,7 @@ assert(app.includes('if(!volcanic&&(form===2||form===3||mountain))'),'geomorphol
 assert(app.includes('const material=worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,erosion,temperature,nx,ny,seed,stage,frequency,noiseSamples)'),'terrain colors must compose a single biome-aware physical material layer');
 assert(app.includes('form>=4'),'steep mountain faces must receive distinct rock strata and fracture detail');
 assert(app.includes('form===5'),'high peaks must receive exposed mineral and snow-cap treatment');
-assert(app.includes('const erosionLines='),'geological erosion marks must respond to physical erosion and slope');
+assert(app.includes('const erosionWear=Math.max(0,Math.min(1,(erosion-.24)*1.85))'),'geological erosion marks must respond to physical erosion and slope');
 assert(app.includes('const snowTemp=temperature===null?0:clamp01((.35-temperature)*3.2)'),'snow coverage must respond to elevation and physical temperature');
 assert(app.includes("const hydrology=worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)??0;"),'the material engine must integrate the physical river and lake raster');
 assert(app.includes("worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)"),'river and lake raster cells must affect the terrain material');
