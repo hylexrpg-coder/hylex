@@ -45,8 +45,13 @@ assert(app.includes("ctx.globalAlpha=.36;ctx.fill();ctx.globalAlpha=1;"),'cultur
 assert(!app.includes("if(view.activeLayer==='territories'){ctx.save();drawCoastPath(ctx,coasts);ctx.clip('nonzero');ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'territory layer must not paint an opaque gray background');
 assert(!app.includes("if(view.activeLayer==='biomes'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'biome layer must not paint an opaque gray background');
 assert(!app.includes("if(view.activeLayer==='cultures'){ctx.fillStyle='#92999d';ctx.fillRect(0,0,1000,560);"),'culture layer must not paint an opaque gray background');
-assert(app.includes('function worldMapVegetationTexture('),'vegetation must have a dedicated deterministic material pass');
-assert(app.includes('const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency)'),'terrain colors must receive biome-specific vegetation texture');
+assert(app.includes('function worldMapBuildMaterialLayer('),'terrain must use a dedicated procedural material engine');
+assert(app.includes('function worldMapMaterialCellular('),'forest material must use deterministic canopy structures');
+assert(app.includes('const material=worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,erosion,temperature,nx,ny,seed,stage,frequency)'),'terrain colors must be composed from distinct material layers');
+assert(app.includes('const duneFrequency=Math.max(5,Math.round(frequency*.115))'),'desert material must generate structured dune ridges');
+assert(app.includes('const strata=worldMapPeriodicNoise(nx,ny,seed+4271'),'rock material must generate geological strata');
+assert(app.includes('const crownFill=clamp01((.58-canopy[0])*4.2)'),'forest material must generate canopy crowns and boundaries');
+assert(app.includes('const fissure=clamp01((.085-Math.abs(fissureField-.5))*15)'),'volcanic material must generate branching lava fissures');
 assert(app.includes('code>=1&&code<=6'),'forest biomes must receive canopy and crown texture');
 assert(app.includes('code===11||code===15'),'savanna and shrub biomes must receive sparse vegetation patches');
 assert(app.includes('code===12||code===13||code===14||code===18'),'grassland and alpine meadow biomes must receive grass texture');
@@ -68,7 +73,7 @@ assert(app.includes('while(cursor<totalPixels&&processed<9000'),'texture refinem
 assert(app.includes('performance.now()-frameStart<5'),'texture work must yield to the browser between frames');
 assert(app.includes('Math.sqrt(pixelBudget/(desiredWidth*desiredHeight))'),'2D texture resolution must retain a bounded pixel budget while allowing finer zoom detail');
 assert(app.includes('Math.min(1,1440/desiredWidth,900/desiredHeight'),'texture dimensions must be bounded for large and high-DPI screens');
-assert(app.includes('preview.width=Math.min(128,tex.width);preview.height=Math.min(72,tex.height);'),'initial preview must stay lightweight');
+assert(app.includes('preview.width=Math.min(80,tex.width);preview.height=Math.min(45,tex.height);'),'initial preview must stay lightweight');
 assert(app.includes('const dpr=Math.max(1,Math.min(1.6,Number(view.dpr)||1))'),'texture DPR must be bounded to avoid oversized mobile canvases');
 assert(app.includes('function worldMapTerrainTextureColor(')&&app.includes('const plateauMask=landform===3?.82:0,hillMask=landform===2?.72:0;'),'terrain texture must compose distinct physical materials for plains, hills, plateaus and mountains');
 assert(app.includes('function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){'),'zoom must generate new geographic relief detail from the physical terrain');
@@ -161,4 +166,7 @@ assert(app.includes('const lightAltitude=34*Math.PI/180,lightAzimuth=315*Math.PI
 assert(app.includes('const ambient=.34,oppositeFill='),'directional hillshade must retain ambient fill without flattening the relief');
 assert(!app.includes('lightAzimuths=[225,270,315,360]'),'four equal lights must not wash out the world-scale relief');
 
+assert(app.includes('const waterNeighbor=')&&app.includes("worldMapSamplePhysicalNearest(grid,'landMask',nx-sx,ny)===0"),'coast material must use bounded land-mask sampling');
+assert(app.includes('ctx.imageSmoothingEnabled=view.textureStage>=3'),'regional material textures must use smooth sampling while world overview preserves pixel art');
+assert(app.includes('preview.width=Math.min(80,tex.width)'),'initial material preview must have a small bounded size');
 console.log('world-map-layer-aggregation: world overview receives all generated layers.');
