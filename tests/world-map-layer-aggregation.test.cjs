@@ -27,7 +27,8 @@ assert(app.includes('item.polygons?.flat?.()||item.polygon||[]'),'clicking a gro
 assert(app.includes('for(const polygon of area.polygons||[area.polygon])'),'selecting an unassigned-culture group must outline all of its fragments');
 assert(app.includes('const pixelScale=[1.12,1.08,1.04,1,.94,.88,.82,.76][stage]'),'terrain texture must adapt its sampling scale across zoom levels');
 assert(app.includes("erosion:decode('erosion')"),'terrain renderer must decode the physical erosion raster');
-assert(app.includes("worldMapSamplePhysical(grid,'erosion',nx,ny)"),'terrain texture must use erosion data for surface detail');
+assert(app.includes("const temperature=sampleByte('temperature',null),slope=sampleByte('slope',0),erosion=sampleByte('erosion',0);"),'terrain material engine must sample physical erosion data');
+assert(app.includes('const erosionWear=Math.max(0,Math.min(1,(erosion-.24)*1.85))'),'erosion must visibly alter exposed soil and surface relief');
 assert(app.includes('const micro=worldMapPeriodicNoise(nx,ny,seed+4177+code*23,Math.max(25,Math.round(frequency*1.55)))'),'material engine must generate deterministic fine surface grain');
 assert(app.includes('function drawPersistentTerritoryBoundaries('),'administrative boundaries must be a dedicated persistent map layer');
 assert(app.includes('worldMapBuildBiomeRaster(physicalTerrain)'),'biomes must render from the global ecological raster');
