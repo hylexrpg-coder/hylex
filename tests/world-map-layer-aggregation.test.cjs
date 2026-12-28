@@ -149,7 +149,7 @@ assert(app.includes('const crownFill=clamp01((.58-canopy[0])*4.2)'),'forest biom
 assert(app.includes('const wave=.5+.5*Math.sin(phase),crest=clamp01((wave-.58)*3.4)'),'desert biomes must render dune and sediment variation');
 assert(app.includes('const lightAltitude=36*Math.PI/180,lightAzimuth=315*Math.PI/180'),'terrain must use directional hillshade for visible relief');
 assert(app.includes('const normalX=-gradientX*4.1,normalY=-gradientY*4.1,normalZ=1'),'surface normals must derive from the physical elevation raster');
-assert(app.includes('const illumination=ambient+diffuse*.78+oppositeFill'),'directional light must retain a controlled ambient fill');
+assert(app.includes('const ambient=.37,lighting=ambient+diffuse*.82+'),'directional light must retain a controlled ambient fill');
 assert(app.includes('const concavity=clamp01(-reliefSignal*.55)'),'valleys must receive subtle ambient-occlusion shading');
 assert(app.includes('const convexity=clamp01(reliefSignal*.48)'),'ridges must receive subtle highlight shading');
 assert(!app.includes('function drawObliqueSurface(')&&!app.includes('function drawObliqueRelief('),'2.5D renderer must not create displaced meshes or extruded walls');
@@ -161,9 +161,9 @@ assert(app.includes('Math.max([64,110,180,280,420,600,820,1100][stage],Math.roun
 assert(app.includes('const pixelBudget=[360000,420000,480000,540000,620000,700000,780000,900000][stage]'),'texture resolution budget must scale gradually with zoom instead of allocating millions of pixels');
 assert(app.includes('const precision=stage<3?3:4'),'world overview texture cache must tolerate small pan changes and avoid unnecessary full rebuilds');
 assert(app.includes('while(cursor<totalPixels&&processed<9000&&(processed===0||performance.now()-frameStart<5))'),'texture work must be split into bounded pixel chunks, not full rows');
-assert(app.includes('preview.width=Math.min(128,tex.width)'),'initial texture preview must be lightweight');
+assert(app.includes('preview.width=Math.min(80,tex.width)'),'initial texture preview must be lightweight');
 assert(app.includes('const lightAltitude=36*Math.PI/180,lightAzimuth=315*Math.PI/180'),'terrain relief must use a dominant directional light');
-assert(app.includes('const ambient=.34,oppositeFill='),'directional hillshade must retain ambient fill without flattening the relief');
+assert(app.includes('const ambient=.37,lighting='),'directional hillshade must retain ambient fill without flattening the relief');
 assert(!app.includes('lightAzimuths=[225,270,315,360]'),'four equal lights must not wash out the world-scale relief');
 
 assert(app.includes('const waterNeighbor=')&&app.includes("worldMapSamplePhysicalNearest(grid,'landMask',nx-sx,ny)===0"),'coast material must use bounded land-mask sampling');
