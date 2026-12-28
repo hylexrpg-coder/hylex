@@ -64,7 +64,7 @@ assert(app.includes('const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44
 assert(app.includes('light=1+(broad-.5)*.12+(swell-.5)*.075+(ripple-.5)*.045+(grain-.5)*.025'),'ocean surfaces must have multi-scale deterministic water texture');
 assert(app.includes('if(hydrology.beach){blend([224+(grain-.5)*28,202+(strata-.5)*24,151+(micro-.5)*20],hydrology.coastBlend*.72)'),'coastal sand must blend according to its physical coast-distance mask');
 assert(app.includes('if(hydrology.water)return hydrology.rgb.map(value=>Math.max(0,Math.min(255,Math.round(value*(.96+(grain-.5)*.12)*hydrology.detail))))'),'ocean water must receive its own water palette and detail treatment');
-assert(app.includes('frameBudgetMs=7'),'texture refinement must use a bounded per-frame time budget');
+assert(app.includes('while(cursor<totalPixels&&processed<9000'),'texture refinement must use bounded pixel chunks per frame');
 assert(app.includes('performance.now()-frameStart<frameBudgetMs'),'texture work must yield to the browser between frames');
 assert(app.includes('Math.sqrt(1800000/(desiredWidth*desiredHeight))'),'2D texture resolution must retain a bounded pixel budget while allowing finer zoom detail');
 assert(app.includes('Math.min(1,1800/desiredWidth,1200/desiredHeight'),'texture dimensions must be bounded for large and high-DPI screens');
@@ -116,7 +116,7 @@ for(const frequency of [3,27,44,145,520])for(const y of [-.2,0,.31,.9,1.2])asser
 
 assert(app.includes("const preview=document.createElement('canvas')"),'base map must receive an immediate coarse pixel-texture preview');
 assert(app.includes('worldMapTerrainTextureColor(physicalTerrain,nx,ny,seed,stage,frequency)'),'full resolution texture must use the shared terrain color function');
-assert(app.includes('frameBudgetMs=7'),'texture refinement must use a bounded frame budget');
+assert(app.includes('while(cursor<totalPixels&&processed<9000'),'texture refinement must use bounded pixel chunks per frame');
 assert(app.includes("landform:decode('landform')"),'terrain renderer must decode physical landform classes');
 const coastStart=app.indexOf('function worldMapCoast(poly,seed){');
 const coastEnd=app.indexOf('\nfunction worldMapTracePolygon',coastStart);
@@ -142,7 +142,7 @@ assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,
 assert(app.includes('const mountainMask=volcanic?Math.max(.42,landform===5?1:0'),'mountain and volcanic materials must be driven by physical geomorphology and elevation');
 assert(app.includes('const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72)'),'forest biomes must render clustered canopy and clearing patterns');
 assert(app.includes('const dune=clamp01((patch-.38)*2.0+(strata-.5)*.65)'),'desert biomes must render dune and sediment variation');
-assert(app.includes('lightAzimuths=[225,270,315,360]'),'terrain must use four-direction multidirectional hillshade');
+assert(app.includes('const lightAltitude=34*Math.PI/180,lightAzimuth=315*Math.PI/180'),'terrain must use directional hillshade for visible relief');
 assert(app.includes('const normalX=-gradientX*4.2,normalY=-gradientY*4.2,normalZ=1'),'surface normals must derive from the physical elevation raster');
 assert(app.includes('illumination/=lightAzimuths.length'),'multidirectional lighting must combine every light direction');
 assert(app.includes('const concavity=clamp01((localMean-elevation)'),'valleys must receive subtle ambient-occlusion shading');
@@ -150,7 +150,7 @@ assert(app.includes('const convexity=clamp01((elevation-localMean)'),'ridges mus
 assert(!app.includes('function drawObliqueSurface(')&&!app.includes('function drawObliqueRelief('),'2.5D renderer must not create displaced meshes or extruded walls');
 assert(!app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)')&&!app.includes('drawObliqueRelief(screenScale)'),'oblique zoom must render the shaded 2D texture directly');
 assert(app.includes('ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560)'),'the 2D texture must remain the sole terrain surface during tilt');
-assert(app.includes('const materialVariation=(broad-.5)*.085+(medium-.5)*.075+(grain-.5)*.13+(pixel-.5)*.12+(micro-.5)*.11'),'terrain texture must emphasize visible fine-grain and microdetail');
+assert(app.includes('const materialVariation=(broad-.5)*.065+(medium-.5)*.055+(grain-.5)*.10+(pixel-.5)*.095+(micro-.5)*.085'),'terrain material variation must remain balanced for readable relief');
 assert(app.includes('Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001)))'),'procedural texture frequency must track visible screen detail at each zoom');
 
 assert(app.includes('const pixelBudget=[360000,420000,480000,540000,620000,700000,780000,900000][stage]'),'texture resolution budget must scale gradually with zoom instead of allocating millions of pixels');
