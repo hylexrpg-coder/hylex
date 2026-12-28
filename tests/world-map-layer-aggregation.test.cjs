@@ -150,6 +150,6 @@ assert(app.includes('const convexity=clamp01((elevation-localMean)'),'ridges mus
 assert(!app.includes('function drawObliqueSurface(')&&!app.includes('function drawObliqueRelief('),'2.5D renderer must not create displaced meshes or extruded walls');
 assert(!app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)')&&!app.includes('drawObliqueRelief(screenScale)'),'oblique zoom must render the shaded 2D texture directly');
 assert(app.includes('ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560)'),'the 2D texture must remain the sole terrain surface during tilt');
-assert(app.includes('const materialVariation=(broad-.5)*.11+(medium-.5)*.10+(grain-.5)*.18+(pixel-.5)*.17+(micro-.5)*.16'),'terrain texture must emphasize visible fine-grain and microdetail');
+assert(app.includes('const materialVariation=(broad-.5)*.085+(medium-.5)*.075+(grain-.5)*.13+(pixel-.5)*.12+(micro-.5)*.11'),'terrain texture must emphasize visible fine-grain and microdetail');
 assert(app.includes('Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001)))'),'procedural texture frequency must track visible screen detail at each zoom');
 console.log('world-map-layer-aggregation: world overview receives all generated layers.');
