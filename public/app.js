@@ -1716,7 +1716,7 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     mctx.setTransform(tex.width/(1000*bounds.w),0,0,tex.height/(560*bounds.h),-bounds.x*tex.width/bounds.w,-bounds.y*tex.height/bounds.h);
     drawCoastPath(mctx,coasts);mctx.fillStyle='#fff';mctx.fill('nonzero');mctx.restore();
     const maskData=mctx.getImageData(0,0,mask.width,mask.height).data,tctx=tex.getContext('2d'),image=tctx.createImageData(tex.width,tex.height),seed=worldSeedNumber(config.seed);
-    let cursor=0,lastProgress=0;const totalPixels=tex.width*tex.height;const frequency=Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001))),frameBudgetMs=5;
+    let cursor=0,lastProgress=0;const totalPixels=tex.width*tex.height;const frequency=Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001)));
     const preview=document.createElement('canvas');preview.width=Math.min(128,tex.width);preview.height=Math.min(72,tex.height);
     const previewContext=preview.getContext('2d'),previewImage=previewContext.createImageData(preview.width,preview.height);
     for(let y=0;y<preview.height;y++)for(let x=0;x<preview.width;x++){
