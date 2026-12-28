@@ -71,7 +71,7 @@ assert(app.includes('const snowTemp=temperature===null?0:clamp01((.35-temperatur
 assert(app.includes("const hydrology=worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)??0;"),'the material engine must integrate the physical river and lake raster');
 assert(app.includes("worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)"),'river and lake raster cells must affect the terrain material');
 assert(app.includes('const nearSea=elevation<=sea+.12&&slope<.42;'),'coastal materials must only activate in low-slope cells near the physical sea level');
-assert(app.includes('const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44'),'ocean materials must use the generated physical sea level');
+assert(app.includes('height=Math.max(1,grid?.height||96),sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44'),'ocean materials must use the generated physical sea level');
 assert(app.includes('const waterWave=.96+(broad-.5)*.11+(ripple-.5)*.075+(grit-.5)*.025;'),'ocean surfaces must have multi-scale deterministic water texture');
 assert(app.includes('color=worldMapMixMaterial(color,[220,196,145],coast*.78)'),'coastal sand must blend according to the physical land-mask boundary');
 assert(app.includes('if(!landMask){'),'ocean water must be rendered from the authoritative land mask and depth');
