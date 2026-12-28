@@ -16,7 +16,7 @@ assert.ok(app.includes('worldMapBiomeColor(biomeCode)'), 'terrain texture must u
 assert.ok(app.includes("worldMapSamplePhysical(physicalTerrain,'slope'"), 'terrain texture must use the physical slope raster');
 assert.ok(app.includes('ridgeDetail=worldMapFbm'), 'terrain texture must retain deterministic ridge detail');
 assert.ok(app.includes('const shade=Math.max(.7,Math.min(1.24,.99-slope*.24'), 'terrain shading must use physical slope and deterministic detail');
-assert.ok(app.includes('pixelScale=[2.8,2.35,1.95,1.65,1.4,1.2,1.05,1]'), 'texture detail must increase with zoom');
+assert.ok(app.includes('const pixelScale=[1.12,1.08,1.04,1,.94,.88,.82,.76][stage]'), 'texture resolution must increase progressively with zoom');
 assert.ok(app.includes('ctx.imageSmoothingEnabled=false'), 'pixel-art texture must preserve crisp pixel edges');
 assert.ok(app.includes('function draw2D('), 'the 2D map renderer must remain available');
 assert.ok(!app.includes('three@0.180.0')&&!app.includes('WebGLRenderer')&&!app.includes('ensureGlobe3D')&&!app.includes('renderGlobe3D')&&!app.includes('drawGlobeClimate')&&!app.includes('world-globe-webgl')&&!app.includes('data-world-globe')&&!app.includes('Globo 3D')&&!app.includes('globeScale')&&!app.includes('view.mode'), 'the map must not include 3D runtime or controls');
