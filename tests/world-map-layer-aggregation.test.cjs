@@ -144,7 +144,7 @@ assert(app.includes('const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72)'),'fo
 assert(app.includes('const dune=clamp01((patch-.38)*2.0+(strata-.5)*.65)'),'desert biomes must render dune and sediment variation');
 assert(app.includes('const lightAltitude=34*Math.PI/180,lightAzimuth=315*Math.PI/180'),'terrain must use directional hillshade for visible relief');
 assert(app.includes('const normalX=-gradientX*4.2,normalY=-gradientY*4.2,normalZ=1'),'surface normals must derive from the physical elevation raster');
-assert(app.includes('illumination/=lightAzimuths.length'),'multidirectional lighting must combine every light direction');
+assert(app.includes('const illumination=ambient+diffuse*.78+oppositeFill'),'directional light must retain a controlled ambient fill');
 assert(app.includes('const concavity=clamp01((localMean-elevation)'),'valleys must receive subtle ambient-occlusion shading');
 assert(app.includes('const convexity=clamp01((elevation-localMean)'),'ridges must receive subtle highlight shading');
 assert(!app.includes('function drawObliqueSurface(')&&!app.includes('function drawObliqueRelief('),'2.5D renderer must not create displaced meshes or extruded walls');
