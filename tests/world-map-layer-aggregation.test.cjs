@@ -145,8 +145,8 @@ assert(app.includes('const dune=clamp01((patch-.38)*2.0+(strata-.5)*.65)'),'dese
 assert(app.includes('const lightAltitude=34*Math.PI/180,lightAzimuth=315*Math.PI/180'),'terrain must use directional hillshade for visible relief');
 assert(app.includes('const normalX=-gradientX*4.2,normalY=-gradientY*4.2,normalZ=1'),'surface normals must derive from the physical elevation raster');
 assert(app.includes('const illumination=ambient+diffuse*.78+oppositeFill'),'directional light must retain a controlled ambient fill');
-assert(app.includes('const concavity=clamp01((localMean-elevation)'),'valleys must receive subtle ambient-occlusion shading');
-assert(app.includes('const convexity=clamp01((elevation-localMean)'),'ridges must receive subtle highlight shading');
+assert(app.includes('const concavity=clamp01(-reliefSignal*.52)'),'valleys must receive subtle ambient-occlusion shading');
+assert(app.includes('const convexity=clamp01(reliefSignal*.44)'),'ridges must receive subtle highlight shading');
 assert(!app.includes('function drawObliqueSurface(')&&!app.includes('function drawObliqueRelief('),'2.5D renderer must not create displaced meshes or extruded walls');
 assert(!app.includes('drawObliqueSurface(view.texture,view.textureBounds,screenScale)')&&!app.includes('drawObliqueRelief(screenScale)'),'oblique zoom must render the shaded 2D texture directly');
 assert(app.includes('ctx.drawImage(view.texture,b.x*1000,b.y*560,b.w*1000,b.h*560)'),'the 2D texture must remain the sole terrain surface during tilt');
