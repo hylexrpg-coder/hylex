@@ -49,6 +49,11 @@ assert(app.includes('function worldMapBuildMaterialLayer('),'terrain must use a 
 assert(app.includes('function worldMapMaterialCellular('),'forest material must use deterministic canopy structures');
 assert(app.includes('const material=worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,erosion,temperature,nx,ny,seed,stage,frequency)'),'terrain colors must be composed from distinct material layers');
 assert(app.includes('const duneFrequency=Math.max(5,Math.round(frequency*.115))'),'desert material must generate structured dune ridges');
+assert(app.includes('const forest=code>=1&&code<=6,desert=code===9||code===10,shrubland=code===11||code===15;'),'shrubland biomes must use a different material than true deserts');
+assert(app.includes('const shrubs=worldMapMaterialCellular(nx,ny,seed+4227+code*13'),'shrubland material must create sparse shrub clusters');
+assert(app.includes('if(!volcanic&&(form===2||form===3||mountain))'),'physical geology must overlay vegetation where rock is exposed');
+assert(app.includes('const exposure=clamp01((slope-.14)*1.65+(elevation-.62)*.72+(form===5?.18:0))'),'exposed rock must be controlled by physical slope and elevation');
+
 assert(app.includes('const strata=worldMapPeriodicNoise(nx,ny,seed+4271'),'rock material must generate geological strata');
 assert(app.includes('const crownFill=clamp01((.58-canopy[0])*4.2)'),'forest material must generate canopy crowns and boundaries');
 assert(app.includes('const fissure=clamp01((.085-Math.abs(fissureField-.5))*15)'),'volcanic material must generate branching lava fissures');
