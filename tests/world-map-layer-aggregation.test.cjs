@@ -34,7 +34,7 @@ assert(app.includes('worldMapBuildBiomeRaster(physicalTerrain)'),'biomes must re
 assert(app.includes('worldMapBuildHydrologyRaster(physicalTerrain)'),'rivers and lakes must render as water surfaces');
 assert(app.includes('Rios e lagos do raster já são compostos como materiais na textura física; não sobrepor células opacas em escala planetária.'),'physical river and lake rasters must not obscure the continuous terrain material');
 assert(app.includes('const mountainLimit=z>=13&&obliqueProjection().strength<.25?Math.max(1,Math.floor(features.mountains.length*Math.min(.18,.035+(z-13)/180))):0;'),'mountain symbols must yield to projected physical relief once the oblique view is active');
-assert(app.includes('const mountainMask=volcanic?Math.max(.42,landform===5?1:0'),'volcanic and ordinary mountain materials must use physical geomorphology, not marker icons');
+assert(app.includes('const volcanic=code===20,mountain=form>=4||elevation>.72'),'mountain and volcanic materials must use physical geomorphology, not marker icons');
 assert(app.includes("if(view.activeLayer==='oceans')return(config.physical?.oceanRegions||[]).map"),'the atlas must have independent sea/ocean regions');
 assert(app.includes('<option value="oceans">Mares e oceanos</option>'),'the atlas must expose a dedicated oceans layer');
 assert(app.includes('drawPersistentTerritoryBoundaries(ctx,config.regions,screenScale'),'persistent territory boundaries must render independently of the selected thematic layer');
@@ -144,7 +144,7 @@ assert(worker.includes('function worldRandomPointInPolygon(rng,polygon){'),'sett
 assert(worker.includes('if(worldPointInPolygon(point,polygon))return point;'),'random polygon points must be checked against the polygon boundary');
 assert(worker.includes('radius=ratio>=9?1:0'),'river raster must avoid expanding ordinary river channels into oversized multi-cell bands');
 assert(server.includes('worldGenerateSpecialRegionsWithRevisions(generated.seed,continentId,land'),'continent special regions must persist on the continent map so both continent and world views can load them');
-assert(app.includes('const mountainMask=volcanic?Math.max(.42,landform===5?1:0'),'mountain and volcanic materials must be driven by physical geomorphology and elevation');
+assert(app.includes('const volcanic=code===20,mountain=form>=4||elevation>.72'),'mountain and volcanic materials must be driven by physical geomorphology and elevation');
 assert(app.includes('const canopy=clamp01((patch-.37)*2.45+(grain-.5)*.72)'),'forest biomes must render clustered canopy and clearing patterns');
 assert(app.includes('const dune=clamp01((patch-.38)*2.0+(strata-.5)*.65)'),'desert biomes must render dune and sediment variation');
 assert(app.includes('const lightAltitude=34*Math.PI/180,lightAzimuth=315*Math.PI/180'),'terrain must use directional hillshade for visible relief');
