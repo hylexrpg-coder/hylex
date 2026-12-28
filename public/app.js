@@ -1366,7 +1366,7 @@ function worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,eros
   const grain=worldMapPeriodicNoise(nx,ny,seed+4153+code*19,Math.max(15,Math.round(frequency*.72)));
   const micro=worldMapPeriodicNoise(nx,ny,seed+4177+code*23,Math.max(25,Math.round(frequency*1.55)));
   let color=[116,137,83],materialShade=1,materialHeight=0,roughness=.82,structure=0;
-  const forest=code>=1&&code<=6,desert=code===9||code===10||code===11||code===15;
+  const forest=code>=1&&code<=6,desert=code===9||code===10,shrubland=code===11||code===15;
   const grassland=code===12||code===13||code===14||code===18,wetland=code===16||code===17;
   const volcanic=code===20,mountain=form>=4||elevation>.72;
   if(forest){
@@ -1395,6 +1395,16 @@ function worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,eros
     color=worldMapMixMaterial(color,[205,180,129],pebble*.10);
     materialShade=.78+crest*.31-trough*.22+(grain-.5)*.07;
     materialHeight=crest*.032-trough*.018;roughness=.9;structure=crest;
+  }else if(shrubland){
+    const shrubs=worldMapMaterialCellular(nx,ny,seed+4227+code*13,Math.max(6,Math.round(frequency*.115)));
+    const bushFill=clamp01((.48-shrubs[0])*3.6),bushCore=clamp01((.25-shrubs[0])*4.6);
+    const bareSoil=clamp01((broad-.54)*2.1)*clamp01((medium-.34)*2.4);
+    color=[145,132,83];
+    color=worldMapMixMaterial(color,[77,103,57],bushFill*.60);
+    color=worldMapMixMaterial(color,[42,72,43],bushCore*.36);
+    color=worldMapMixMaterial(color,[184,154,103],bareSoil*.42);
+    materialShade=.84+bushFill*.12+bushCore*.08+(grain-.5)*.07;
+    materialHeight=bushFill*.014;roughness=.91;structure=bushFill;
   }else if(grassland){
     const bladeFrequency=Math.max(7,Math.round(frequency*.31));
     const phase=(nx*bladeFrequency+ny*bladeFrequency*.17)*Math.PI*2+(broad-.5)*1.8;
@@ -1447,6 +1457,24 @@ function worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,eros
     color=worldMapMixMaterial(color,[110,132,137],clamp01((iceGrain-.77)*4)*.20);
     materialShade=.91+frost*.10+(iceGrain-.5)*.08;
     materialHeight=frost*.018;roughness=.82;structure=frost;
+  }
+  // Geomorfologia é uma camada própria: floresta/pradaria não apagam a rocha exposta.
+  if(!volcanic&&(form===2||form===3||mountain)){
+    const strata=worldMapPeriodicNoise(nx,ny,seed+4271,Math.max(7,Math.round(frequency*.17)));
+    const fracture=worldMapPeriodicNoise(nx,ny,seed+4283,Math.max(13,Math.round(frequency*.56)));
+    const ridge=1-Math.abs(strata*2-1),crack=clamp01((fracture-.84)*7)*clamp01(slope*1.8);
+    const exposure=clamp01((slope-.14)*1.65+(elevation-.62)*.72+(form===5?.18:0));
+    const rock=form===3?[151,133,101]:[119,112,101];
+    const rockMix=exposure*(form>=4?.62:form===3?.38:.24);
+    color=worldMapMixMaterial(color,rock,rockMix);
+    color=worldMapMixMaterial(color,[190,174,143],ridge*exposure*.36);
+    color=worldMapMixMaterial(color,[53,52,49],crack*exposure*.72);
+    const snowTemp=temperature===null?0:clamp01((.34-temperature)*3.4);
+    const snow=clamp01((elevation-.70)*3.2+snowTemp*.46+(form===5?.2:0))*exposure;
+    color=worldMapMixMaterial(color,[226,231,225],snow*.88);
+    materialShade+=ridge*exposure*.12-crack*exposure*.16+snow*.08;
+    materialHeight+=ridge*exposure*.018-crack*exposure*.009;
+    roughness=Math.max(roughness,.95);
   }
   const mineralGrain=(micro-.5)*.075+(grain-.5)*.045;
   return{color,shade:materialShade+mineralGrain,height:materialHeight,roughness,structure};
