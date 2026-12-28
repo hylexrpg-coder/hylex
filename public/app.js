@@ -1378,6 +1378,12 @@ function worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,eros
     materialHeight+=ridge*exposure*.018-crack*exposure*.009;
     roughness=Math.max(roughness,.95);
   }
+  const erosionWear=Math.max(0,Math.min(1,(erosion-.24)*1.85))*Math.max(0,Math.min(1,slope*1.4));
+  if(erosionWear>.04){
+    color=worldMapMixMaterial(color,[158,139,105],erosionWear*.22);
+    materialShade-=erosionWear*.12;
+    materialHeight-=erosionWear*.012;
+  }
   const mineralGrain=(micro-.5)*.075+(grain-.5)*.045;
   return{color,shade:materialShade+mineralGrain,height:materialHeight,roughness,structure};
 }
