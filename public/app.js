@@ -1434,21 +1434,21 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const normalX=-gradientX*4.2,normalY=-gradientY*4.2,normalZ=1;
   const normalLength=Math.hypot(normalX,normalY,normalZ)||1;
   const nxNormal=normalX/normalLength,nyNormal=normalY/normalLength,nzNormal=normalZ/normalLength;
-  const lightAltitude=38*Math.PI/180,lightAzimuths=[225,270,315,360];
-  let illumination=0;
-  for(const azimuth of lightAzimuths){
-    const az=azimuth*Math.PI/180;
-    const lx=Math.sin(az)*Math.cos(lightAltitude),ly=-Math.cos(az)*Math.cos(lightAltitude),lz=Math.sin(lightAltitude);
-    illumination+=Math.max(0,nxNormal*lx+nyNormal*ly+nzNormal*lz);
-  }
-  illumination/=lightAzimuths.length;
+  // Uma luz principal oblíqua preserva sombras direcionais; luz ambiente
+  // evita pretos esmagados. Quatro luzes iguais anulavam o relevo no mapa-múndi.
+  const lightAltitude=34*Math.PI/180,lightAzimuth=315*Math.PI/180;
+  const lx=Math.sin(lightAzimuth)*Math.cos(lightAltitude),ly=-Math.cos(lightAzimuth)*Math.cos(lightAltitude),lz=Math.sin(lightAltitude);
+  const diffuse=Math.max(0,nxNormal*lx+nyNormal*ly+nzNormal*lz);
+  const ambient=.34,oppositeFill=Math.max(0,-nxNormal*lx-nyNormal*ly+nzNormal*lz)*.12;
+  const illumination=ambient+diffuse*.78+oppositeFill;
   const localMean=(west+east+north+south)*.25;
-  const concavity=clamp01((localMean-elevation)*Math.max(1,grid?.width||192)*.34);
-  const convexity=clamp01((elevation-localMean)*Math.max(1,grid?.width||192)*.28);
-  const slopeRelief=clamp01(slope*1.35);
-  const erosionDetail=clamp01((erosion-.28)*1.65)*slopeRelief;
-  const materialVariation=(broad-.5)*.085+(medium-.5)*.075+(grain-.5)*.13+(pixel-.5)*.12+(micro-.5)*.11;
-  const shade=Math.max(.62,Math.min(1.42,.78+illumination*.58+slopeRelief*.055-concavity*.19+convexity*.075-erosionDetail*.11+materialVariation));
+  const reliefSignal=(elevation-localMean)*Math.max(1,grid?.width||192);
+  const concavity=clamp01(-reliefSignal*.52);
+  const convexity=clamp01(reliefSignal*.44);
+  const slopeRelief=clamp01(slope*1.55);
+  const erosionDetail=clamp01((erosion-.22)*1.8)*slopeRelief;
+  const materialVariation=(broad-.5)*.065+(medium-.5)*.055+(grain-.5)*.10+(pixel-.5)*.095+(micro-.5)*.085;
+  const shade=Math.max(.48,Math.min(1.52,.64+illumination*.68+slopeRelief*.075-concavity*.24+convexity*.12-erosionDetail*.13+materialVariation));
   color=color.map(value=>Math.max(0,Math.min(255,Math.round(value*shade))));
   const vegetation=worldMapVegetationTexture(biome,nx,ny,seed,stage,frequency);
   const geology=worldMapGeologyTexture(landform,elevation,slope,erosion,temperatureValue,nx,ny,seed,stage,frequency);
@@ -1696,13 +1696,17 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
   function ensureTexture(){
     const stage=textureStage(),bounds=visibleWorldBounds();if(!bounds)return;
     const terrainChanged=refreshTerrainDetail(bounds);if(terrainChanged)render();
-    const dpr=Math.max(1,Math.min(2.5,Number(view.dpr)||1));
-    const key=[stage,bounds.x.toFixed(4),bounds.y.toFixed(4),bounds.w.toFixed(4),bounds.h.toFixed(4),Math.round(view.width),Math.round(view.height),dpr.toFixed(2)].join(':');
+    // Texturas de visão global não precisam de milhões de amostras. Aumentamos
+    // o orçamento apenas conforme o zoom exige detalhe realmente visível.
+    const dpr=Math.max(1,Math.min(1.6,Number(view.dpr)||1));
+    const precision=stage<3?3:4;
+    const key=[stage,bounds.x.toFixed(precision),bounds.y.toFixed(precision),bounds.w.toFixed(precision),bounds.h.toFixed(precision),Math.round(view.width/24),Math.round(view.height/24),dpr.toFixed(1)].join(':');
     if(view.textureKey===key)return;
     const job=++view.textureJob;view.textureKey=key;view.textureStage=stage;view.buildingStage=stage;
-    const pixelScale=[1.02,.98,.94,.90,.86,.82,.78,.74][stage];
-    const desiredWidth=Math.max(180,Math.round(view.width*dpr*1.08/pixelScale)),desiredHeight=Math.max(100,Math.round(view.height*dpr*1.08/pixelScale));
-    const resolutionScale=Math.min(1,1800/desiredWidth,1200/desiredHeight,Math.sqrt(1800000/(desiredWidth*desiredHeight)));
+    const pixelScale=[1.12,1.08,1.04,1,.94,.88,.82,.76][stage];
+    const desiredWidth=Math.max(180,Math.round(view.width*dpr*1.02/pixelScale)),desiredHeight=Math.max(100,Math.round(view.height*dpr*1.02/pixelScale));
+    const pixelBudget=[360000,420000,480000,540000,620000,700000,780000,900000][stage];
+    const resolutionScale=Math.min(1,1440/desiredWidth,900/desiredHeight,Math.sqrt(pixelBudget/(desiredWidth*desiredHeight)));
     const tex=document.createElement('canvas');
     tex.width=Math.max(180,Math.floor(desiredWidth*resolutionScale));
     tex.height=Math.max(100,Math.floor(desiredHeight*resolutionScale));
@@ -1712,8 +1716,8 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     mctx.setTransform(tex.width/(1000*bounds.w),0,0,tex.height/(560*bounds.h),-bounds.x*tex.width/bounds.w,-bounds.y*tex.height/bounds.h);
     drawCoastPath(mctx,coasts);mctx.fillStyle='#fff';mctx.fill('nonzero');mctx.restore();
     const maskData=mctx.getImageData(0,0,mask.width,mask.height).data,tctx=tex.getContext('2d'),image=tctx.createImageData(tex.width,tex.height),seed=worldSeedNumber(config.seed);
-    let row=0,lastProgress=0;const frequency=Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001))),frameBudgetMs=7;
-    const preview=document.createElement('canvas');preview.width=Math.min(240,tex.width);preview.height=Math.min(135,tex.height);
+    let cursor=0,lastProgress=0;const totalPixels=tex.width*tex.height;const frequency=Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001))),frameBudgetMs=5;
+    const preview=document.createElement('canvas');preview.width=Math.min(128,tex.width);preview.height=Math.min(72,tex.height);
     const previewContext=preview.getContext('2d'),previewImage=previewContext.createImageData(preview.width,preview.height);
     for(let y=0;y<preview.height;y++)for(let x=0;x<preview.width;x++){
       const sx=Math.min(mask.width-1,Math.floor((x+.5)/preview.width*mask.width)),sy=Math.min(mask.height-1,Math.floor((y+.5)/preview.height*mask.height)),source=(sy*mask.width+sx)*4;
@@ -1725,17 +1729,17 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     status('Textura cartográfica ativa',`Prévia pixelada aplicada; refinando o relevo no nível ${stage+1}/8.`);
     const tick=()=>{
       if(destroyed||job!==view.textureJob)return;
-      const frameStart=performance.now();
-      while(row<tex.height&&(row===0||performance.now()-frameStart<frameBudgetMs)){
-        const y=row++,ny=bounds.y+(y/tex.height)*bounds.h;
-        for(let x=0;x<tex.width;x++){
-          const idx=(y*tex.width+x)*4;if(!maskData[idx+3])continue;
-          const nx=bounds.x+(x/tex.width)*bounds.w,color=worldMapTerrainTextureColor(physicalTerrain,nx,ny,seed,stage,frequency);
-          image.data[idx]=color[0];image.data[idx+1]=color[1];image.data[idx+2]=color[2];image.data[idx+3]=248;
-        }
+      const frameStart=performance.now();let processed=0;
+      // Trabalha em blocos de pixels, não em linhas inteiras: uma linha larga
+      // podia bloquear a interface por muito mais que o orçamento por quadro.
+      while(cursor<totalPixels&&processed<9000&&(processed===0||performance.now()-frameStart<5)){
+        const pixel=cursor++,x=pixel%tex.width,y=Math.floor(pixel/tex.width),idx=pixel*4;processed++;
+        if(!maskData[idx+3])continue;
+        const nx=bounds.x+(x/tex.width)*bounds.w,ny=bounds.y+(y/tex.height)*bounds.h,color=worldMapTerrainTextureColor(physicalTerrain,nx,ny,seed,stage,frequency);
+        image.data[idx]=color[0];image.data[idx+1]=color[1];image.data[idx+2]=color[2];image.data[idx+3]=248;
       }
-      if(row<tex.height){
-        const progress=Math.floor(row/tex.height*100);
+      if(cursor<totalPixels){
+        const progress=Math.floor(cursor/totalPixels*100);
         if(progress>=lastProgress+15){lastProgress=progress;status('Refinando textura do terreno…',`Nível ${stage+1}/8 · ${progress}% da área visível processada.`);}
         requestAnimationFrame(tick);
       }else{
