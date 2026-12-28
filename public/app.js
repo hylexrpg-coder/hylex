@@ -1206,101 +1206,6 @@ function worldMapPeriodicFbm(nx,ny,seed,stage=0,scale=1){
     worldMapPeriodicNoise(nx,ny,seed+73,Math.max(9,Math.round((59+stage*32)*scale)))*.09+
     worldMapPeriodicNoise(nx,ny,seed+109,Math.max(11,Math.round((110+stage*82)*scale)))*.05;
 }
-function worldMapVegetationTexture(biome,nx,ny,seed,stage=0,frequency=44){
-  const code=Number(biome)||0;
-  if(code<1||code>18)return[1,1,1];
-  const broad=worldMapPeriodicFbm(nx,ny,seed+7001+code*31,stage,1.35);
-  const patch=worldMapPeriodicNoise(nx,ny,seed+7013+code*37,Math.max(7,Math.round(frequency*.42)));
-  const detail=worldMapPeriodicNoise(nx,ny,seed+7027+code*41,Math.max(13,Math.round(frequency*1.18)));
-  const fine=worldMapPeriodicNoise(nx,ny,seed+7043+code*43,Math.max(23,Math.round(frequency*2.65)));
-  const wave=worldMapPeriodicNoise(nx,ny,seed+7057+code*47,Math.max(11,Math.round(frequency*.72)));
-  let shade=1,green=1,blue=1;
-  if(code>=1&&code<=6){
-    const density=code===1||code===2?.72:code===5||code===6?.64:.58;
-    const canopy=Math.max(0,Math.min(1,(broad-.38)*1.5+(patch-.5)*.62));
-    const crowns=detail>.47+density*.06;
-    shade=1-canopy*.19-(crowns?.055:0)+(fine-.5)*.09;
-    green=1+canopy*.075+(fine-.5)*.12;
-    blue=1-canopy*.035;
-  }else if(code===11||code===15){
-    const shrubs=patch>.57&&broad>.39;
-    shade=1-(shrubs?.13:0)+(detail-.5)*.09;
-    green=1+(shrubs?.11:0)+(fine-.5)*.1;
-  }else if(code===12||code===13||code===14||code===18){
-    const grass=wave>.38;
-    shade=1+(detail-.5)*.13-(grass?.035:0);
-    green=1+(grass?.09:0)+(fine-.5)*.12;
-    blue=1-(grass?.025:0);
-  }else if(code===16||code===17){
-    const wetPatch=patch>.48;
-    shade=1-(wetPatch?.11:0)+(detail-.5)*.08;
-    green=1+(wetPatch?.08:0)+(fine-.5)*.08;
-    blue=1+(wetPatch?.045:0);
-  }
-  return[shade,green,blue];
-}
-function worldMapGeologyTexture(landform,elevation,slope,erosion,temperature,nx,ny,seed,stage=0,frequency=44){
-  const form=Number(landform)||0;
-  const terrainExposure=Math.max(0,Math.min(1,(elevation-.48)*2.1+(slope-.12)*.5));
-  if(form<2&&terrainExposure<.08)return[1,1,1];
-  const broad=worldMapPeriodicFbm(nx,ny,seed+8101,stage,1.7);
-  const strata=worldMapPeriodicNoise(nx,ny,seed+8117,Math.max(5,Math.round(frequency*.31)));
-  const fracture=worldMapPeriodicNoise(nx,ny,seed+8123,Math.max(17,Math.round(frequency*1.42)));
-  const grain=worldMapPeriodicNoise(nx,ny,seed+8147,Math.max(29,Math.round(frequency*3.1)));
-  const fine=worldMapPeriodicNoise(nx,ny,seed+8161,Math.max(47,Math.round(frequency*5.4)));
-  const ridges=1-Math.abs(strata*2-1),fractures=fracture>.73&&slope>.2;
-  let shade=1,red=1,green=1,blue=1;
-  if(form===2){shade=1-ridges*.09-(fractures?.07:0)+(grain-.5)*.09;red=1.025;green=1.005;blue=.97;}
-  else if(form===3){shade=1-ridges*.13+(broad-.5)*.1+(grain-.5)*.08;red=1.035;green=1.015;blue=.975;}
-  else if(form===4){shade=1-ridges*.2-(fractures?.12:0)+(fine-.5)*.08;red=.99;green=.99;blue=1.015;}
-  else if(form===5){shade=1-ridges*.16+(fine-.5)*.1;red=1.055;green=1.055;blue=1.045;}
-  else if(form===6){shade=1+(broad-.5)*.07+(grain-.5)*.06;green=1.025;blue=1.025;}
-  else{shade=1-ridges*.08+(grain-.5)*.08;}
-  const exposed=Math.max(0,Math.min(1,(elevation-.58)*2.2+(slope-.24)*.42));
-  const erosionLines=Math.max(0,Math.min(1,(erosion-.35)*1.7))*Math.max(0,Math.min(1,slope*1.35));
-  shade*=1-exposed*.12-(fractures?.055:0)-erosionLines*.10;
-  shade*=1+terrainExposure*.12;
-  const cold=temperature!==null&&temperature!==undefined&&temperature<.29;
-  const snow=cold?Math.max(0,Math.min(1,(elevation-.62)*3.2+(form===5?.24:0))):0;
-  const mineral=1+(ridges-.5)*.035+(fine-.5)*.045;
-  return[shade*red*mineral*(1+snow*.055),shade*green*mineral*(1+snow*.075),shade*blue*mineral*(1+snow*.11)];
-}
-function worldMapHydrologyTexture(grid,elevation,moisture,temperature,nx,ny,seed,stage=0,frequency=44){
-  const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44,water=elevation<=sea,depth=Math.max(0,Math.min(1,(sea-elevation)*3.4));
-  const broad=worldMapPeriodicFbm(nx,ny,seed+9101,stage,1.25),swell=worldMapPeriodicNoise(nx,ny,seed+9113,Math.max(5,Math.round(frequency*.19))),ripple=worldMapPeriodicNoise(nx,ny,seed+9127,Math.max(13,Math.round(frequency*.78))),grain=worldMapPeriodicNoise(nx,ny,seed+9137,Math.max(27,Math.round(frequency*2.2)));
-  const hydrology=worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)||0;
-  const slope=worldMapSamplePhysical(grid,'slope',nx,ny)??0;
-  const clamp01=value=>Math.max(0,Math.min(1,value));
-  const stepX=1/Math.max(1,grid?.width||192),stepY=1/Math.max(1,grid?.height||96);
-  // Distância costeira em células físicas: a costa ganha uma faixa gradual
-  // em vez de um único pixel binário entre terra e oceano.
-  let coastDistance=4;
-  for(let radius=1;radius<=3;radius++){
-    let found=false;
-    for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
-      if(Math.max(Math.abs(dx),Math.abs(dy))!==radius)continue;
-      const sample=worldMapSamplePhysical(grid,'elevation',nx+dx*stepX,ny+dy*stepY);
-      if(sample!==null&&sample<=sea){found=true;break;}
-    }
-    if(found){coastDistance=radius;break;}
-  }
-  if(water){
-    const shelf=Math.max(0,Math.min(1,(sea-elevation)*8)),nearShore=clamp01((3.5-coastDistance)/3.5);
-    const deep=depth*.22+shelf*.12,light=1+(broad-.5)*.12+(swell-.5)*.075+(ripple-.5)*.045+(grain-.5)*.025;
-    const deepColor=[17+15*(1-depth),75+70*(1-depth),112+77*(1-depth)];
-    const shallowColor=[37,133,151],shoreMix=nearShore*(1-shelf*.55)*.72;
-    return{water:true,beach:false,rgb:deepColor.map((value,index)=>Math.round((value*(1-shoreMix)+shallowColor[index]*shoreMix)*light)),alpha:1,detail:1-deep*.12};
-  }
-  const coastBlend=clamp01((3.5-coastDistance)/3.5)*clamp01((sea+.105-elevation)/.105)*clamp01(1-slope*.72);
-  const beach=coastBlend>.08&&elevation<=sea+.105&&slope<.36;
-  if(beach){
-    const wetness=moisture??.5,grainTone=(grain-.5)*.1+(swell-.5)*.045;
-    return{water:false,beach:true,coastBlend,rgb:[1.08+grainTone,1.025+grainTone,.91+grainTone],alpha:1,detail:1,wetness};
-  }
-  if(hydrology===1)return{water:false,river:true,beach:false,rgb:[1,1,1],alpha:1,detail:1};
-  if(hydrology===2)return{water:false,lake:true,beach:false,rgb:[1,1,1],alpha:1,detail:1};
-  return{water:false,beach:false,coastBlend:0,rgb:[1,1,1],alpha:1,detail:1};
-}
 function worldMapBuildTerrainDetail(grid,bounds,seed,zoom){
   if(!grid?.elevation||!bounds||zoom<2.35)return{stage:0,contours:[]};
   const stage=zoom<4?1:zoom<8?2:zoom<16?3:zoom<32?4:zoom<64?5:6;
@@ -1347,7 +1252,7 @@ function worldMapMaterialCellular(nx,ny,seed,cellsX){
   let nearest=9,second=9;
   for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){
     const cx=ix+ox,cy=iy+oy,wrappedX=(cx%count+count)%count;
-    const h1=worldMapHash(wrappedX,cy,seed),h2=worldMapHash(wrappedX,cy,seed+7919);
+    const h1=worldMapHash(wrappedX,cy,seed),h2=(h1*1.61803398875+.2718281828)%1;
     const fx=cx+.18+h1*.64,fy=cy+.18+h2*.64;
     let dx=px-fx;if(dx>count*.5)dx-=count;if(dx<-count*.5)dx+=count;
     const distance=Math.hypot(dx,py-fy);
@@ -1359,12 +1264,9 @@ function worldMapMixMaterial(a,b,amount){
   const t=Math.max(0,Math.min(1,amount));
   return[Math.round(a[0]+(b[0]-a[0])*t),Math.round(a[1]+(b[1]-a[1])*t),Math.round(a[2]+(b[2]-a[2])*t)];
 }
-function worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,erosion,temperature,nx,ny,seed,stage,frequency){
+function worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,erosion,temperature,nx,ny,seed,stage,frequency,noiseSamples){
   const code=Number(biome)||0,form=Number(landform)||0,clamp01=v=>Math.max(0,Math.min(1,v));
-  const broad=worldMapPeriodicNoise(nx,ny,seed+4101+code*13,Math.max(4,Math.round(frequency*.035)));
-  const medium=worldMapPeriodicNoise(nx,ny,seed+4127+code*17,Math.max(7,Math.round(frequency*.16)));
-  const grain=worldMapPeriodicNoise(nx,ny,seed+4153+code*19,Math.max(15,Math.round(frequency*.72)));
-  const micro=worldMapPeriodicNoise(nx,ny,seed+4177+code*23,Math.max(25,Math.round(frequency*1.55)));
+  const broad=noiseSamples[0],medium=noiseSamples[1],grain=noiseSamples[2],micro=noiseSamples[3];
   let color=[116,137,83],materialShade=1,materialHeight=0,roughness=.82,structure=0;
   const forest=code>=1&&code<=6,desert=code===9||code===10,shrubland=code===11||code===15;
   const grassland=code===12||code===13||code===14||code===18,wetland=code===16||code===17;
@@ -1483,31 +1385,33 @@ function worldMapTerrainTextureColor(grid,nx,ny,seed,stage=0,frequency=44){
   const clamp01=v=>Math.max(0,Math.min(1,v));
   const elevationSample=worldMapSamplePhysical(grid,'elevation',nx,ny);
   const elevation=elevationSample===null?Math.max(0,Math.min(1,.06+worldMapPeriodicNoise(nx,ny,seed,Math.max(5,frequency*.05))*.72)):Math.max(0,Math.min(1,elevationSample));
-  const moisture=worldMapSamplePhysical(grid,'moisture',nx,ny)??.5;
-  const biome=worldMapSamplePhysicalNearest(grid,'biome',nx,ny)??0;
+  const sampleByte=(field,fallback)=>{const value=worldMapSamplePhysicalNearest(grid,field,nx,ny);return value===null?fallback:value/255;};
+  const moisture=sampleByte('moisture',.5),biome=worldMapSamplePhysicalNearest(grid,'biome',nx,ny)??0;
   const landform=worldMapSamplePhysicalNearest(grid,'landform',nx,ny)??0;
-  const temperature=worldMapSamplePhysical(grid,'temperature',nx,ny);
-  const slope=worldMapSamplePhysical(grid,'slope',nx,ny)??0;
-  const erosion=worldMapSamplePhysical(grid,'erosion',nx,ny)??0;
-  const width=Math.max(1,grid?.width||192),height=Math.max(1,grid?.height||96);
-  const sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44;
-  const west=worldMapSamplePhysical(grid,'elevation',nx-1/width,ny)??elevation;
-  const east=worldMapSamplePhysical(grid,'elevation',nx+1/width,ny)??elevation;
-  const north=worldMapSamplePhysical(grid,'elevation',nx,ny-1/height)??elevation;
-  const south=worldMapSamplePhysical(grid,'elevation',nx,ny+1/height)??elevation;
+  const temperature=sampleByte('temperature',null),slope=sampleByte('slope',0),erosion=sampleByte('erosion',0);
+  const width=Math.max(1,grid?.width||192),height=Math.max(1,grid?.height||96),sea=Number.isFinite(grid?.seaLevel)?grid.seaLevel:.44;
+  const readElevation=(x,y)=>{const value=worldMapSamplePhysicalNearest(grid,'elevation',x,y);return value===null?elevation:value/255;};
+  const west=readElevation(nx-1/width,ny),east=readElevation(nx+1/width,ny),north=readElevation(nx,ny-1/height),south=readElevation(nx,ny+1/height);
   const landMask=grid?.landMask?.length===width*height?worldMapSamplePhysicalNearest(grid,'landMask',nx,ny)>0:elevation>sea;
   const hydrology=worldMapSamplePhysicalNearest(grid,'hydrology',nx,ny)??0;
-  const broad=worldMapPeriodicNoise(nx,ny,seed+4301,Math.max(4,Math.round(frequency*.035)));
-  const ripple=worldMapPeriodicNoise(nx,ny,seed+4311,Math.max(13,Math.round(frequency*.68)));
-  const grit=worldMapPeriodicNoise(nx,ny,seed+4327,Math.max(25,Math.round(frequency*1.6)));
   if(!landMask){
+    const broad=worldMapPeriodicNoise(nx,ny,seed+4301,Math.max(4,Math.round(frequency*.035)));
+    const ripple=worldMapPeriodicNoise(nx,ny,seed+4311,Math.max(13,Math.round(frequency*.68)));
+    const grit=worldMapPeriodicNoise(nx,ny,seed+4327,Math.max(25,Math.round(frequency*1.6)));
     const depth=clamp01((sea-elevation)*3.2),shelf=clamp01((sea-elevation)*9);
     const waterWave=.96+(broad-.5)*.11+(ripple-.5)*.075+(grit-.5)*.025;
     const water=[14+20*(1-depth),67+82*(1-depth),101+91*(1-depth)];
     if(hydrology===2)return[38,112,151];
     return water.map(v=>Math.max(0,Math.min(255,Math.round(v*waterWave+shelf*5))));
   }
-  const material=worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,erosion,temperature,nx,ny,seed,stage,frequency);
+  const noiseSamples=[
+    worldMapPeriodicNoise(nx,ny,seed+4101+biome*13,Math.max(4,Math.round(frequency*.035))),
+    worldMapPeriodicNoise(nx,ny,seed+4127+biome*17,Math.max(7,Math.round(frequency*.16))),
+    worldMapPeriodicNoise(nx,ny,seed+4153+biome*19,Math.max(15,Math.round(frequency*.72))),
+    worldMapPeriodicNoise(nx,ny,seed+4177+biome*23,Math.max(25,Math.round(frequency*1.55)))
+  ];
+  const broad=noiseSamples[0],ripple=noiseSamples[2],grit=noiseSamples[3];
+  const material=worldMapBuildMaterialLayer(biome,landform,elevation,moisture,slope,erosion,temperature,nx,ny,seed,stage,frequency,noiseSamples);
   let color=material.color.slice();
   const nearSea=elevation<=sea+.12&&slope<.42;
   let coast=0;
@@ -1769,7 +1673,7 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     const job=++view.textureJob;view.textureKey=key;view.textureStage=stage;view.buildingStage=stage;
     const pixelScale=[1.12,1.08,1.04,1,.94,.88,.82,.76][stage];
     const desiredWidth=Math.max(180,Math.round(view.width*dpr*1.02/pixelScale)),desiredHeight=Math.max(100,Math.round(view.height*dpr*1.02/pixelScale));
-    const pixelBudget=[360000,420000,480000,540000,620000,700000,780000,900000][stage];
+    const pixelBudget=[180000,220000,280000,340000,420000,500000,560000,620000][stage];
     const resolutionScale=Math.min(1,1440/desiredWidth,900/desiredHeight,Math.sqrt(pixelBudget/(desiredWidth*desiredHeight)));
     const tex=document.createElement('canvas');
     tex.width=Math.max(180,Math.floor(desiredWidth*resolutionScale));
@@ -1780,8 +1684,8 @@ function drawPersistentTerritoryBoundaries(target,regions,screenScale,selectedId
     mctx.setTransform(tex.width/(1000*bounds.w),0,0,tex.height/(560*bounds.h),-bounds.x*tex.width/bounds.w,-bounds.y*tex.height/bounds.h);
     drawCoastPath(mctx,coasts);mctx.fillStyle='#fff';mctx.fill('nonzero');mctx.restore();
     const maskData=mctx.getImageData(0,0,mask.width,mask.height).data,tctx=tex.getContext('2d'),image=tctx.createImageData(tex.width,tex.height),seed=worldSeedNumber(config.seed);
-    let cursor=0,lastProgress=0;const totalPixels=tex.width*tex.height;const frequency=Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001)));
-    const preview=document.createElement('canvas');preview.width=Math.min(80,tex.width);preview.height=Math.min(45,tex.height);
+    let cursor=0,lastProgress=0;const totalPixels=tex.width*tex.height;const frequency=Math.max(16,Math.min(Math.floor(tex.width*.42),Math.max([64,110,180,280,420,600,820,1100][stage],Math.round(220/Math.max(bounds.w,.001)),Math.round(124/Math.max(bounds.h,.001)))));
+    const preview=document.createElement('canvas');preview.width=Math.min(48,tex.width);preview.height=Math.min(27,tex.height);
     const previewContext=preview.getContext('2d'),previewImage=previewContext.createImageData(preview.width,preview.height);
     for(let y=0;y<preview.height;y++)for(let x=0;x<preview.width;x++){
       const sx=Math.min(mask.width-1,Math.floor((x+.5)/preview.width*mask.width)),sy=Math.min(mask.height-1,Math.floor((y+.5)/preview.height*mask.height)),source=(sy*mask.width+sx)*4;
